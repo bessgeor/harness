@@ -1,0 +1,68 @@
+*.vshost.exe*
+
+### Local Directories and Subdirectories ###
+[Oo]bj/
+TestResults/
+
+# Build output of projects other than the app. The root bin/ holds tracked
+# data, lang, settings, sheets and saves, so it stays visible.
+[Bb]in/
+!/bin/
+
+# Node dependencies and run output
+node_modules/
+/out/
+
+# Visual Studio 2015 cache/options directory
+.vs/
+
+# Rider and ReSharper
+.idea/
+*.DotSettings.user
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+### Global File Patterns ###
+*.exe
+*.exe.config
+*.dll
+*.pdf
+*.7z
+*.zip
+
+### Visual Studio specific files ###
+*.VC.opendb
+*.VC.db
+*.csproj.user
+*.sdf
+*.suo
+*.pdb
+*.pro.user
+*.log
+*.deps
+*_i.c
+*_p.c
+*_i.h
+*.ilk
+*.meta
+*.obj
+*.pch
+*.pdb
+*.pgc
+*.pgd
+*.rsp
+*.sbr
+*.tlb
+*.tli
+*.tlh
+*.tmp
+*.tmp_proj
+*.log
+*.vspscc
+*.vssscc
+.builds
+*.pidb
+*.svclog
+*.scc
+
