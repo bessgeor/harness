@@ -75,7 +75,7 @@ const sources: Readonly<Record<string, string>> = {
   ], [
     "this.tsMain.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {", "this.tsbSave,", "this.tsbPrint});",
     "// a line of the app was here", "this.mnuFileSave,", "this.mnuFileClose});",
-    "// a line of the app was here", "this.tsQualityNotes});",
+    "// a line of the app was here", "this.tsQualityNotes});", '// a line of the app was here',
     bind("tsbSave", "Click", "tsbSave_Click"), bind("tsbPrint", "Click", "tsbPrint_Click"), bind("mnuFileSave", "Click", "mnuFileSave_Click"),
     bind("mnuFileClose", "Click", "mnuFileClose_Click"), bind("cmdKarmaGained", "Click", "cmdKarmaGained_Click"),
     bind("cmdCheckUpdate", "Click", "cmdCheckUpdate_Click"), bind("cmdRefresh", "Click", "cmdRefresh_Click"),
