@@ -21,7 +21,6 @@ import { readResults } from "../widening/attribution.js";
 import { hostLevelCapture } from "../widening/level-capture.js";
 import { Originals, shareOf, signature } from "./originals.js";
 import { captureOptions, RemoteMachine } from "./remote-machine.js";
-import { committedOverlay } from "./remote-request.js";
 
 const currentFile = "current.json";
 const CurrentSchema = z.array(z.string());
@@ -58,7 +57,7 @@ async function take(stored: string, part: string, machine: number, machines: num
   const remote = new RemoteMachine(paths, log);
   await remote.buildTools();
   const environment = await remote.environment("environment");
-  const overlay = join(root, committedOverlay);
+  const overlay = remote.overlay();
   const conditions = [
     `environment:${environment}`,
     `overlay:${await fingerprintFolder(overlay, true)}`,

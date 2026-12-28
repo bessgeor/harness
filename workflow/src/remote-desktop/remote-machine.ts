@@ -1,5 +1,5 @@
 import { dirname, join } from "node:path";
-import { mkdirSync } from "node:fs";
+import { cpSync, mkdirSync } from "node:fs";
 import { userInfo, hostname } from "node:os";
 import { candidateBuildArguments } from "../steps/candidate-build.js";
 import { CpuPool } from "../host/cpu-pool.js";
@@ -12,6 +12,7 @@ import { LanePool } from "../lanes/lane-pool.js";
 import type { RunOptions } from "../options/run-options.js";
 import type { WorkflowPaths } from "../paths.js";
 import { readEnvironmentFingerprint } from "../steps/capture-step.js";
+import { committedOverlay } from "./remote-request.js";
 
 /** The options of a capture that a remote machine is told; the others only matter to a thread. */
 export type CaptureOptions = Pick<
@@ -56,6 +57,14 @@ export class RemoteMachine {
   /** Builds the project's app into its candidate folder. */
   async buildApp(): Promise<void> {
     await this.done("build the app", process.execPath, candidateBuildArguments(this.paths));
+  }
+
+  /** The project's committed settings overlay, where the capture runner takes one from. */
+  overlay(): string {
+    const { repositoryRoot } = this.paths;
+    const folder = join(repositoryRoot, "out", "remote-desktop", "overlay");
+    cpSync(join(repositoryRoot, committedOverlay), folder, { recursive: true });
+    return folder;
   }
 
   environment(label: string): Promise<string> {

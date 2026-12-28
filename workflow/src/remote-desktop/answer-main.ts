@@ -17,7 +17,6 @@ import { hostLevelCapture } from "../widening/level-capture.js";
 import { captureOptions, RemoteMachine } from "./remote-machine.js";
 import {
   answerFile,
-  committedOverlay,
   RemoteAnswerSchema,
   RemoteRequestSchema,
   requestFile,
@@ -46,7 +45,7 @@ async function capture(
     candidateExecutable: join(paths.candidateApp, adapter.executable),
     options: captureOptions({
       caseFile: join(paths.repositoryRoot, work.caseFile),
-      settingsOverlay: work.hasOverlay ? join(paths.repositoryRoot, committedOverlay) : null,
+      settingsOverlay: work.hasOverlay ? machine.overlay() : null,
       threshold: work.threshold,
       canonicalCache: work.isOriginalStored ? originals : null,
     }),
