@@ -13,7 +13,7 @@ import { adapter, hasOriginal } from "../adapter.js";
 import { app, documentName } from "../app-text.js";
 
 /** Bumped when a prompt changes, so records of different prompts are told apart. */
-export const goalPromptVersion = "goal-v4";
+export const goalPromptVersion = "goal-v5";
 
 /** The most of a diff a prompt carries; the whole diff lies in the context folder. */
 export const maximumDiffCharacters = 60_000;
@@ -216,7 +216,8 @@ export function planPrompt(brief: PlanBrief, paths: GoalJobPaths): string {
     "- files lists every file or folder the task touches, new ones too.",
     ...(isCompared(goal)
       ? [
-          "- cases name one to three of these cases whose screens show the changed code first:",
+          "- cases name up to three of these cases, for screens the step puts at risk that should " +
+            "be compared first; it may be empty, as every case is compared in the end:",
           `  ${brief.cases.join(", ")}`,
         ]
       : ["- cases stays empty: nothing is captured here."]),

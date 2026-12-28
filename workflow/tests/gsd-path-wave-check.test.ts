@@ -1,9 +1,9 @@
-import { deepEqual, equal, match } from "node:assert/strict";
+import { deepEqual, equal, match, rejects } from "node:assert/strict";
 import { test } from "node:test";
 import { codeTree, findProof } from "../src/engine/proofs.js";
 import { addBlock, counting } from "./block-fixtures.js";
 import { changed, goalPlan, passedTests } from "./goal-fixtures.js";
-import { file, good, wave, type WaveScripts } from "./gsd-path-wave.js";
+import { betaRunsManager, file, good, wave, type WaveScripts } from "./gsd-path-wave.js";
 
 const second = "Core/Second.cs";
 
@@ -45,8 +45,7 @@ test("all checks run once on what the tasks make together, and leave a proof for
   deepEqual(run.host.tests.slice(-2).map((item) => item.desktop), [false, true]);
   deepEqual(run.host.tests.slice(-2).map((item) => item.filter), [undefined, undefined]);
   deepEqual(run.host.saves, ["goal goal-1-wave-1 saves"]);
-  const compared = run.widened.captures.filter((item) => item.request.label.startsWith("widen "));
-  deepEqual(compared.map((item) => item.request.cases), [["build-alpha", "career-beta"]]);
+  deepEqual(run.compared(), [["build-alpha", "career-beta"]]);
   equal(run.kinds().length, jobs);
 
   const builds = run.widened.builds.length;
@@ -131,6 +130,48 @@ test("a screen that the tasks change together refuses the wave", async () => {
   equal(problem?.source, "screens");
   match(problem!.text, /career-beta\/skills/);
   equal(run.proof(), null);
+});
+
+/** One task that changes the class which only the second case runs, and whose plan names no case. */
+async function shownByBeta(scripts: WaveScripts = {}) {
+  const run = await wave(
+    { "goal-dev": changed({ [file]: good }) },
+    { ...scripts, plans: { T001: goalPlan({ cases: [] }) } },
+  );
+  const request = run.request("T001");
+  equal((await run.build(request)).end, "ready");
+  run.land(request);
+  const proof = () => findProof(run.proofs, "whole", codeTree(run.folder, "HEAD"));
+  return { ...run, proof };
+}
+
+test("an early wave compares the cases that run its change, which proves nothing to accept", async () => {
+  const run = await shownByBeta({ known: betaRunsManager });
+  const { problem, state } = await run.check(["T001"], 1, false, false);
+  equal(problem, null);
+  deepEqual(run.compared(), [["career-beta"]]);
+  equal(state.goal.step!.compared?.isPart, true);
+  const { worktrees } = run.dependencies;
+  deepEqual(worktrees.holding(state.goal.step!.tip!, ["Manager"], ["Core"]), [file]);
+  deepEqual(worktrees.holding(state.goal.step!.tip!, ["Manage"], ["Core"]), []);
+  equal(run.proof(), null);
+  await rejects(
+    run.dependencies.goal.run("promote", { ...run.shared, ...state }, run.dependencies.store),
+    /was not compared in every case/,
+  );
+
+  // The same code as the end of the plan is compared in every case, these first.
+  equal((await run.check(["T001"], 1, false, true)).problem, null);
+  deepEqual(run.compared().slice(1), [["career-beta"], ["build-alpha"]]);
+  equal(run.proof()?.of, "wave 1");
+});
+
+test("an early wave compares every case when nothing tells which ones its change shows in", async () => {
+  const run = await shownByBeta();
+  equal((await run.check(["T001"], 1, false, false)).problem, null);
+  deepEqual(run.compared(), [["build-alpha", "career-beta"]]);
+  equal(run.proof()?.of, "wave 1");
+  match(run.lines.join("\n"), /all 2 cases are compared, as it is not known which methods/);
 });
 
 test("a reviewer without an answer is no verdict on the code, and is asked again", async () => {

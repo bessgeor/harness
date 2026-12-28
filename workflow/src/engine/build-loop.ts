@@ -158,12 +158,17 @@ export async function runBuild(
 
   const landedTasks = () => tasksOf().filter((task) => task.status === "done");
 
+  /** The plan's tasks of the waves after this one. */
+  const tasksAfter = (wave: number) =>
+    tasksOf().filter((task) => task.wave > wave && !task.isRepair);
+
   const checkWave = async ({ wave: number, cycle }: Position): Promise<Partial<Position>> => {
     const commit = await driver.head();
     const ids = landedTasks().map((task) => task.id);
     const depth = depthOf(number);
     const isReviewed = depth === "full";
-    const landed = { wave: number, folder: project, commit, tasks: ids, isReviewed };
+    const isLast = tasksAfter(number).length === 0;
+    const landed = { wave: number, folder: project, commit, tasks: ids, isReviewed, isLast };
     const verdict = await check(landed, signal);
     if (verdict.executionFailure)
       throw new CheckFailure(`wave ${number} could not be checked: ${verdict.problem!.text}`);
@@ -197,7 +202,7 @@ export async function runBuild(
     const { wave: number, problem, built, goal } = position;
     await handOver(position);
     if (problem !== null) return { next: "repair" };
-    const later = tasksOf().filter((task) => task.wave > number && !task.isRepair);
+    const later = tasksAfter(number);
     if (later.length === 0) return { next: "complete" };
     const wave = Math.min(...later.map((task) => task.wave));
     const { after, testCounts, plan } = built!.goal.step!;

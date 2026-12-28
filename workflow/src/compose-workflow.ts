@@ -19,6 +19,7 @@ import { registryPaths } from "./discovery/registry.js";
 import { RunnerDiscovery } from "./discovery/thread-discovery.js";
 import { brokenWaysHere, guardedHere } from "./goal/goals-here.js";
 import { metGoalsFolder, recordMet } from "./goal/met-goal.js";
+import { knownRuns } from "./coverage/covering-cases.js";
 import { coverageFolder, readCoverageGoal } from "./coverage/coverage-goal.js";
 import { CoverageService } from "./coverage/coverage-service.js";
 import { guardedBy } from "./engine/found-guards.js";
@@ -173,7 +174,11 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
     const goal: GoalService = new GoalService({
       engine: (input, jobs) => goalEngine({
         repositoryRoot, goals: paths.engineGoals, home: join(paths.engine, "home"), taskWorktrees: join(localDataFolder(process.env), "engine"), threadFolder: paths.threadFolder, openEngine: openGsdPath, goal, agents, quota, worktrees, host: goalHost, blocks: () => readBlocks(paths.harnessRoot, repositoryRoot), guarded: () => guardedHere(paths),
-        git: branchGit, checkpointer: engineCheckpoints, caseNames: (caseFile) => allCases(caseFile).map((item) => item.name), createScratchFolder, now, log,
+        git: branchGit, checkpointer: engineCheckpoints, caseNames: (caseFile) => allCases(caseFile).map((item) => item.name),
+        knownRuns: (caseFile) => {
+          const suite = allCases(caseFile);
+          return { suite: suite.map((item) => item.name), known: knownRuns(coverageFolder(paths.workflowFolder), suite) };
+        }, createScratchFolder, now, log,
       })(input, jobs),
       repositoryRoot, threadFolder: paths.threadFolder, agents, quota, widening, worktrees,
       host: goalHost, capturedApp: paths.candidateApp, coverage: new CoverageService({ host: goalHost, folder: coverageFolder(paths.workflowFolder), readGoal: (name) => readCoverageGoal(repositoryRoot, name), allCases, now, log }),

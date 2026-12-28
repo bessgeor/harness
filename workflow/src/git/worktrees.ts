@@ -266,6 +266,19 @@ export class Worktrees {
     return type === "blob" ? blob! : null;
   }
 
+  /** The files of a commit under `folders` that hold one of `words` as a whole word. */
+  holding(commit: string, words: readonly string[], folders: readonly string[]): string[] {
+    const wanted = words.flatMap((word) => ["-e", word]);
+    try {
+      const found = this.git(["grep", "-l", "-z", "-w", "-F", ...wanted, commit, "--", ...folders]);
+      return found.split("\0").filter((path) => path.length > 0).map((path) => path.slice(commit.length + 1));
+    } catch (error) {
+      // Status 1 says that no file does.
+      if (error instanceof GitCommandError && error.status === 1) return [];
+      throw error;
+    }
+  }
+
   /** A blob's bytes as git stores them. */
   read(blob: string): Buffer {
     try {

@@ -106,6 +106,11 @@ export type GoalStep = {
    * so that before it only these run and those the plan names.
    */
   readonly askedTests?: readonly PlannedTest[];
+  /**
+   * The cases compared before those its plan names; when it is a part, no others, and then the
+   * step cannot be promoted. Absent when nothing chose them.
+   */
+  readonly compared?: { readonly cases: readonly string[]; readonly isPart: boolean };
 };
 
 /** A step on which nothing has been done yet. */

@@ -28,7 +28,7 @@ import type { EngineWorkDependencies } from "./task-work.js";
 
 export type GoalEngineDependencies = Omit<PhaseDependencies, "engine" | "store"> &
   Pick<GuardDependencies, "blocks" | "guarded" | "host" | "worktrees"> &
-  Pick<EngineWorkDependencies, "goal"> & {
+  Pick<EngineWorkDependencies, "goal" | "knownRuns"> & {
     readonly checkpointer: BaseCheckpointSaver;
     readonly repositoryRoot: string;
     readonly git: BranchGit;

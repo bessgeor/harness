@@ -1,3 +1,4 @@
+import type { KnownRuns } from "../coverage/covering-cases.js";
 import type { Worktrees } from "../git/worktrees.js";
 import type { GoalPlan } from "../goal/goal-schemas.js";
 import type { GoalInput } from "../goal/goal-service.js";
@@ -23,10 +24,15 @@ export type Wave = Omit<GoalInput, "signal"> & {
 };
 
 export type EngineWorkDependencies = StepGraphDependencies & {
-  readonly worktrees: Pick<Worktrees, "changes" | "commitTree" | "mergedOnto" | "place" | "tree">;
+  readonly worktrees: Pick<Worktrees, "blob" | "changes" | "commitTree" | "holding" | "mergedOnto" | "place" | "read" | "tree">;
+  /** What is known of the methods that the cases of a case file run. */
+  readonly knownRuns: (caseFile: string) => WaveRuns;
   readonly now: () => Date;
   readonly log: (line: string) => void;
 };
+
+/** The cases there are, and what is known of the methods they run. */
+export type WaveRuns = { readonly suite: readonly string[]; readonly known: readonly KnownRuns[] };
 
 const taskId = ({ step }: Pick<Wave, "step">, task: string) => `${step}-${task}`;
 

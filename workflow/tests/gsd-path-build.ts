@@ -1,5 +1,6 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import type { KnownRuns } from "../src/coverage/covering-cases.js";
 import { runBuild } from "../src/engine/build-loop.js";
 import { changed, type GoalReplies, type GoalScript } from "./goal-fixtures.js";
 import { engineBeside, type PlannedTask } from "./gsd-path-project.js";
@@ -31,8 +32,9 @@ export async function build(
   goal: GoalScript = {},
   reviews?: number,
   approvalGap: () => string | null = () => null,
+  known: readonly KnownRuns[] = [],
 ) {
-  const run = await wave(replies, { goal });
+  const run = await wave(replies, { goal, known });
   const planned = await engineBeside(run.folder, run.root, tasks, reviews);
   const { project, engine, proofs } = planned;
   const records = join(run.root, "build");

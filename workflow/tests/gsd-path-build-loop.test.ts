@@ -4,7 +4,7 @@ import { enginePhase } from "../src/engine/engine-files.js";
 import { codeTree, findProof } from "../src/engine/proofs.js";
 import { changed } from "./goal-fixtures.js";
 import { after, beside, build, first, second, third, writes } from "./gsd-path-build.js";
-import { file } from "./gsd-path-wave.js";
+import { betaRunsManager, file } from "./gsd-path-wave.js";
 
 test("a plan of two waves is built, each wave checked and reviewed before the next", async () => {
   const run = await build([first, beside, after]);
@@ -26,6 +26,18 @@ test("a plan of two waves is built, each wave checked and reviewed before the ne
   // The build is over, so another start does no work again.
   equal((await run.start()).built!.goal.step!.tip, step.tip);
   equal(run.kinds().length, jobs);
+});
+
+test("only the last wave of a plan is compared in every case", async () => {
+  const run = await build([first, beside, after], writes, {}, undefined, undefined, betaRunsManager);
+  const end = await run.start();
+  equal(end.reason, null);
+  equal(end.built!.goal.step!.compared!.isPart, false);
+  const named = [...new Set(run.compared().map((cases) => cases.join()))];
+  deepEqual(named, ["career-beta,build-alpha"]);
+  match(run.lines.join("\n"), /Wave 1: 1 of 2 cases are compared/);
+  match(run.lines.join("\n"), /Wave 2: all 2 cases are compared/);
+  ok(findProof(run.proofs, "whole", codeTree(run.project, "HEAD")));
 });
 
 test("a task that is given up ends the build with its reason", async () => {

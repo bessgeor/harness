@@ -13,6 +13,7 @@ import {
   wasCompared,
   wasMet,
 } from "../src/coverage/coverage-goal.js";
+import { knownRuns } from "../src/coverage/covering-cases.js";
 import type { CoverageGoal } from "../src/goal/goal-file.js";
 import type { ComparisonReport, CoverageReport } from "../src/coverage/coverage-report.js";
 import {
@@ -261,6 +262,7 @@ function fixture(
   };
   return {
     folder,
+    suite,
     captures,
     instrumented,
     script,
@@ -340,6 +342,10 @@ test("on the original alone the cases count for the screens they show, the actio
   equal(run.captures[0]!.candidateExecutable, join(run.app, "ChummerGenSR4.exe"));
   // A remote machine can make that copy itself.
   equal(run.captures[0]!.countedLibrary, goal.measure.library);
+  // Whoever asks later which cases a change shows in finds what they ran.
+  const [known, ...others] = knownRuns(run.folder, run.suite);
+  equal(others.length, 0);
+  deepStrictEqual([...known!.ran.keys()], ["build-a"]);
 });
 
 test("what a case does after its last matching capture is not compared", async () => {
@@ -410,6 +416,7 @@ test("the build is compared in every case, and a later thread runs only what was
   );
   equal(run.captures[1]!.options.canonicalCache, null);
   deepStrictEqual(run.compared().differing, ["build-a@case-3"]);
+  deepStrictEqual(knownRuns(run.folder, run.suite).map(({ ran }) => ran.size), [13, 12]);
   equal(wasCompared(run.folder, goal), false);
   // The thread's own app stays as it was; the copy is the one that ran, the saves use the app.
   equal(readFileSync(join(run.app, "Core.dll"), "utf8"), "library");

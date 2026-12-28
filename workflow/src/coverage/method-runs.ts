@@ -51,6 +51,10 @@ export function caseSha256(item: PlannedCase): string {
   ]);
 }
 
+/** Where a case's run is kept in the folder of an app's runs. */
+export const methodRunPath = (folder: string, item: PlannedCase): string =>
+  join(folder, "cases", `${caseSha256(item).slice(0, 32)}.json`);
+
 /** A path segment as the capture runner writes a case's folder. */
 const segment = (name: string) => name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_");
 

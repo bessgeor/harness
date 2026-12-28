@@ -16,7 +16,7 @@ import { maximumPlannedTests, maximumTitleLength } from "./goal-schemas.js";
 import type { ModelAssessment } from "./model-assessment.js";
 
 /** Bumped when a prompt of this file changes, so records of different prompts are told apart. */
-export const slicePromptVersion = "slice-v1";
+export const slicePromptVersion = "slice-v2";
 
 /** The most tasks that are planned at once; what comes after them is planned from the new code. */
 export const maximumSliceTasks = 10;
@@ -90,7 +90,8 @@ export function slicePlanPrompt(
     `    The projects: ${tests.map((test) => test.project).join(", ")}`,
     ...(isCompared(goal)
       ? [
-          "  cases: a list of one to three of these cases whose screens show the changed code first:",
+          "  cases: a list of up to three of these cases, for screens the task puts at risk beyond its " +
+            "own code. The harness finds the cases that run the changed code, so [] is fine:",
           `    ${brief.cases.join(", ")}`,
         ]
       : ["  cases: [], since nothing is captured here."]),

@@ -9,6 +9,7 @@ import { readBlocks } from "../src/blocks/block-lists.js";
 import type { GoalBlocks } from "../src/blocks/goal-blocks.js";
 import type { GuardStarts } from "../src/goal/guard-runs.js";
 import type { Guard } from "../src/goal/guards.js";
+import type { KnownRuns } from "../src/coverage/covering-cases.js";
 import { gitVariables } from "../src/engine/git-variables.js";
 import type { TaskRequest } from "../src/engine/task-desk.js";
 import { taskBuilder, type Wave } from "../src/engine/task-work.js";
@@ -43,6 +44,22 @@ import { FakeWideningHost, type WideningScript } from "./widening-fixtures.js";
 export const good = "class Manager { /* netstandard */ }\r\n";
 export const file = "Core/XmlManager.cs";
 
+/** Runs in which only the second case runs a method of the changed class. */
+export const betaRunsManager: readonly KnownRuns[] = [
+  {
+    list: {
+      methods: ["Manager", "Other"].map((name, id) => {
+        const type = `Chummer.${name}`;
+        return { id, type, name: "Load", signature: "()", accessor: false };
+      }),
+    },
+    ran: new Map([
+      ["build-alpha", [1]],
+      ["career-beta", [0, 1]],
+    ]),
+  },
+];
+
 export type WaveScripts = {
   readonly widening?: WideningScript;
   readonly goal?: GoalScript;
@@ -52,6 +69,8 @@ export type WaveScripts = {
   readonly blocks?: (project: string) => void;
   /** Those that the goal names. */
   readonly named?: GoalBlocks;
+  /** What is known of the methods the cases run; nothing when absent. */
+  readonly known?: readonly KnownRuns[];
   /** What the goal protects, and what its guards counted at the start. */
   readonly guards?: { readonly named: readonly Guard[]; readonly starts: GuardStarts };
 };
@@ -158,7 +177,11 @@ export async function wave(replies: GoalReplies = {}, scripts: WaveScripts = {})
     });
     return { task, file: `${task}.md`, folder, base: git("rev-parse", "HEAD") };
   };
-  const dependencies = { goal, worktrees, checkpointer, store, now, log };
+  const knownRuns = () => ({
+    suite: cases.map((item) => item.name),
+    known: scripts.known ?? [],
+  });
+  const dependencies = { knownRuns, goal, worktrees, checkpointer, store, now, log };
   /** Has the engine take a task's folder in, as one commit on the branch. */
   const land = ({ folder }: TaskRequest) => {
     execFileSync("git", ["add", "-A"], { cwd: folder });
@@ -172,7 +195,13 @@ export async function wave(replies: GoalReplies = {}, scripts: WaveScripts = {})
     git("add", "-A");
     git("commit", "-q", "-m", `changes ${path}`);
   };
+  /** The cases that the check compares, run by run. */
+  const compared = () =>
+    widened.captures
+      .filter((item) => item.request.label.startsWith("widen "))
+      .map((item) => item.request.cases);
   return {
+    compared,
     /** What a build of the whole plan is given, but for the engine's own. */
     dependencies, shared, root,
     agents, lines, waits, host, widened, request, land, commit, git,
@@ -183,9 +212,9 @@ export async function wave(replies: GoalReplies = {}, scripts: WaveScripts = {})
     build: (given: TaskRequest, signal = new AbortController().signal) =>
       taskBuilder(dependencies, shared)(given, signal),
     /** Checks what the tasks make together, with a new checker. */
-    check: (tasks: readonly string[], number = 1, isReviewed = false) =>
+    check: (tasks: readonly string[], number = 1, isReviewed = false, isLast = true) =>
       waveChecker(dependencies, shared)(
-        { wave: number, folder: sources, commit: git("rev-parse", "HEAD"), tasks, isReviewed },
+        { wave: number, folder: sources, commit: git("rev-parse", "HEAD"), tasks, isReviewed, isLast },
         new AbortController().signal,
       ),
   };

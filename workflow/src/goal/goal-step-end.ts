@@ -13,6 +13,7 @@ export class GoalStepEnd extends GoalStepBase {
   async promote(input: GoalInput, store: BaseStore): Promise<GoalUpdate> {
     const work = this.work(input);
     const { step, goal } = work;
+    if (step.compared?.isPart) throw new Error(`Step ${step.id} was not compared in every case.`);
     const { update, accepted } = await this.dependencies.widening.promote(
       this.wideningInput(input, step),
       store,
