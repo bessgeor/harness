@@ -30,7 +30,10 @@ import {
 } from "../src/self/build-tool.js";
 import { newPackages, programDiffers } from "../src/self/checkout-update.js";
 import { abilityWork } from "../src/self/develop-ability.js";
-import { readTools, recordTool, type Tool } from "../src/self/tool-history.js";
+import { settleProposals } from "../src/self/self-publication.js";
+import { readTools, recordTool, toolsFor, type Tool } from "../src/self/tool-history.js";
+import { validateToolPlan, type ToolPlan } from "../src/self/tool-prompts.js";
+import type { ToolEvidence } from "../src/self/tool-publication.js";
 import { FakeAgents, type Reply } from "./discovery-harness.js";
 import { evalContext, record } from "./eval-fixtures.js";
 import { standInOpenSpec } from "./openspec-stand-in.js";
@@ -149,6 +152,26 @@ test("a tool is due for an open finding about the work of a goal that is still w
   equal(due([stands()], blocked), null);
 });
 
+test("a joined finding waits for the shared tool and still gets one of its own", () => {
+  const joined = { finding: "First", also: [{ retroId: "retro-1", finding: "Second" }] };
+  const due = (state: FindingNow["now"], ...tools: Tool[]) => {
+    const second = stands({ title: "Second", now: state, tools });
+    const retros = [{ retro: retro([]), findings: [second] }];
+    return dueTool(retros, [], [review(1, 1)], () => "model", new Set(["model"]), now) !== null;
+  };
+  equal(due(waiting, tool({ ...joined })), false);
+  equal(due(missed, tool({ ...joined })), true);
+  equal(due(waiting, tool({ ...joined, outcome: "gave_up" })), true);
+  const closed = tool({ ...joined, outcome: "not_merged" });
+  equal(due(waiting, closed, closed), true);
+  equal(due(waiting, closed, tool({ finding: "Second", outcome: "not_merged" })), false);
+  // The work on the first finding is told of the second.
+  const findings = [stands({ title: "First" }), stands({ title: "Second" })];
+  const retros = [{ retro: retro([]), findings }];
+  const found = dueTool(retros, [], [review(1, 1)], () => "model", new Set(["model"]), now);
+  deepStrictEqual(found!.others.map((other) => other.finding.title), ["Second"]);
+});
+
 test("a finding that no open goal would build for is left to a person", () => {
   const asked = stands();
   const findings = [asked, stands({ exit: "eval-case" }), stands({ tools: [tool()] })];
@@ -202,8 +225,14 @@ const plan = {
   instructions: ["Add them."],
   test: "Looks for them in the prompt.",
   effect: "neutral",
+  answers: [] as string[],
 };
-const due: DueTool = { retro: retro([finding()]), finding: stands(), goal: "model" };
+const due: DueTool = {
+  retro: retro([finding()]),
+  finding: stands(),
+  goal: "model",
+  others: [],
+};
 
 type Script = {
   readonly plan?: unknown;
@@ -308,6 +337,51 @@ test("a finding becomes a reviewed proposal of its goal, which the loop leaves o
   equal(look(), null);
   loop.pulls[0] = { ...pull!, state: "MERGED" };
   match(look()!, /was merged or closed/);
+  // So it is when the harness got a repository of its own meanwhile.
+  const [before] = readTools(loop.selfFolder);
+  const url = "https://example.test/o/before/pull/292";
+  loop.pulls[0] = { ...pull!, url, elsewhere: true, state: "OPEN" };
+  recordTool(loop.selfFolder, { ...before!, pullRequest: url });
+  equal(look(), null);
+  loop.pulls[0] = { ...loop.pulls[0], state: "MERGED" };
+  match(look()!, /292 was merged or closed/);
+  const settled: string[] = [];
+  const { host } = loop.dependencies;
+  const record = (tool: Tool) => void settled.push(tool.outcome);
+  settleProposals(host, readTools(loop.selfFolder), () => now, record);
+  deepStrictEqual(settled, ["merged"]);
+});
+
+test("one tool answers the open findings of the same problem, and tells which", async () => {
+  const same = stands({ title: "Objections return", problem: "Seen from a whole fix." });
+  const apart = stands({ title: "Reviews are slow" });
+  const open = retro([finding()], "retro-2");
+  const others = [same, apart].map((item) => ({ retro: open, finding: item }));
+  const both = { ...due, others };
+  const loop = harness({ plan: { ...plan, answers: ["other-1"] } });
+  await buildTool(loop.dependencies, "loop-1", both);
+  const [stored] = readTools(loop.selfFolder);
+  deepStrictEqual(stored!.also, [{ retroId: "retro-2", finding: "Objections return" }]);
+  const tools = [stored!];
+  equal(toolsFor(tools, "retro-2", "Objections return").length, 1);
+  equal(toolsFor(tools, "retro-2", "Reviews are slow").length, 0);
+  match(loop.fake.calls[0]!.prompt, /other-findings\.json holds the other open findings/);
+  const { body } = loop.pulls[0]!;
+  match(body, /answer these findings, too[^]*Seen from a whole fix\./);
+  match(body, /Objections return: share where answer\.verdict/);
+  ok(!body.includes("Reviews are slow"));
+  // A revision has only what was kept with the tool.
+  const kept = readFileSync(join(loop.selfFolder, "tool-1", "change.json"), "utf8");
+  equal((JSON.parse(kept) as ToolEvidence).finding.also![0]!.title, "Objections return");
+});
+
+test("a plan names only other findings that exist, once, and only with a change", () => {
+  const errors = (overrides: Partial<ToolPlan>) =>
+    validateToolPlan({ ...(plan as ToolPlan), ...overrides }, [], ["other-1"]).join("; ");
+  equal(errors({ answers: ["other-1"] }), "");
+  match(errors({ answers: ["other-2"] }), /there is no other finding other-2/);
+  match(errors({ answers: ["other-1", "other-1"] }), /names a finding twice/);
+  match(errors({ answers: ["other-1"], outcome: "stuck", effect: null }), /only "build"/);
 });
 
 test("a finding that is solved or out of reach is recorded and builds nothing", async () => {

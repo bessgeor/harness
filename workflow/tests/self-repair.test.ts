@@ -88,7 +88,7 @@ test("a failure of the loop's own code becomes one merged pull request, and the 
   showsRules(loop.fake.calls, "self-review", ["The program rule."]);
   const [pull] = loop.pulls;
   deepStrictEqual([loop.pulls.length, pull!.branch, pull!.title, pull!.state], [1, "loop-self/self-1", "Loop self-repair: Read the field", "MERGED"]);
-  ok(pull!.body.startsWith("<!-- parity-loop-self: self-1 -->\n") && pull!.body.includes("| Found the cause | claude-fable-5-2 |") && pull!.body.includes(added), pull!.body);
+  ok(pull!.body.startsWith("<!-- parity-loop-self: self-1 -->\n") && pull!.body.includes("| Found the cause | claude-opus-5-6 |") && pull!.body.includes(added), pull!.body);
   const paths = loop.plain("diff", "--name-only", `${pull!.headCommit}^`, pull!.headCommit).split("\n");
   deepStrictEqual(paths.filter((path) => !path.startsWith("openspec/")), [source, added]);
   const [record] = paths;

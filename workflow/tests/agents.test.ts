@@ -135,7 +135,7 @@ test("one runner, and so one model pool, serves the same agent settings", () => 
 
 test("without a profile, hypotheses, grades, repairs and reviews run on the Claude API and challenges on Codex", () => {
   const settings = resolveAgentSettings(undefined);
-  deepStrictEqual(settings.jobs.hypothesis, { provider: "claude-api", model: "claude-fable-5-2", effort: "high", timeoutMinutes: 30 });
+  deepStrictEqual(settings.jobs.hypothesis, { provider: "claude-api", model: "claude-opus-5-6", effort: "high", timeoutMinutes: 30 });
   deepStrictEqual(settings.jobs.challenge, { provider: "codex", model: null, effort: "medium", timeoutMinutes: 30 });
   deepStrictEqual(settings.jobs.grade, { provider: "claude-api", model: null, effort: "medium", timeoutMinutes: 30 });
   deepStrictEqual(settings.jobs.repair, { provider: "claude-api", model: "claude-sonnet-5-6", effort: "high", timeoutMinutes: 30 });
