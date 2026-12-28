@@ -19,7 +19,7 @@ import { sha256File } from "../src/steps/fingerprint.js";
 import { createScratchFolder } from "../src/host/scratch-folder.js";
 import { currentFingerprints, fingerprintInputs, type ChangeableInput, type InputFingerprints } from "../src/steps/input-fingerprints.js";
 import { captureKey, compareKey } from "../src/steps/step-keys.js";
-import type { StepContext, StepMode } from "../src/steps/step-outcome.js";
+import type { StepContext, StepMode, StepOutcome } from "../src/steps/step-outcome.js";
 import { StepStore } from "../src/steps/step-store.js";
 
 const fingerprints: InputFingerprints = {
@@ -465,7 +465,21 @@ test("two lanes share one remote run, and a case that no remote machine took is 
   const run = covering(3, () => 0);
   const [first, second, third] = run.items as [PlannedCase, PlannedCase, PlannedCase];
   const context = run.context("run", "t1", run.covers);
-  const outcomes = await Promise.all([run.capture.run(context, first, [second, third]), run.capture.run(context, second, [third])]);
+  // The second lane comes while the first one's run is under way: which of two asks first is not fixed.
+  const { capture } = run.round;
+  let release = () => {};
+  const isHeld = new Promise<void>((resolve) => { release = resolve; });
+  const outcomes = await new Promise<StepOutcome[]>((resolve, reject) => {
+    run.round.capture = async (request) => {
+      run.round.capture = capture;
+      const other = run.capture.run(context, second, [third]);
+      Promise.all([lane, other]).then(resolve, reject);
+      setTimeout(release, 50);
+      await isHeld;
+      return capture(request);
+    };
+    const lane = run.capture.run(context, first, [second, third]);
+  });
   deepStrictEqual(outcomes.map((outcome) => outcome.case), ["case-0", "case-1"]);
   deepStrictEqual(run.batches, [["case-0", "case-1", "case-2"]]);
 
