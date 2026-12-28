@@ -64,7 +64,7 @@ async function planning(replies: GoalReplies) {
     plan: (approvalGap: () => string | null = () => null) =>
       planSlice(
         dependencies,
-        { threadId, options, brief, report: "{}", project, records, approvalGap },
+        { threadId, step: "goal-1", options, brief, report: "{}", project, records, approvalGap },
         signal,
       ),
     build: () => {
@@ -96,7 +96,7 @@ test("an attacked plan is planned again, approved without a person, and can be b
     reason: null,
     needsApproval: false,
     spentMs: 4000,
-    jobs: ["plan", "challenge", "plan", "challenge"].map((kind, at) => `wf-1/slice/${kind}/${at < 2 ? 1 : 2}`),
+    jobs: ["plan", "challenge", "plan", "challenge"].map((kind, at) => `wf-1/goal-1/${kind}/${at < 2 ? 1 : 2}`),
   });
   deepEqual(run.phase(), ["plan", "done"]);
   equal(prompts[0]!.includes("T001 names no caller."), false);

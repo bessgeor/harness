@@ -22,6 +22,8 @@ export const SlicePlanSchema = z.strictObject({
 });
 
 export type PlanInput = PhaseWork & {
+  /** The step of the goal that the slice is. */
+  readonly step: string;
   readonly brief: SliceBrief;
   /** Why a person has to approve the goal first, null while they have (`goal-approval.ts`). */
   readonly approvalGap: () => string | null;
@@ -49,7 +51,7 @@ export async function planSlice(
   signal: AbortSignal,
 ): Promise<PlanEnd> {
   const { engine, log } = dependencies;
-  const { brief, project, approvalGap } = input;
+  const { brief, project, step, approvalGap } = input;
   const driver = new PhaseDriver(engine, project);
   const { over, sendBack, ask, start } = phaseGraph(dependencies, input, signal);
 
@@ -70,7 +72,7 @@ export async function planSlice(
     const request = {
       kind: "goal-plan",
       asked: { kind: "slice-plan", brief, skill: engine.skill, findings },
-      subject: "slice",
+      subject: step,
       commit: head,
       writes: true,
       schema: SlicePlanSchema,
@@ -100,7 +102,7 @@ export async function planSlice(
     const request = {
       kind: "goal-challenge",
       asked: { kind: "slice-challenge", brief },
-      subject: "slice",
+      subject: step,
       commit: position.head,
       context: Object.fromEntries(shown.map(([path, text]) => [basename(path), text])),
       writes: false,
@@ -124,7 +126,7 @@ export async function planSlice(
     return { next: "over", reason: null };
   };
 
-  const { position, missing } = await start("plan", "plan", { plan, challenge, approve });
+  const { position, missing } = await start(`${step}/plan`, "plan", { plan, challenge, approve });
   const { spentMs, jobs } = position;
   return { reason: missing ?? position.reason, needsApproval: missing !== null, spentMs, jobs };
 }

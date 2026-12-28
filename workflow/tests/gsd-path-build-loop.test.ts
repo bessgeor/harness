@@ -12,7 +12,7 @@ test("a plan of two waves is built, each wave checked and reviewed before the ne
   equal(end.reason, null);
   equal(end.built!.goal.next, "promote");
   const step = end.built!.goal.step!;
-  equal(step.id, "wave-2");
+  equal(step.id, "goal-1-wave-2");
   // The combined change holds the code of all tasks and none of the engine's records.
   const changes = run.dependencies.worktrees.changes(step.start, step.tip!);
   deepEqual(changes.map((item) => item.path).sort(), [second, third, file].sort());

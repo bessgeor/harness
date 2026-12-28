@@ -38,11 +38,11 @@ test("all checks run once on what the tasks make together, and leave a proof for
   equal(problem, null);
   equal(run.proof()?.of, "wave 1");
   equal(state.goal.next, "promote");
-  equal(state.widenings["wave-1"]?.status, "verified");
+  equal(state.widenings["goal-1-wave-1"]?.status, "verified");
   equal(state.goal.step!.after!.uses, 0);
   // Quick tests, window tests, saved characters and every level of the comparison; no model job.
   deepEqual(run.host.tests.slice(-2).map((item) => item.desktop), [false, true]);
-  deepEqual(run.host.saves, ["goal wave-1 saves"]);
+  deepEqual(run.host.saves, ["goal goal-1-wave-1 saves"]);
   const compared = run.widened.captures.filter((item) => item.request.label.startsWith("widen "));
   deepEqual(compared.map((item) => item.request.cases), [["build-alpha", "career-beta"]]);
   equal(run.kinds().length, jobs);
@@ -56,7 +56,7 @@ test("a wave whose tasks passed alone but fail together has no proof, and says w
   const run = await landedWave({
     goal: {
       test: ({ label }) =>
-        label === "goal wave-1 tests"
+        label === "goal goal-1-wave-1 tests"
           ? { passed: false, stage: "tests", failures: ["Both write it."] } as never
           : passedTests(),
     },

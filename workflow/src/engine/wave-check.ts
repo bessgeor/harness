@@ -10,7 +10,7 @@ import { taskStep, type EngineWorkDependencies, type Wave } from "./task-work.js
 /** Every check of a goal's step, and its review. */
 const wavePhases: readonly GoalPhase[] = ["check", "review", "prove", "widen"];
 
-const waveId = (wave: number) => `wave-${wave}`;
+const waveId = ({ step }: Pick<Wave, "step">, number: number) => `${step}-wave-${number}`;
 
 export type LandedWave = {
   readonly wave: number;
@@ -44,17 +44,24 @@ export const waveStep = async (
   wave: Wave,
   number: number,
 ): Promise<GoalStep | null> =>
-  (await stepGraph(dependencies, wave, wavePhases).stateOf(waveId(number)))?.goal.step ?? null;
+  (await stepGraph(dependencies, wave, wavePhases).stateOf(waveId(wave, number)))?.goal.step ??
+  null;
 
 /** The tasks as one step from the accepted source to the combined result. */
-function combinedStep(landed: LandedWave, wave: Wave, start: string, tip: string, steps: GoalStep[]) {
+function combinedStep(
+  landed: LandedWave,
+  wave: Wave,
+  start: string,
+  tip: string,
+  steps: GoalStep[],
+) {
   const plans = steps.map((step) => wholePlan(step.plan!));
   const all = <T>(items: readonly (readonly T[])[]) => [...new Set(items.flat())];
-  const id = waveId(landed.wave);
+  const id = waveId(wave, landed.wave);
   const step = newStep({
     number: landed.wave,
     id,
-    folder: wave.folderOf(id),
+    folder: wave.folderOf(`wave-${landed.wave}`),
     sizeLimit: steps.reduce((sum, item) => sum + item.sizeLimit, 0),
     keptTests: wave.goal.plannedTests ?? [],
     start,
@@ -69,7 +76,8 @@ function combinedStep(landed: LandedWave, wave: Wave, start: string, tip: string
     records: all(steps.map((item) => item.records)),
     plan: {
       ...plans[0]!,
-      title: plans.length === 1 ? plans[0]!.title : `${plans.length} tasks up to wave ${landed.wave}`,
+      title:
+        plans.length === 1 ? plans[0]!.title : `${plans.length} tasks up to wave ${landed.wave}`,
       reason: plans.map((plan) => plan.reason).join("\n"),
       instructions: all(plans.map((plan) => plan.instructions)),
       serves: all(plans.map((plan) => plan.serves)),
@@ -95,15 +103,14 @@ export function waveChecker(dependencies: EngineWorkDependencies, wave: Wave) {
   const shared = { threadId, options, fingerprints };
 
   return async (landed: LandedWave, signal: AbortSignal): Promise<WaveVerdict> => {
-    const id = waveId(landed.wave);
+    const id = waveId(wave, landed.wave);
     const skipped = landed.isReviewed ? {} : ({ review: "prove" } as const);
     const graph = stepGraph(dependencies, shared, wavePhases, skipped);
     const start = acceptedCommit(accepted);
     const tree = codeSince(landed.folder, start, landed.commit);
     const last = await graph.stateOf(id);
     const saved = last?.goal.step ?? null;
-    const isSame =
-      saved !== null && saved.start === start && worktrees.tree(saved.tip!) === tree;
+    const isSame = saved !== null && saved.start === start && worktrees.tree(saved.tip!) === tree;
     let state: StepState | null = null;
     if (isSame && saved.rejection?.executionFailure && existsSync(join(saved.folder, "build"))) {
       // Only what the desktop is needed for was disturbed; the rest and the review hold.

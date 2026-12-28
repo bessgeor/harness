@@ -243,7 +243,7 @@ export async function runBuild(
     .addConditionalEdges("complete", route, targets)
     .compile({ checkpointer });
 
-  const configurable = { thread_id: `${input.threadId}/build` };
+  const configurable = { thread_id: `${input.threadId}/${input.step}/build` };
   /** Every step that jobs worked on: the tasks', and the waves' for their reviews. */
   const steps = async () => {
     const tasks = tasksOf();
