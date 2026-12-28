@@ -63,6 +63,14 @@ export class RemoteMachine {
     ]);
   }
 
+  /** Has the machine draw its first rotated text now, since that one looks different from all after it. */
+  async drawFirstText(): Promise<void> {
+    await this.done("draw the first text", "powershell", [
+      ...["-NoProfile", "-ExecutionPolicy", "Bypass"],
+      ...["-File", join(import.meta.dirname, "first-text.ps1")],
+    ]);
+  }
+
   /** Builds the project's app into its candidate folder. */
   async buildApp(): Promise<void> {
     await this.done("build the app", process.execPath, candidateBuildArguments(this.paths));

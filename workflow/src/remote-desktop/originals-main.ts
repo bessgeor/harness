@@ -56,6 +56,7 @@ async function take(stored: string, part: string, machine: number, machines: num
   writeSuite(fixtureCaseFile(root), registryPaths(root), suite);
   const remote = new RemoteMachine(paths, log);
   await remote.buildTools();
+  await remote.drawFirstText();
   const environment = await remote.environment("environment");
   const overlay = remote.overlay();
   const conditions = [
