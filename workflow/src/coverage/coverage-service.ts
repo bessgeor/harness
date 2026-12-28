@@ -22,6 +22,7 @@ import { goalSha256, metPath } from "../goal/met-goal.js";
 import { comparedPath, originalMethodsPath } from "./coverage-goal.js";
 import { CoverageGoalSchema, type CoverageGoal } from "../goal/goal-file.js";
 import { measureNames, type MeasureName } from "./coverage-measure.js";
+import { keepRunsPlace } from "./covering-cases.js";
 import {
   brokenWays,
   declareWays,
@@ -43,6 +44,7 @@ import {
   countedNames,
   methodCoverage,
   MethodListSchema,
+  methodRunPath,
   MethodRunSchema,
   readMethodRuns,
   type MethodRun,
@@ -151,6 +153,8 @@ export class CoverageService {
       CoverageManifestSchema,
     );
     const methods = await this.originalRuns(input, suite, runs, manifest);
+    writeDocument(join(runs.folder, "methods.json"), original);
+    keepRunsPlace(folder, "original", runs.folder);
     const saves = await this.saves(input, suite, runs);
     const found = this.report(input, suite, methods, saves, sharedMethods(library, original));
     const ways = declareWays(goal, suite, found.reached);
@@ -187,6 +191,7 @@ export class CoverageService {
     const kept = this.keptFolder(input, input.source, goal.measure.library, tool);
     const runs: Runs = { folder: kept, app: join(kept, "app"), label: "comparison" };
     const methods = await this.buildRuns(input, suite, runs);
+    keepRunsPlace(folder, "build", kept);
     const saves = await this.saves(input, suite, { ...runs, app: input.app });
     const library = readDocument(join(kept, "methods.json"), MethodListSchema);
     const { added } = sharedMethods(library, readDocument(listed, MethodListSchema));
@@ -252,7 +257,7 @@ export class CoverageService {
   private keptRuns(suite: readonly PlannedCase[], { folder }: Runs): Map<string, MethodRun> {
     return new Map(
       suite.flatMap((item) => {
-        const path = this.runPath(folder, item);
+        const path = methodRunPath(folder, item);
         return existsSync(path) ? [[item.name, readDocument(path, MethodRunSchema)] as const] : [];
       }),
     );
@@ -307,7 +312,7 @@ export class CoverageService {
   ): void {
     for (const run of matched) {
       const item = suite.find((entry) => entry.name === run.case);
-      if (item !== undefined) writeDocument(this.runPath(folder, item), run);
+      if (item !== undefined) writeDocument(methodRunPath(folder, item), run);
     }
   }
 
@@ -341,10 +346,6 @@ export class CoverageService {
       if (left.length > 0)
         await run(left, { ...input.options, canonicalCache: null }, `${label} again`);
     }
-  }
-
-  private runPath(folder: string, item: PlannedCase): string {
-    return join(folder, "cases", `${caseSha256(item).slice(0, 32)}.json`);
   }
 
   private async instrumentBuild(input: ComparisonInput, { folder, app }: Runs): Promise<void> {

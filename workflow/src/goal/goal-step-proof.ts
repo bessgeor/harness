@@ -261,13 +261,18 @@ export class GoalStepProof extends GoalStepBase {
 
   /** The step as the change that is compared, and then committed on the accepted branch. */
   private wideningOf({ step, goal }: StepWork, status: "widening" | "verified"): ClusterWidening {
+    const { cases = [], isPart = false } = step.compared ?? {};
     return {
       clusterId: step.id,
       attempt: 1,
       recordId: step.devRecord!,
       archive: step.folder,
       folder: step.folder,
-      scope: { cases: step.plan!.cases, captures: [] },
+      scope: {
+        cases: [...new Set([...cases, ...step.plan!.cases])],
+        captures: [],
+        ...(isPart ? { isPart } : {}),
+      },
       targets: [],
       status,
       build: { status: 0, durationMs: 0 },

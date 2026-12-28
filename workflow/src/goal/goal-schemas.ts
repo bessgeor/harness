@@ -121,7 +121,6 @@ export function taskErrors(
     if (plan.cases.length > 0) errors.push("cases has to be empty: nothing is captured");
     return errors;
   }
-  if (plan.cases.length === 0) errors.push("cases is empty");
   for (const name of plan.cases) {
     if (!cases.includes(name)) errors.push(`cases: there is no case '${name}'`);
   }

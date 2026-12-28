@@ -1,5 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { originalApp } from "../adapter.js";
+import { coveringCases } from "../coverage/covering-cases.js";
+import { isCompared } from "../goal/goal-file.js";
 import { newStep, type GoalFeedback, type GoalPhase, type GoalStep } from "../goal/goal-state.js";
 import { wholePlan } from "../goal/goal-task.js";
 import { acceptedCommit } from "../widening/widening-service.js";
@@ -21,6 +24,8 @@ export type LandedWave = {
   readonly tasks: readonly string[];
   /** Whether the reviewer reads the combined change too; each task was reviewed by itself. */
   readonly isReviewed: boolean;
+  /** Whether no wave of the plan follows, so that what passes here is accepted. */
+  readonly isLast: boolean;
 };
 
 export type WaveVerdict = {
@@ -91,11 +96,46 @@ function combinedStep(
 }
 
 /**
+ * The cases that show the change of a wave first, and whether they are enough for now. The last
+ * wave, and one whose change no few cases can show, is compared in every case.
+ */
+function comparedCases(
+  { worktrees, knownRuns, log }: EngineWorkDependencies,
+  { goal, options }: Wave,
+  { wave, isLast }: LandedWave,
+  { start, tip }: { readonly start: string; readonly tip: string },
+): GoalStep["compared"] {
+  if (!isCompared(goal.goal)) return undefined;
+  const { suite, known } = knownRuns(options.caseFile);
+  const { compiledFolders } = originalApp();
+  const isOfApp = (path: string) =>
+    !path.endsWith(".cs") || compiledFolders.some((folder) => path.startsWith(`${folder}/`));
+  const text = (blob: string | null) => (blob === null ? null : worktrees.read(blob).toString());
+  const sources = worktrees
+    .changes(start, tip)
+    .filter(({ path }) => isOfApp(path))
+    .map(({ path, before, after }) => ({ path, before: text(before), after: text(after) }));
+  const naming = (types: readonly string[]) =>
+    worktrees
+      .holding(tip, types, compiledFolders)
+      .filter((path) => path.endsWith(".cs"))
+      .map((path) => ({ path, before: null, after: text(worktrees.blob(tip, path)) }));
+  const found = coveringCases(sources, known, suite, naming);
+  const cases = "every" in found ? [] : found.cases;
+  const isPart = !isLast && !("every" in found);
+  log(
+    `Wave ${wave}: ${isPart ? `${cases.length} of ` : "all "}${suite.length} cases are compared` +
+      (isLast || isPart ? "." : `, as ${(found as { every: string }).every}.`),
+  );
+  return { cases, isPart };
+}
+
+/**
  * Runs every check once on what the tasks of a wave make together, which no task's own check has
  * seen: the build, the goal's measure, the met goals, all tests, the saved files and the
  * comparison with the original, and the review where the plan asks for one. When all pass it keeps
- * the proof for that code. Each finished check is a checkpoint; the same code is not checked
- * twice.
+ * the proof for that code, unless a later wave is still to be compared in every case. Each finished
+ * check is a checkpoint; the same code is not checked twice.
  */
 export function waveChecker(dependencies: EngineWorkDependencies, wave: Wave) {
   const { worktrees, now, log } = dependencies;
@@ -110,7 +150,8 @@ export function waveChecker(dependencies: EngineWorkDependencies, wave: Wave) {
     const tree = codeSince(landed.folder, start, landed.commit);
     const last = await graph.stateOf(id);
     const saved = last?.goal.step ?? null;
-    const isSame = saved !== null && saved.start === start && worktrees.tree(saved.tip!) === tree;
+    const isEnough = !landed.isLast || saved?.compared?.isPart !== true;
+    const isSame = isEnough && saved !== null && saved.start === start && worktrees.tree(saved.tip!) === tree;
     let state: StepState | null = null;
     if (isSame && saved.rejection?.executionFailure && existsSync(join(saved.folder, "build"))) {
       // Only what the desktop is needed for was disturbed; the rest and the review hold.
@@ -127,13 +168,15 @@ export function waveChecker(dependencies: EngineWorkDependencies, wave: Wave) {
       const combined = combinedStep(landed, wave, start, tip, steps);
       // What earlier reviews of the wave cost and left behind still counts.
       const records = [...new Set([...combined.records, ...(saved?.records ?? [])])];
-      const step = { ...combined, records, spentMs: saved?.spentMs ?? 0 };
+      const compared = comparedCases(dependencies, wave, landed, { start, tip });
+      const spentMs = saved?.spentMs ?? 0;
+      const step = { ...combined, records, spentMs, ...(compared && { compared }) };
       state = { goal: { ...wave.goal, step, next: "check" }, accepted, widenings };
     }
     const done = await graph.run(id, state, signal);
     const { rejection, feedback } = done.goal.step!;
     const isProven = done.goal.next === "promote";
-    if (isProven) {
+    if (isProven && done.goal.step!.compared?.isPart !== true) {
       const provenUtc = now().toISOString();
       const proven = codeTree(landed.folder, landed.commit);
       keepProof(proofs, { scope: "whole", tree: proven, of: `wave ${landed.wave}`, provenUtc });

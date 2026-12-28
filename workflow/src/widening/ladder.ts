@@ -9,7 +9,12 @@ export type LevelName = (typeof levelNames)[number];
 export type LevelSelection = { readonly cases: readonly string[]; readonly captures: readonly string[] | null };
 
 /** The cases and captures of a cluster, as triage lists them. */
-export type ClusterScope = { readonly cases: readonly string[]; readonly captures: readonly string[] };
+export type ClusterScope = {
+  readonly cases: readonly string[];
+  readonly captures: readonly string[];
+  /** Whether no level goes beyond its cases, which shows a change early and proves nothing. */
+  readonly isPart?: boolean;
+};
 
 /**
  * What a level captures, over every case of the case file in its order: `narrow` the cluster's cases and captures,
@@ -28,8 +33,8 @@ export function levelSelection(level: LevelName, all: readonly PlannedCase[], cl
     // A cluster names its captures; a step toward a goal names only cases, and has nothing narrower than them.
     case "narrow": return cluster.captures.length === 0 ? { cases: [], captures: null } : { cases: own.map((item) => item.name), captures: [...cluster.captures] };
     case "character": return { cases: own.map((item) => item.name), captures: null };
-    case "mode": return { cases: inMode, captures: null };
-    case "suite": return { cases: all.map((item) => item.name).filter((name) => !cluster.cases.includes(name) && !inMode.includes(name)), captures: null };
+    case "mode": if (cluster.isPart) return { cases: [], captures: null }; return { cases: inMode, captures: null };
+    case "suite": if (cluster.isPart) return { cases: [], captures: null }; return { cases: all.map((item) => item.name).filter((name) => !cluster.cases.includes(name) && !inMode.includes(name)), captures: null };
   }
 }
 

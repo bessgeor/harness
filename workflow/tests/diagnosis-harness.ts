@@ -338,7 +338,7 @@ export function diagnosisHarness(options: HarnessOptions) {
   const goal: GoalService | null = goalHost === null ? null : new GoalService({
     engine: (input, jobs) => goalEngine({
       repositoryRoot: sourceRepository, goals: join(root, "engine-goals"), home: join(root, "engine-home"), taskWorktrees: scratch(), threadFolder: (threadId) => join(root, "threads", threadId), openEngine: openGsdPath,
-      goal: goal!, host: goalHost, blocks: () => readBlocks(harnessRoot, sourceRepository), guarded: () => options.goal?.guarded ?? [], agents: () => agents, quota, worktrees, git: branchGit, checkpointer: engineCheckpointer, caseNames: () => allCases.map((item) => item.name),
+      goal: goal!, host: goalHost, blocks: () => readBlocks(harnessRoot, sourceRepository), guarded: () => options.goal?.guarded ?? [], agents: () => agents, quota, worktrees, git: branchGit, checkpointer: engineCheckpointer, caseNames: () => allCases.map((item) => item.name), knownRuns: () => ({ suite: allCases.map((item) => item.name), known: [] }),
       createScratchFolder: options.createScratchFolder ?? createScratchFolder, now: () => new Date("2026-10-01T13:30:00Z"), log,
     })(input, jobs),
     repositoryRoot: sourceRepository, threadFolder: (threadId) => join(root, "threads", threadId), host: goalHost, capturedApp: join(root, "candidate"),
