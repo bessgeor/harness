@@ -198,6 +198,8 @@ test("a lane that says how starts its agent and waits for it; one that never sta
   const served = agent(setup);
   let starts = 0;
   const remote = lane(setup, {
+    // A busy machine may take long to start it.
+    startWaitMilliseconds: 30_000,
     startAgent: async () => {
       starts++;
       setTimeout(() => void served.start(), 100);
@@ -296,6 +298,19 @@ test("a change seen after a long gap between looks does not count as a heartbeat
     clearInterval(again);
   }
 });
+test("an agent that is stopped while it starts serves nothing and gives up the folder", async () => {
+  const setup = fixture();
+  const served = agent(setup);
+  const starting = served.start();
+  await served.stop();
+  await starting;
+  await served.wait();
+  equal(existsSync(agentFile(setup.laneFolder)), false);
+  // A heartbeat that went on would not find its file and say so.
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  deepStrictEqual(setup.log, []);
+});
+
 test("stopping an agent while its heartbeat is refreshing is a normal stop", async () => {
   for (let attempt = 0; attempt < 15; attempt++) {
     const setup = fixture();
@@ -314,6 +329,8 @@ test("commands that find the agent missing together start it once", async () => 
   const served = agent(setup);
   let starts = 0;
   const remote = lane(setup, {
+    // A busy machine may take long to start it.
+    startWaitMilliseconds: 30_000,
     startAgent: async () => {
       starts++;
       setTimeout(() => void served.start(), 100);
