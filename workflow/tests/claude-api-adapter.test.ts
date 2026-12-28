@@ -204,9 +204,9 @@ test("the Claude backend comes from PARITY_CLAUDE_BACKEND, else the profile, els
   equal(one.jobs.hypothesis.provider, "claude");
 });
 
-test("the roles: hypotheses on Fable, repairs on Sonnet, reviews on Opus, unless the profile names another model", () => {
+test("the roles: hypotheses and reviews on Opus, repairs on Sonnet, unless the profile names another model", () => {
   const settings = resolveAgentSettings(undefined);
-  deepStrictEqual([settings.jobs.hypothesis.model, settings.jobs.repair.model, settings.jobs.review.model], ["claude-fable-5-2", "claude-sonnet-5-6", "claude-opus-5-6"]);
+  deepStrictEqual([settings.jobs.hypothesis.model, settings.jobs.repair.model, settings.jobs.review.model], ["claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-6"]);
   equal(settings.jobs.grade.model, null);
   equal(resolveAgentSettings({ jobs: { repair: { provider: "claude", effort: "max" } } }).jobs.repair.model, "claude-sonnet-5-6");
   equal(resolveAgentSettings({ jobs: { repair: { provider: "claude", model: null } } }).jobs.repair.model, null);

@@ -31,6 +31,7 @@ import {
 } from "../src/self/build-tool.js";
 import { newPackages, programDiffers } from "../src/self/checkout-update.js";
 import { abilityWork } from "../src/self/develop-ability.js";
+import { settleProposals } from "../src/self/self-publication.js";
 import { readTools, recordTool, toolsFor, type Tool } from "../src/self/tool-history.js";
 import { countsFile, validateToolPlan, type ToolPlan } from "../src/self/tool-prompts.js";
 import type { ToolEvidence } from "../src/self/tool-publication.js";
@@ -396,6 +397,19 @@ test("a finding becomes a reviewed proposal of its goal, which the loop leaves o
   equal(look(), null);
   loop.pulls[0] = { ...pull!, state: "MERGED" };
   match(look()!, /was merged or closed/);
+  // So it is when the harness got a repository of its own meanwhile.
+  const [before] = readTools(loop.selfFolder);
+  const url = "https://example.test/o/before/pull/292";
+  loop.pulls[0] = { ...pull!, url, elsewhere: true, state: "OPEN" };
+  recordTool(loop.selfFolder, { ...before!, pullRequest: url });
+  equal(look(), null);
+  loop.pulls[0] = { ...loop.pulls[0], state: "MERGED" };
+  match(look()!, /292 was merged or closed/);
+  const settled: string[] = [];
+  const { host } = loop.dependencies;
+  const record = (tool: Tool) => void settled.push(tool.outcome);
+  settleProposals(host, readTools(loop.selfFolder), () => now, record);
+  deepStrictEqual(settled, ["merged"]);
 });
 
 test("a change without the count its finding needs goes back before the review", async () => {
