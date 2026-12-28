@@ -129,6 +129,7 @@ const tooLarge = new Set([
   "build",
   "progress",
   "tests",
+  "block",
   "review",
   "saves",
   "screens",

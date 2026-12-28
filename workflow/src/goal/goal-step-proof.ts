@@ -5,6 +5,7 @@ import { threadBranches } from "../git/thread-source.js";
 import { commitPatch } from "../repair/patch.js";
 import type { ClusterWidening } from "../widening/cluster-widening.js";
 import { readResults } from "../widening/attribution.js";
+import { stepBlocks } from "./goal-block-runs.js";
 import { buildErrors } from "./goal-host.js";
 import { changedTests, countTests, guardStep, privateLines, testSources } from "./goal-guard.js";
 import { brokenGoal } from "./guarded-goals.js";
@@ -131,9 +132,10 @@ export class GoalStepProof extends GoalStepBase {
       return this.back(work, { source: "guard", text, folders: [] }, { ...measured, breaks });
     }
     const tested = await this.tests(input, step, false);
-    return "failed" in tested
-      ? this.back(work, tested.failed, measured)
-      : this.next(work, { ...measured, feedback: null, testCounts: tested.counts }, "review");
+    if ("failed" in tested) return this.back(work, tested.failed, measured);
+    const found = await stepBlocks(this.dependencies, input, step, "check-task");
+    if (found !== null) return this.back(work, found, measured);
+    return this.next(work, { ...measured, feedback: null, testCounts: tested.counts }, "review");
   }
 
   /** The met goals that the step breaks, each with what breaks it. */
@@ -175,12 +177,14 @@ export class GoalStepProof extends GoalStepBase {
   }
 
   /**
-   * Runs what needs the desktop before the long comparison: the tests with real windows and the
-   * saved characters.
+   * Runs the goal's own blocks for the whole, then what needs the desktop before the long
+   * comparison: the tests with real windows and the saved characters.
    */
   async prove(input: GoalInput): Promise<GoalUpdate> {
     const work = this.work(input);
     const { step, goal } = work;
+    const found = await stepBlocks(this.dependencies, input, step, "close-wave");
+    if (found !== null) return { goal: this.back(work, found) };
     const tested = await this.tests(input, step, true);
     if ("failed" in tested) return { goal: this.back(work, tested.failed) };
     const testCounts = { ...step.testCounts, ...tested.counts };

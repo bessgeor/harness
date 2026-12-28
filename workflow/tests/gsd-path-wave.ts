@@ -5,6 +5,8 @@ import { InMemoryStore, MemorySaver } from "@langchain/langgraph";
 import { resolveAgentSettings } from "../src/agents/agent-settings.js";
 import { QuotaWaiter } from "../src/diagnosis/quota-waiter.js";
 import { captureNames } from "../src/cases/case-plan.js";
+import { readBlocks } from "../src/blocks/block-lists.js";
+import type { GoalBlocks } from "../src/blocks/goal-blocks.js";
 import { gitVariables } from "../src/engine/git-variables.js";
 import type { TaskRequest } from "../src/engine/task-desk.js";
 import { taskBuilder, type Wave } from "../src/engine/task-work.js";
@@ -15,6 +17,7 @@ import { GoalService, type GoalDependencies } from "../src/goal/goal-service.js"
 import type { GoalPlan } from "../src/goal/goal-schemas.js";
 import type { GoalState } from "../src/goal/goal-state.js";
 import { assessReport } from "../src/goal/model-assessment.js";
+import { harnessRoot } from "../src/harness-root.js";
 import { createScratchFolder } from "../src/host/scratch-folder.js";
 import type { RunOptions } from "../src/options/run-options.js";
 import {
@@ -43,11 +46,18 @@ export type WaveScripts = {
   readonly goal?: GoalScript;
   /** The plan of each task; one that takes the XML out when absent. */
   readonly plans?: Readonly<Record<string, GoalPlan>>;
+  /** Adds the project's own blocks. */
+  readonly blocks?: (project: string) => void;
+  /** Those that the goal names. */
+  readonly named?: GoalBlocks;
 };
 
 /** The rounds of a wave's tasks over a scratch repository, with scripted agents and host. */
 export async function wave(replies: GoalReplies = {}, scripts: WaveScripts = {}) {
   const sources = repository();
+  scripts.blocks?.(sources);
+  const goalFile =
+    scripts.named === undefined ? fixtureGoal : { ...fixtureGoal, blocks: scripts.named };
   const git = (...args: string[]) =>
     execFileSync("git", ["-C", sources, ...args], { encoding: "utf8" }).trim();
   git("add", "-A");
@@ -91,6 +101,7 @@ export async function wave(replies: GoalReplies = {}, scripts: WaveScripts = {})
     reviewRules: () => [],
     guarded: () => [],
     brokenWays: () => [],
+    blocks: () => readBlocks(harnessRoot, sources),
     allCases: () => cases,
     createScratchFolder,
     now,
@@ -115,7 +126,7 @@ export async function wave(replies: GoalReplies = {}, scripts: WaveScripts = {})
     },
     widenings: {},
     goal: {
-      goal: fixtureGoal, status: "working", reason: null, next: "assess", waiting: null,
+      goal: goalFile, status: "working", reason: null, next: "assess", waiting: null,
       spentMs: 0, assessment, first: assessment, audit: null, auditRecords: [], step: null,
       steps: [], testBaseline: {}, savesBaseline: null,
     } satisfies GoalState,
