@@ -92,3 +92,10 @@ A discovery's scenarios and the comparison of the suite that ends a coverage goa
 #### Scenario: Discovery while the PC is used
 - **WHEN** a clean round discovers while the desktop lane is paused
 - **THEN** its scenarios run on one remote machine with the thread's app
+
+### Requirement: A fresh machine draws its first text before the work
+A remote machine SHALL draw rotated text once before it captures or tests anything, since Windows renders the first such text on a fresh machine differently from every later one. The comparison SHALL stay exact.
+
+#### Scenario: The first case shows a chart
+- **WHEN** the first case of a fresh machine shows a chart with a rotated title, and the original is taken live
+- **THEN** a build that changed nothing is equal to the original in every pixel
