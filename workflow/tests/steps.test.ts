@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { resolveAgentSettings } from "../src/agents/agent-settings.js";
+import { projectBlocksFolder } from "../src/blocks/block-lists.js";
+import { addBlock } from "./block-fixtures.js";
 import { fixtureCoverageGoal } from "./goal-fixtures.js";
 import { fixtureAgents } from "./agent-fixtures.js";
 import { fixtureCaseFile, planCases, type PlannedCase } from "../src/cases/case-plan.js";
@@ -14,7 +16,8 @@ import { SetupError } from "../src/host/setup-error.js";
 import type { RunOptions } from "../src/options/run-options.js";
 import { workflowPaths } from "../src/paths.js";
 import { CaptureStep, remoteBatch, type CaptureDependencies } from "../src/steps/capture-step.js";
-import { CompareStep, requireCurrentReport } from "../src/steps/compare-step.js";
+import type { ComparePicturesRequest, PicturesStatus } from "../src/blocks/compare-pictures.js";
+import { CompareStep, requireCurrentReport, type CompareDependencies } from "../src/steps/compare-step.js";
 import { sha256File } from "../src/steps/fingerprint.js";
 import { createScratchFolder } from "../src/host/scratch-folder.js";
 import { currentFingerprints, fingerprintInputs, type ChangeableInput, type InputFingerprints } from "../src/steps/input-fingerprints.js";
@@ -52,7 +55,7 @@ function plannedCase(root: string): PlannedCase {
   };
 }
 
-/** Plays the capture runner and the comparer: writes their files and returns scripted statuses. */
+/** Plays the capture runner and the block that compares pictures: writes their files and returns scripted statuses. */
 class FakeHost implements HostRunner {
   readonly commands: HostCommand[] = [];
   readonly lanes = ["desktop"];
@@ -61,8 +64,10 @@ class FakeHost implements HostRunner {
   /** Holds every capture until it is released. */
   gate: Promise<void> | null = null;
   captureStatus = 1;
-  compareStatus = 1;
-  reportStatus = "differences";
+  readonly compares: ComparePicturesRequest[] = [];
+  /** What the comparison of pictures ends with; null when its block breaks. */
+  compareStatus: PicturesStatus | null = "differences";
+  reportStatus: string | null = "differences";
   screenshots = false;
   extraCase: string | null = null;
   private runs = 0;
@@ -100,10 +105,16 @@ class FakeHost implements HostRunner {
       writeFileSync(option("--run-folder-file"), runFolder);
       return this.captureStatus;
     }
-    mkdirSync(join(option("--run"), "compare"), { recursive: true });
-    writeFileSync(join(option("--run"), "compare", "report.json"), JSON.stringify({ status: this.reportStatus }));
-    return this.compareStatus;
+    throw new Error(`unexpected command ${command.label}`);
   }
+
+  readonly compare: CompareDependencies["compare"] = async (_label, request) => {
+    this.compares.push(request);
+    if (this.compareStatus === null) throw new SetupError("the block broke");
+    mkdirSync(join(request.run, "compare"), { recursive: true });
+    if (this.reportStatus !== null) writeFileSync(join(request.run, "compare", "report.json"), JSON.stringify({ status: this.reportStatus }));
+    return this.compareStatus;
+  };
 }
 
 function setup(root = scratch(), round?: CaptureDependencies["round"]) {
@@ -117,7 +128,7 @@ function setup(root = scratch(), round?: CaptureDependencies["round"]) {
   const changedInputs = async (_paths: unknown, _options: unknown, expected: InputFingerprints, names: readonly ChangeableInput[]) =>
     names.filter((name) => apps[name] !== expected[name]);
   const capture = new CaptureStep({ ...dependencies, createScratchFolder, changedInputs, ...(round === undefined ? {} : { round }) });
-  const compare = new CompareStep({ ...dependencies, changedInputs });
+  const compare = new CompareStep({ ...dependencies, compare: host.compare, changedInputs });
   const context = (mode: StepMode = "run", threadId = "t1", runOptions: RunOptions = options): StepContext =>
     ({ threadId, options: runOptions, fingerprints, mode });
   return { root, host, lines, capture, compare, context, setApps: (value: typeof apps) => { apps = value; } };
@@ -162,14 +173,16 @@ test("a completed capture and compare are reused by a later thread with the same
   const first = await capture.run(context(), item);
   const compared = await compare.run(context(), first);
   deepStrictEqual([first.status, first.reusedFrom, compared.status, compared.reusedFrom], [1, null, 1, null]);
-  const [captureCommand, compareCommand] = host.commands;
-  deepStrictEqual([captureCommand!.resource, compareCommand!.resource], ["desktop", "cpu"]);
+  const [captureCommand] = host.commands;
+  equal(captureCommand!.resource, "desktop");
   ok(captureCommand!.args.includes("--canonical-cache"));
-  deepStrictEqual(compareCommand!.args.slice(1), ["--run", first.runFolder]);
+  deepStrictEqual(host.compares, [
+    { run: first.runFolder, readText: true, textData: null, folder: join(first.runFolder, "compare-runs") },
+  ]);
 
   const again = await capture.run(context("run", "t2"), item);
   const comparedAgain = await compare.run(context("run", "t2"), again);
-  equal(host.commands.length, 2);
+  deepStrictEqual([host.commands.length, host.compares.length], [1, 1]);
   deepStrictEqual([again.runFolder, again.reusedFrom, comparedAgain.reusedFrom], [first.runFolder, "t1", "t1"]);
 });
 
@@ -192,11 +205,11 @@ test("steps with execution or analysis failures are not recorded", async () => {
   equal(failed.status, 2);
   await capture.run(context(), item);
   equal(host.commands.filter((command) => command.resource === "desktop").length, 2);
-  host.compareStatus = 2;
+  host.compareStatus = "analysis-failures";
   host.reportStatus = "analysis-failures";
   await compare.run(context(), failed);
   await compare.run(context(), failed);
-  equal(host.commands.filter((command) => command.resource === "cpu").length, 2);
+  equal(host.compares.length, 2);
 });
 
 test("setup errors from the tools and missing outputs are setup errors and are not recorded", async () => {
@@ -208,12 +221,15 @@ test("setup errors from the tools and missing outputs are setup errors and are n
   equal((await new StepStore(join(root, "steps")).lookup("capture", key)).found, "none");
   host.captureStatus = 0;
   const ok0 = await capture.run(context(), item);
-  host.compareStatus = 0;
-  host.reportStatus = "differences";
+  host.compareStatus = "clear";
   await rejects(compare.run(context(), ok0), /has status 'differences'/);
-  host.compareStatus = 3;
-  await rejects(compare.run(context(), ok0), SetupError);
-  equal(host.commands.filter((command) => command.resource === "cpu").length, 2);
+  // The report of the comparison above does not stand in for one that this one did not write.
+  host.compareStatus = "differences";
+  host.reportStatus = null;
+  await rejects(compare.run(context(), ok0), /ended with 'differences' but wrote no/);
+  host.compareStatus = null;
+  await rejects(compare.run(context(), ok0), /the block broke/);
+  equal(host.compares.length, 3);
 });
 
 test("reuse-only steps fail with a setup error naming the case when nothing is recorded", async () => {
@@ -236,7 +252,7 @@ test("a compare fails when the comparer changed since the thread started", async
   const captured = await capture.run(context(), plannedCase(root));
   setApps({ ...fingerprints, compareTools: "rebuilt" });
   await rejects(compare.run(context(), captured), /compareTools/);
-  equal(host.commands.filter((command) => command.resource === "cpu").length, 0);
+  equal(host.compares.length, 0);
 });
 
 test("a changed environment is a different capture step", async () => {
@@ -320,7 +336,7 @@ test("a report another run replaced is not read by triage", async () => {
   await rejects(requireCurrentReport(store, compared), (error: Error) => error instanceof SetupError && /changed since it was recorded/.test(error.message) && error.message.includes(captured.runFolder));
   await requireCurrentReport(store, { ...compared, status: 2 });
   await rejects(requireCurrentReport(store, { ...compared, key: "0".repeat(64) }), /another run may have compared/);
-  equal(host.commands.length, 2);
+  equal(host.commands.length + host.compares.length, 2);
 });
 test("a capture that also ran another case is a setup error and is not recorded", async () => {
   const { root, host, capture, context } = setup();
@@ -343,6 +359,7 @@ test("the comparer's fingerprint covers its native files and language data but n
     writeFileSync(join(paths.compareTools, name), content);
   };
   for (const [name, content] of Object.entries(files)) write(name, content);
+  addBlock(root, "own", "compare-pictures", "say({});");
   const tessdata = join(root, "tessdata-elsewhere");
   mkdirSync(tessdata);
   writeFileSync(join(tessdata, "eng.traineddata"), "one");
@@ -358,6 +375,9 @@ test("the comparer's fingerprint covers its native files and language data but n
     write(name, files[name]!);
     equal((await read()).compareTools, base.compareTools);
   }
+  // Another program of the project's block is another comparer.
+  writeFileSync(join(projectBlocksFolder(root), "own.mjs"), "say();");
+  notEqual((await read()).compareTools, base.compareTools);
   const given = await read(tessdata);
   notEqual(given.tessdata, "default");
   writeFileSync(join(tessdata, "eng.traineddata"), "two");
@@ -375,6 +395,7 @@ test("the settings files of the fixtures count as support files, by size and tim
   for (const file of ["bin/manifestdata.xml", "bin/manifestlang.xml", "bin/ChummerGenSR4.exe", "out/candidate/bin/ChummerGenSR4.exe"]) write(file, "x");
   write("parity/src/Parity.Capture/bin/Release/net10.0-windows/Parity.Capture.dll", "x");
   write("parity/src/Parity.Compare/bin/Release/net10.0-windows/Parity.Compare.dll", "x");
+  addBlock(root, "own", "compare-pictures", "say({});");
   const read = () => fingerprintInputs(paths, { settingsOverlay: null, tessdata: null }, "environment");
   const without = await read();
   write("parity/fixtures/settings/rules.xml", "one rule");

@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "blocks": [
+    {
+      "name": "picture-differences",
+      "does": "Finds where pictures differ from those expected, to the pixel, and crops, reads and groups the places.",
+      "places": ["compare-pictures"],
+      "command": [
+        "node", "picture-differences.mjs", "dotnet",
+        "../../../parity/src/Parity.Compare/bin/Release/net10.0-windows/Parity.Compare.dll"
+      ],
+      "files": ["picture-differences.mjs"],
+      "minutes": 120
+    }
+  ]
+}

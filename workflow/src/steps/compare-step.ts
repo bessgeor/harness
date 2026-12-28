@@ -1,20 +1,21 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import type { HostRunner } from "../host/host-runner.js";
+import type { PicturesComparer, PicturesStatus } from "../blocks/compare-pictures.js";
 import { SetupError } from "../host/setup-error.js";
 import type { WorkflowPaths } from "../paths.js";
 import { sha256File } from "./fingerprint.js";
 import { changedInputs, compareInputs } from "./input-fingerprints.js";
 import { compareKey } from "./step-keys.js";
-import { finishedStatus, type StepContext, type StepOutcome } from "./step-outcome.js";
+import type { StepContext, StepOutcome } from "./step-outcome.js";
 import type { StepStore } from "./step-store.js";
 
 export const reportPath = join("compare", "report.json");
-const reportStatuses = new Map<unknown, 0 | 1 | 2>([["clear", 0], ["differences", 1], ["analysis-failures", 2]]);
+const statuses: Readonly<Record<PicturesStatus, 0 | 1 | 2>> = { clear: 0, differences: 1, "analysis-failures": 2 };
 
 export type CompareDependencies = {
   readonly paths: WorkflowPaths;
-  readonly host: HostRunner;
+  /** Has a run's pictures compared in the CPU pool. */
+  readonly compare: (label: string, request: Parameters<PicturesComparer>[0]) => Promise<PicturesStatus>;
   readonly store: StepStore;
   readonly log: (line: string) => void;
   readonly now: () => Date;
@@ -22,18 +23,18 @@ export type CompareDependencies = {
   readonly changedInputs: typeof changedInputs;
 };
 
-/** The report's status when it matches the comparer's exit status; anything else is a setup error. */
-export function checkReport(runFolder: string, label: string, status: 0 | 1 | 2): void {
+/** Fails unless the report holds the status that the comparison ended with. */
+function checkReport(runFolder: string, label: string, status: PicturesStatus): void {
   const path = join(runFolder, reportPath);
-  if (!existsSync(path)) throw new SetupError(`${label} exited with ${status} but wrote no ${path}; it did not analyze the run.`);
+  if (!existsSync(path)) throw new SetupError(`${label} ended with '${status}' but wrote no ${path}; it did not analyze the run.`);
   let reportStatus: unknown;
   try {
     reportStatus = (JSON.parse(readFileSync(path, "utf8")) as { status?: unknown }).status;
   } catch (error) {
     throw new SetupError(`${path} cannot be read: ${(error as Error).message}`);
   }
-  if (reportStatuses.get(reportStatus) !== status) {
-    throw new SetupError(`${label} exited with ${status}, but ${path} has status '${String(reportStatus)}'.`);
+  if (reportStatus !== status) {
+    throw new SetupError(`${label} ended with '${status}', but ${path} has status '${String(reportStatus)}'.`);
   }
 }
 
@@ -75,15 +76,14 @@ export class CompareStep {
     }
     if (found.found === "stale") log(`${label}: comparing again because ${found.reason}.`);
 
-    const args = [join(paths.compareTools, "Parity.Compare.dll"), "--run", capture.runFolder];
-    if (context.options.noOcr) args.push("--no-ocr");
-    if (context.options.tessdata !== null) args.push("--tessdata", context.options.tessdata);
-    const exit = await this.dependencies.host.run({
-      resource: "cpu", label, command: "dotnet", args, ...(context.signal === undefined ? {} : { signal: context.signal }),
+    // An earlier comparison's report must not stand in for one that is missing.
+    rmSync(join(capture.runFolder, reportPath), { force: true });
+    const compared = await this.dependencies.compare(label, {
+      run: capture.runFolder, readText: !context.options.noOcr, textData: context.options.tessdata,
+      folder: join(capture.runFolder, "compare-runs"), ...(context.signal === undefined ? {} : { signal: context.signal }),
     });
-    const status = finishedStatus(exit);
-    if (status === null) throw new SetupError(`${label} exited with ${exit}, not with 0, 1 or 2, so its analysis did not finish.`);
-    checkReport(capture.runFolder, label, status);
+    checkReport(capture.runFolder, label, compared);
+    const status = statuses[compared];
     if (status !== 2) {
       await store.save({ kind: "compare", key: stepKey.key, keyLines: [...stepKey.lines], case: capture.case, runFolder: capture.runFolder, status, threadId: context.threadId },
         [reportPath.replaceAll("\\", "/")], this.dependencies.now());
