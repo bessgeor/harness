@@ -83,15 +83,23 @@ export function openSelfChange(dependencies: MergeDependencies, change: SelfChan
 
 type Proposal = { readonly outcome: string; readonly reason: string | null; readonly pullRequest: string | null; readonly endedUtc: string | null };
 
+/**
+ * The pull request a proposal was opened as. One that is not among those of the harness's repository was opened in another,
+ * where the harness was before, and is asked for by its address.
+ */
+export function pullOf(host: Pick<PullRequestHost, "at">, pulls: readonly PullRequest[], { pullRequest }: Pick<Proposal, "pullRequest">): PullRequest | undefined {
+  return pulls.find((pull) => pull.url === pullRequest) ?? (pullRequest === null ? undefined : host.at(pullRequest));
+}
+
 /** Records what became of the proposals; returns those that still wait for a review. */
 export function settleProposals<T extends Proposal>(host: PullRequestHost, history: readonly T[], now: () => Date, record: (item: T) => void): readonly T[] {
   const proposed = history.filter((item) => item.outcome === "proposed");
   if (proposed.length === 0) return [];
   const pulls = host.list();
   return proposed.filter((item) => {
-    const pull = pulls.find((other) => other.url === item.pullRequest);
+    const pull = pullOf(host, pulls, item);
     if (pull?.state === "OPEN") return true;
-    const remark = pull === undefined || pull.state === "MERGED" ? undefined : host.remarks(pull.number).at(-1)?.body;
+    const remark = pull === undefined || pull.state === "MERGED" || !pulls.includes(pull) ? undefined : host.remarks(pull.number).at(-1)?.body;
     const reason = `its proposal was closed without a merge${remark === undefined ? "" : `: ${remark}`}`;
     record({ ...item, endedUtc: now().toISOString(), ...(pull?.state === "MERGED" ? { outcome: "merged" } : { outcome: "not_merged", reason }) });
     return false;
