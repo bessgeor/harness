@@ -4,6 +4,7 @@ import { z } from "zod";
 import { SetupError } from "../host/setup-error.js";
 import { readDocument } from "../steps/read-document.js";
 import { answerRequest, personRequest } from "./goal-approval.js";
+import { guardsText } from "./found-guards.js";
 import { answerQuestions, askedQuestions } from "./person-questions.js";
 
 export const personUsage = `npm run person -- <command>
@@ -73,7 +74,7 @@ function show({ log }: PersonDesk, goal: string, records: string): void {
       ].join("\n"),
     );
   if (request === null) return;
-  const { title, statements, intent, decisions, key, refused } = request;
+  const { title, statements, intent, decisions, guards, key, refused } = request;
   log(
     [
       ...(refused === undefined
@@ -83,6 +84,7 @@ function show({ log }: PersonDesk, goal: string, records: string): void {
       ...statements.map((says) => `- ${says}`),
       `\n----- The intent\n\n${intent.trim()}`,
       `\n----- The decisions\n\n${decisions.trim()}`,
+      ...(guards === null ? [] : [`\n----- What protects from harm\n\n${guardsText(guards)}`]),
       `\n----- May it be planned and built like this? The answer names the key ${key}`,
     ].join("\n"),
   );

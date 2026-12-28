@@ -1,11 +1,15 @@
-import { deepEqual, equal, throws } from "node:assert/strict";
+import { deepEqual, equal, match, throws } from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { readBlocks } from "../src/blocks/block-lists.js";
 import { requireGoalBlocks } from "../src/blocks/goal-blocks.js";
+import { guardsText, withFoundGuards } from "../src/engine/found-guards.js";
+import { guardAreas } from "../src/engine/guard-loop.js";
 import { SourceGoalSchema } from "../src/goal/goal-file.js";
-import { countKey, guardLines, isWorse, type CountGuard } from "../src/goal/guards.js";
+import { readGuards } from "../src/goal/guard-prompts.js";
+import { countKey, guardLines, GuardSchema, isWorse, type CountGuard } from "../src/goal/guards.js";
+import { goalSha256 } from "../src/goal/met-goal.js";
 import { harnessRoot } from "../src/harness-root.js";
 import { parseArguments } from "../src/options/arguments.js";
 import { resolveRunOptions } from "../src/options/run-options.js";
@@ -90,5 +94,80 @@ test("no thread starts on a goal whose guard has no block, or one in reach of it
   throws(
     () => requireGoalBlocks({ ...goal, areas: ["workflow/"] }, read),
     /its steps may change them/,
+  );
+});
+
+test("an answer covers every area once, and its guards have the form of a goal's file", () => {
+  const brief = {
+    goal: fixtureGoal,
+    areas: guardAreas(fixtureGoal, []),
+    blocks: [{ name: "sizes", does: "Counts bytes." }],
+  };
+  const found = {
+    area: "costs",
+    name: "size",
+    about: size.about,
+    why: size.why,
+    count: { block: "sizes", measure: '{"of":"app"}', number: "bytes", better: "less" as const },
+    test: null,
+    taken: "wave" as const,
+    harm: { says: "It grows.", edits: [{ file: "Core/A.cs", old: "a", new: "b" }] },
+  };
+  const open = brief.areas
+    .filter(({ name }) => name !== "costs")
+    .map(({ name }) => ({ area: name, reason: "The comparison covers it." }));
+  const answer = {
+    outcome: "found" as const,
+    summary: "Found.",
+    guards: [found],
+    open,
+    cheats: [],
+  };
+  const good = readGuards(answer, brief);
+  deepEqual(good.problems, []);
+  deepEqual(good.guards, [
+    { ...size, check: { ...size.check, measure: { of: "app" } }, found: true },
+  ]);
+  const problems = (change: object) => readGuards({ ...answer, ...change }, brief).problems;
+  deepEqual(problems({ open: open.slice(1) }), ["Core/ has no answer"]);
+  deepEqual(problems({ guards: [] }), [
+    "costs has no answer",
+    "nothing is protected: a goal needs a guard",
+  ]);
+  deepEqual(problems({ guards: [{ ...found, count: null }] }), [
+    "size needs a count or a test, and not both",
+  ]);
+  const windowed = { project: "tests/Windows.csproj", name: "Windows.Tests.Opens" };
+  deepEqual(problems({ guards: [{ ...found, count: null, test: windowed }] }), [
+    "size: tests/Windows.csproj opens windows, and a guard's test must not",
+  ]);
+});
+
+test("what was found is told apart from what a person wrote, and does not change what a goal is", () => {
+  const goal = { ...fixtureGoal, guards: [size] };
+  const found = {
+    schemaVersion: 1 as const,
+    of: "0".repeat(64),
+    guards: [GuardSchema.parse({ ...loads, found: true })],
+    today: {},
+    noticed: { loads: "It loads nothing." },
+    open: [],
+    cheats: ["Hide it."],
+  };
+  const both = withFoundGuards(goal, found);
+  deepEqual(
+    both.guards!.map(({ name }) => name),
+    ["size", "loads"],
+  );
+  deepEqual(SourceGoalSchema.parse(both), both);
+  // Found again, it takes the place of what was found before.
+  deepEqual(withFoundGuards(both, found), both);
+  deepEqual(withFoundGuards(both, null), goal);
+  equal(goalSha256(both), goalSha256(goal));
+  equal(goalSha256(withFoundGuards(fixtureGoal, found)), goalSha256(fixtureGoal));
+  equal(goalSha256(goal) === goalSha256(fixtureGoal), false);
+  match(
+    guardsText(found),
+    /still loads\. What could harm it: Loading moves\. \(the test Unit.*noticed this in a trial: It loads nothing/,
   );
 });
