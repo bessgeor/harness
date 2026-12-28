@@ -1,6 +1,6 @@
 # Harness
 
-A person states an intent. The harness turns it into a goal with a measure, plans it until nothing is ambiguous, has AI agents build it, proves each step, looks back on its own work and improves itself, and keeps finished goals true. It is meant for any project, new ones first.
+A person states an intent. The harness turns it into a goal with a measure, plans it until the developers have no open question, has AI agents build it, proves each step, looks back on its own work and improves itself, and keeps finished goals true. It is meant for any project, new ones first.
 
 That is where it is going. It grows on a first project, [Chummer](https://github.com/bessgeor/ChummerGenSR4), a Windows Forms character generator, and so far it does one kind of work: restructuring an app without changing what it does.
 
