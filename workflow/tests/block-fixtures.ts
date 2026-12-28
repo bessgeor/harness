@@ -32,3 +32,11 @@ export const refusing = (file: string, word: string) => `
   say(text.includes(${JSON.stringify(word)})
     ? { outcome: "failed", findings: [{ says: "It says ${word}.", file: ${JSON.stringify(file)}, line: 2 }] }
     : {});`;
+
+/** A program for `measure` that counts the word it is asked for in a file, if the work has it. */
+export const counting = (file: string) => `
+  const path = asked.folders.work + ${JSON.stringify(`/${file}`)};
+  const text = existsSync(path) ? readFileSync(path, "utf8") : "";
+  const found = text.split(asked.input.measure.word).slice(1).map((_, at) => at);
+  const findings = found.map((at) => ({ says: "The word is there, " + (at + 1) + "." }));
+  say({ outcome: found.length > 0 ? "failed" : "passed", findings, output: { words: { found } } });`;

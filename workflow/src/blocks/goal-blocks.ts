@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { SetupError } from "../host/setup-error.js";
-import { blockFor, blocksFolder, coreBlocks, type Block, type ProgramBlock } from "./block-lists.js";
+import {
+  blockFor,
+  blocksFolder,
+  coreBlocks,
+  type Block,
+  type ProgramBlock,
+} from "./block-lists.js";
+import { countGuards, type Guard } from "../goal/guards.js";
 import type { BlockPlace } from "./envelope.js";
 
 /** The places of a goal, each of which judges its work. */
@@ -24,6 +31,7 @@ type NamingGoal = {
   readonly name: string;
   readonly areas: readonly string[];
   readonly blocks?: GoalBlocks | undefined;
+  readonly guards?: readonly Guard[] | undefined;
 };
 
 /** The blocks of the harness that every goal has at this place. */
@@ -55,6 +63,17 @@ function programsAt(
   return programs;
 }
 
+/** The steps toward a goal can't change what judges them. */
+function requireOutOfReach({ name, areas }: NamingGoal): void {
+  const reached = areas.find(
+    (area) => area.startsWith(blocksFolder) || blocksFolder.startsWith(area),
+  );
+  if (reached !== undefined)
+    throw new SetupError(
+      `The goal ${name} names blocks, and its steps may change them: ${reached} is one of its areas.`,
+    );
+}
+
 /**
  * The blocks of packs and of the project that run at each place of a goal beside the standard ones.
  * A name that is unknown or for another place, a place whose standard block is left out, and steps
@@ -73,12 +92,30 @@ export function goalPrograms(
     "close-wave": at("close-wave"),
     finish: at("finish"),
   };
-  const reached = goal.areas.find(
-    (area) => area.startsWith(blocksFolder) || blocksFolder.startsWith(area),
-  );
-  if (reached !== undefined && Object.values(programs).some((given) => given.length > 0))
-    throw new SetupError(
-      `The goal ${goal.name} names blocks, and its steps may change them: ${reached} is one of its areas.`,
-    );
+  if (Object.values(programs).some((given) => given.length > 0)) requireOutOfReach(goal);
   return programs;
+}
+
+/** The blocks that count what the goal's guards protect, by their names. */
+export function guardBlocks(
+  goal: NamingGoal,
+  read: () => ReadonlyMap<string, Block>,
+): ReadonlyMap<string, ProgramBlock> {
+  const names = new Set(countGuards(goal.guards).map(({ check }) => check.block));
+  if (names.size === 0) return new Map();
+  requireOutOfReach(goal);
+  const blocks = read();
+  return new Map(
+    [...names].map((name) => {
+      const block = blockFor(blocks, name, "measure");
+      if (block.home === "core") throw new SetupError(`'${name}' is no program that measures.`);
+      return [name, block];
+    }),
+  );
+}
+
+/** Refuses a goal whose blocks are missing, for another place or in reach of its own steps. */
+export function requireGoalBlocks(goal: NamingGoal, read: () => ReadonlyMap<string, Block>): void {
+  goalPrograms(goal, read);
+  guardBlocks(goal, read);
 }

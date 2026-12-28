@@ -6,7 +6,10 @@ import { acceptedCommit } from "../widening/widening-service.js";
 import type { GoalDependencies, GoalInput } from "./goal-service.js";
 import type { GoalFeedback, GoalStep } from "./goal-state.js";
 
-type Dependencies = Pick<GoalDependencies, "blocks" | "log" | "repositoryRoot" | "worktrees">;
+export type BlockDependencies = Pick<
+  GoalDependencies,
+  "blocks" | "log" | "repositoryRoot" | "worktrees"
+>;
 
 const lineOf = ({ says, file, line }: BlockFinding) =>
   file === undefined ? says : `${file}${line === undefined ? "" : `:${line}`}: ${says}`;
@@ -25,24 +28,38 @@ type Judged = Pick<BlockWork, "task" | "input"> & {
   readonly runs: string;
 };
 
+/** Does the work on a checkout of the commit in `runs`, which is removed afterwards. */
+export async function onCheckout<Result>(
+  worktrees: BlockDependencies["worktrees"],
+  runs: string,
+  commit: string,
+  work: (source: string) => Promise<Result>,
+): Promise<Result> {
+  const source = join(runs, "source");
+  // A run that was killed left it behind.
+  worktrees.remove(source);
+  try {
+    worktrees.addDetached(source, commit);
+    return await work(source);
+  } finally {
+    worktrees.remove(source);
+  }
+}
+
 /**
  * Runs each block that the goal names for the place, also after one that failed, and returns those
  * that did not pass. They work on a checkout of their own, so nothing they leave there gets into
  * what is tested, compared and accepted.
  */
 async function runBlocks(
-  { blocks, log, repositoryRoot, worktrees }: Dependencies,
+  { blocks, log, repositoryRoot, worktrees }: BlockDependencies,
   { goal: { goal }, signal }: GoalInput,
   { commit, runs, ...work }: Judged,
 ): Promise<Failed[]> {
   const programs = goalPrograms(goal, blocks)[work.place];
   if (programs.length === 0) return [];
-  const source = join(runs, "source");
-  const failed: Failed[] = [];
-  // A run that was killed left it behind.
-  worktrees.remove(source);
-  try {
-    worktrees.addDetached(source, commit);
+  return onCheckout(worktrees, runs, commit, async (source) => {
+    const failed: Failed[] = [];
     for (const block of programs) {
       const folder = freshFolder(runs, `${work.place}-${block.name}`);
       const asked: BlockWork = {
@@ -56,15 +73,13 @@ async function runBlocks(
       const proof = answer.proof.length === 0 ? null : join(folder, "proof");
       failed.push({ name: block.name, findings: answer.findings.map(lineOf), proof });
     }
-  } finally {
-    worktrees.remove(source);
-  }
-  return failed;
+    return failed;
+  });
 }
 
 /** What the blocks for a step's change found, for its developer; null when all passed. */
 export async function stepBlocks(
-  dependencies: Dependencies,
+  dependencies: BlockDependencies,
   input: GoalInput,
   step: GoalStep,
   place: "check-task" | "close-wave",
@@ -93,7 +108,7 @@ export async function stepBlocks(
 
 /** What the blocks for the goal's end found in the accepted source; empty when all passed. */
 export async function finishBlocks(
-  dependencies: Dependencies,
+  dependencies: BlockDependencies,
   input: GoalInput,
   folder: string,
 ): Promise<string[]> {

@@ -6,6 +6,7 @@ import type { GoalHistoryEntry } from "./goal-history.js";
 import { maximumPlannedTests, type GoalPlan } from "./goal-schemas.js";
 import type { GoalStep } from "./goal-state.js";
 import { sentenceId, taskFile } from "./goal-task.js";
+import { guardLines } from "./guards.js";
 import { describeAssessment, type ModelAssessment } from "./model-assessment.js";
 import { describeStyle } from "./style-report.js";
 import { adapter } from "../adapter.js";
@@ -34,6 +35,7 @@ export function situation(goal: SourceGoal, version = goalPromptVersion): string
     "",
     `THE GOAL: ${goal.title}`,
     ...goal.statements.map((item, index) => `- ${sentenceId(index)}: ${item.says}`),
+    ...guardLines(goal.guards),
     "",
     "What to know about it:",
     ...goal.notes.map((item) => `- ${item}`),
