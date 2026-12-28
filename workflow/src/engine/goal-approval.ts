@@ -6,6 +6,7 @@ import { SetupError } from "../host/setup-error.js";
 import { sha256Text } from "../steps/fingerprint.js";
 import { readDocument } from "../steps/read-document.js";
 import { writeDocument } from "../steps/write-document.js";
+import { writeRecord } from "./engine-records.js";
 import { askedQuestions } from "./person-questions.js";
 import { engineRecords } from "./proofs.js";
 
@@ -28,6 +29,8 @@ const PersonRequestSchema = z.strictObject({
   /** Of all of the goal's file, the intent and the decisions. An answer names it. */
   key: z.string().regex(/^[0-9a-f]{64}$/),
   answer: PersonAnswerSchema.nullable(),
+  /** What they last wanted changed and why it was not done; absent when nothing was refused. */
+  refused: z.strictObject({ said: z.string().min(1), reason: z.string().min(1) }).optional(),
 });
 export type PersonRequest = z.infer<typeof PersonRequestSchema>;
 
@@ -87,21 +90,51 @@ export function approvalGap(place: GoalPlace): string | null {
   const asked = personRequest(place.records);
   if (asked?.key !== now.key) writeDocument(requestPath(place.records), now);
   const answer = asked?.key === now.key ? asked.answer : null;
-  if (answer === null) return `the goal ${place.name} waits for a person to look at it`;
+  if (answer === null) {
+    const refused = asked?.key === now.key ? asked.refused : undefined;
+    const why = refused === undefined ? "" : `, since their change was not made: ${refused.reason}`;
+    return `the goal ${place.name} waits for a person to look at it${why}`;
+  }
   return answer.goOn ? null : `a person wants the goal ${place.name} changed: ${answer.said}`;
+}
+
+/** A person's wish for another goal than the one they were shown. */
+export type PersonWish = Pick<PersonRequest, "intent" | "decisions"> & {
+  /** Tells this wish from every other one. */
+  readonly id: string;
+  readonly said: string;
+};
+
+/** What a person wants changed and nobody has worked in yet, or null. */
+export function personWish(records: string): PersonWish | null {
+  const asked = personRequest(records);
+  if (asked === null || asked.answer?.goOn !== false) return null;
+  const { key, intent, decisions, answer } = asked;
+  const id = sha256Text(JSON.stringify([key, answer.said, answer.at])).slice(0, 12);
+  return { id, said: answer.said, intent, decisions };
+}
+
+/** Asks the person again about the goal as it was, with the reason why it was not changed. */
+export function refuseWish(place: Pick<GoalPlace, "project" | "records">, reason: string): void {
+  const asked = personRequest(place.records)!;
+  // A try that was refused may have left its files behind.
+  writeRecord(place.project, `${engineRecords}/${intentPath}`, asked.intent);
+  writeRecord(place.project, `${engineRecords}/${decisionsPath}`, asked.decisions);
+  const refused = { said: asked.answer!.said, reason };
+  writeDocument(requestPath(place.records), { ...asked, answer: null, refused });
 }
 
 /**
  * Whether a person has to say something before the engine can go on with the goal, as far as its
- * records in the folder `goals` tell: a question is open, or they did not agree to what they were
- * asked about. Once the goal, its intent or its decisions changed, the engine has to look first.
+ * records in the folder `goals` tell: a question is open, or they did not say anything yet about
+ * what they were asked. Once the goal, its intent or its decisions changed, the engine has to look first.
  */
 export function needsPerson(repositoryRoot: string, goals: string, name: string): boolean {
   const records = join(goals, name);
   if (askedQuestions(records).some(({ answer }) => answer === null)) return true;
   const project = engineProject(records);
   const asked = personRequest(records);
-  if (asked === null || asked.answer?.goOn === true) return false;
+  if (asked === null || asked.answer !== null) return false;
   const files = [intentPath, decisionsPath].map((path) => join(project, engineRecords, path));
   if (!files.every((path) => existsSync(path))) return false;
   return asked.key === shownGoal({ repositoryRoot, project, records, name }).key;

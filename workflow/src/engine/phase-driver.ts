@@ -1,9 +1,12 @@
 import { execFile } from "node:child_process";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
+import { createScratchFolder } from "../host/scratch-folder.js";
 import { SetupError } from "../host/setup-error.js";
 import type { GsdPath, GsdPathScript } from "./gsd-path.js";
+import { engineRecords } from "./proofs.js";
 
 /** Where a project stands in GSD Path: every field of its `STATE.md` that a change must name. */
 const StateSchema = z.looseObject({
@@ -123,6 +126,28 @@ export class PhaseDriver {
   /** GSD Path's check of what a phase before the plan leaves behind: what is wrong, or null. */
   handoffGap = (phase: "intent" | "research" | "decide", signal: AbortSignal) =>
     this.checked("handoffs", [phase, "--repo", this.project], signal);
+
+  /**
+   * GSD Path's check of an intent and decisions that were changed after their phase had ended: what
+   * is wrong, or null. It checks decisions only while they are being made, and knows no way back
+   * there, so it looks at a copy of its records that says so.
+   */
+  async changedGap(signal: AbortSignal): Promise<string | null> {
+    const copy = createScratchFolder("engine-records-");
+    try {
+      const records = join(copy.path, engineRecords);
+      cpSync(join(this.project, engineRecords), records, { recursive: true });
+      const state = join(records, "STATE.md");
+      const text = readFileSync(state, "utf8").replace(/^status: done$/m, "status: active");
+      writeFileSync(state, text);
+      const driver = new PhaseDriver(this.engine, copy.path);
+      return (
+        (await driver.handoffGap("intent", signal)) ?? (await driver.handoffGap("decide", signal))
+      );
+    } finally {
+      copy.remove();
+    }
+  }
 
   /** The Markdown files of the project that an audit has to go through. */
   async documents(signal: AbortSignal): Promise<string[]> {

@@ -16,6 +16,8 @@ harness shows it to that person, with a summary, and passes on their own words.
   answer <goal> --from <file>   passes on what they said, from a JSON file of one of two forms:
                                   {"answers": [{"question": "...", "answer": "..."}]}
                                   {"key": "...", "goOn": true, "said": "..."}
+                                With "goOn": false the harness changes the intent and the decisions
+                                as they said, and asks them again.
 
 It ends with 0, or with 3 when it could not do that.`;
 
@@ -71,9 +73,12 @@ function show({ log }: PersonDesk, goal: string, records: string): void {
       ].join("\n"),
     );
   if (request === null) return;
-  const { title, statements, intent, decisions, key } = request;
+  const { title, statements, intent, decisions, key, refused } = request;
   log(
     [
+      ...(refused === undefined
+        ? []
+        : [`They wanted: ${refused.said}\nIt was not done: ${refused.reason}\n`]),
       `Goal: ${title}`,
       ...statements.map((says) => `- ${says}`),
       `\n----- The intent\n\n${intent.trim()}`,
