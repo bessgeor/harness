@@ -149,6 +149,37 @@ export class PhaseDriver {
     }
   }
 
+  /**
+   * What GSD Path's check finds wrong with the research. It names only the first fault it meets, so
+   * each file at fault gives way to its blank in a copy until the check has seen all of them.
+   */
+  async researchGaps(
+    blanks: Readonly<Record<string, string>>,
+    signal: AbortSignal,
+  ): Promise<string[]> {
+    const first = await this.handoffGap("research", signal);
+    if (first === null) return [];
+    const copy = createScratchFolder("engine-research-");
+    try {
+      const records = join(copy.path, engineRecords);
+      cpSync(join(this.project, engineRecords), records, { recursive: true });
+      const driver = new PhaseDriver(this.engine, copy.path);
+      const gaps = [first];
+      const left = new Map(Object.entries(blanks));
+      for (;;) {
+        const path = [...left.keys()].find((name) => gaps.at(-1)!.includes(name));
+        if (path === undefined) return gaps;
+        writeFileSync(join(copy.path, path), left.get(path)!);
+        left.delete(path);
+        const next = await driver.handoffGap("research", signal);
+        if (next === null) return gaps;
+        gaps.push(next);
+      }
+    } finally {
+      copy.remove();
+    }
+  }
+
   /** The Markdown files of the project that an audit has to go through. */
   async documents(signal: AbortSignal): Promise<string[]> {
     const args = ["--repo", this.project, "--emit-inventory"];

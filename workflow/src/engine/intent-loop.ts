@@ -28,6 +28,7 @@ import {
   type PhaseWork,
   type Position,
 } from "./phase-graph.js";
+import { blankEvidence, inForm } from "./evidence-form.js";
 import { criteriaOf, keepShownFirst } from "./shown-goal.js";
 import { assignments, researchHandoff, researchQuestions } from "./research-handoff.js";
 
@@ -220,7 +221,7 @@ export async function defineGoal(
   const isDone = (change: Change) =>
     change.next === undefined && change.questions === undefined && change.waiting === undefined;
 
-  const gapOf = async (...phases: ("intent" | "research" | "decide")[]): Promise<string[]> => {
+  const gapOf = async (...phases: ("intent" | "decide")[]): Promise<string[]> => {
     const problems: string[] = [];
     for (const phase of phases) {
       const gap = await driver.handoffGap(phase, signal);
@@ -314,8 +315,20 @@ export async function defineGoal(
       if (!isWhole) return {};
       const stuck = stuckOf(ended);
       if (stuck !== undefined) return over(`the research is stuck: ${stuck}`);
-      const problems = await gapOf("research");
-      if (problems.length > 0) return sendBack("research", tries + 1, problems);
+      const blanks: Record<string, string> = {};
+      const left = readRecords(project);
+      for (const dimension of researchDimensions) {
+        const questions = assigned[dimension];
+        const path = evidenceFile(dimension);
+        if (questions.length === 0 || left[path] === undefined) continue;
+        writeRecord(project, path, inForm(left[path], questions));
+        blanks[path] = blankEvidence(dimension, questions);
+      }
+      const gaps = await driver.researchGaps(blanks, signal);
+      if (gaps.length > 0) {
+        const problems = gaps.map((gap) => `GSD Path's check failed: ${gap}`);
+        return sendBack("research", tries + 1, problems);
+      }
       await driver.move("research evidence passed", "research", "done", signal);
       return passed("decide");
     });
