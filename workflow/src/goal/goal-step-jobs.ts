@@ -21,7 +21,14 @@ import {
   type StepQuestion,
 } from "./goal-job-input.js";
 import type { PlanBrief } from "./goal-prompts.js";
-import { GoalChangeSchema, GoalPlanSchema, validateChange, validatePlan } from "./goal-schemas.js";
+import {
+  GoalChangeSchema,
+  GoalPlanSchema,
+  TaskChangeSchema,
+  validatePlan,
+  validateTaskChange,
+  type TaskChange,
+} from "./goal-schemas.js";
 import type { GoalInput } from "./goal-service.js";
 import type { GoalState, GoalStep } from "./goal-state.js";
 import { taskFile } from "./goal-task.js";
@@ -236,7 +243,8 @@ export class GoalStepJobs extends GoalStepBase {
       const blob = worktrees.blob(step.start, path);
       return blob === null ? null : worktrees.read(blob).toString("utf8");
     };
-    const asked = await this.ask(
+    const isPartial = step.askedTests !== undefined;
+    const asked = await this.ask<TaskChange>(
       input,
       store,
       {
@@ -250,8 +258,8 @@ export class GoalStepJobs extends GoalStepBase {
         source: { commit: from, branch: threadBranches.goalStep(input.threadId, step.id) },
         context: this.modelContext(input.goal),
         readable: step.feedback?.folders ?? [],
-        schema: GoalChangeSchema,
-        validate: validateChange,
+        schema: isPartial ? TaskChangeSchema : GoalChangeSchema,
+        validate: (change) => validateTaskChange(change, input.goal.goal),
         collect: (folder, output) => {
           restoreLineEndings(folder, worktrees.stagedNames(folder, from), blobText);
           const text =
@@ -280,10 +288,10 @@ export class GoalStepJobs extends GoalStepBase {
       devRecord: asked.work.step.records.at(-1)!,
     };
     if (asked.kind === "failed") return { kind: "failed", work, reason: asked.reason };
-    const { outcome, reason, summary } = asked.output;
+    const { outcome, reason, summary, askedTests = [] } = asked.output;
     const made = outcome === "changed";
     const answer = { made, moved: tip !== from, changed: tip !== step.start, reason, summary };
-    return { kind: "answered", work, answer };
+    return { kind: "answered", work: { ...work, ...(isPartial ? { askedTests } : {}) }, answer };
   }
 
   private async reviewJob(

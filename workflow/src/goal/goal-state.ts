@@ -100,6 +100,11 @@ export type GoalStep = {
   } | null;
   /** The only files and folders it may change, for a task whose engine takes in nothing else. */
   readonly onlyFiles?: readonly string[];
+  /**
+   * The tests that its developer asked for. Present when all tests run only where the task lands,
+   * so that before it only these run and those the plan names.
+   */
+  readonly askedTests?: readonly PlannedTest[];
 };
 
 /** A step on which nothing has been done yet. */

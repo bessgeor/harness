@@ -43,6 +43,7 @@ test("all checks run once on what the tasks make together, and leave a proof for
   equal(state.goal.step!.after!.uses, 0);
   // Quick tests, window tests, saved characters and every level of the comparison; no model job.
   deepEqual(run.host.tests.slice(-2).map((item) => item.desktop), [false, true]);
+  deepEqual(run.host.tests.slice(-2).map((item) => item.filter), [undefined, undefined]);
   deepEqual(run.host.saves, ["goal goal-1-wave-1 saves"]);
   const compared = run.widened.captures.filter((item) => item.request.label.startsWith("widen "));
   deepEqual(compared.map((item) => item.request.cases), [["build-alpha", "career-beta"]]);
