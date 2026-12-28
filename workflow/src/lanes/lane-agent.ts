@@ -88,6 +88,11 @@ export class LaneAgent {
     // Publish the heartbeat only after stale requests have been answered. Otherwise a workflow can see this
     // agent, submit a new request, and have the startup scan incorrectly fail it as an old request.
     await writeAtomically(agentFile(folder), `${JSON.stringify(document, null, 2)}\n`);
+    if (this.stopped) {
+      // The stop came while this claimed the folder and found nothing to end yet; a heartbeat started now would never end.
+      await rm(agentFile(folder), { force: true });
+      return document;
+    }
     this.heartbeat = setInterval(() => {
       // A refresh that still waits on a slow share is not started again, so a stop has one refresh to await.
       if (this.beatRunning) return;
