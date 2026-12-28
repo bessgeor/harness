@@ -12,6 +12,7 @@ TestResults/
 # Node dependencies and run output
 node_modules/
 /out/
+/workflow/tests/sample-project/out/
 
 # Visual Studio 2015 cache/options directory
 .vs/

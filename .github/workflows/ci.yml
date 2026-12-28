@@ -323,6 +323,9 @@ jobs:
           test -n "$tests"
           node ci/run-tests.mjs coverage $tests
         working-directory: harness
+      - name: The planner's tests that read the project
+        run: node --test ci/test/sample-project.test.mjs ci/test/ownership.test.mjs ci/test/plan.test.mjs
+        working-directory: harness
       - name: Every goal that was met still holds
         if: hashFiles('project/workflow/goals/met/*.json') != ''
         run: node --import tsx workflow/src/goal/check-guarded.ts ../project ../project/out/candidate/bin
