@@ -9,6 +9,8 @@ import { readDocument } from "./steps/read-document.js";
 /** One line of a prompt. */
 const text = z.string().regex(/^\S(?:[^\r\n]*\S)?$/);
 const name = z.string().regex(/^[\w.-]+$/);
+/** The name of an XML element without a prefix. */
+const xmlName = z.string().regex(/^[A-Za-z_][\w.-]*$/);
 /** A folder of the repository, with / between its parts and none at its ends. */
 const folder = z.string().regex(/^(?!\.{1,2}(?:\/|$))[\w.-]+(?:\/(?!\.{1,2}(?:\/|$))[\w.-]+)*$/);
 
@@ -95,6 +97,18 @@ const original = {
   outsideWindows: z.array(name),
   /** The form a fixture file opens in, by the mode it was saved in. */
   forms: z.strictObject({ build: name, career: name }),
+  /**
+   * Where a fixture file, which is XML, says the mode it was saved in: an element directly below
+   * the root, and the mode each of its texts stands for. The capture runner still knows this by
+   * heart; it takes it from here once its case format names the modes a project has.
+   */
+  savedMode: z
+    .strictObject({
+      root: xmlName,
+      element: xmlName,
+      modes: z.record(z.string().min(1), z.string()),
+    })
+    .optional(),
   /** How the app's code reads a text of the language file by its key: `[<receiver>.]<method>("<key>")`. */
   languageCall: z.strictObject({ receiver: z.string().regex(/^\w+(?:\.\w+)*$/), method: z.string().regex(/^\w+$/) }),
   /**
@@ -139,13 +153,17 @@ export const AdapterSchema = z
     commands: CommandsSchema.optional(),
   })
   .superRefine(({ app, ...given }, context) => {
+    // An adapter written before it has no `savedMode`, so that one alone may be missing.
+    const needed = Object.keys(original).filter((key) => key !== "savedMode");
     const values = [
-      ...Object.keys(original).map((key) => [[key], given[key as keyof typeof original]] as const),
+      ...needed.map((key) => [[key], given[key as keyof typeof original]] as const),
       ...Object.keys(originalWords).map(
         (key) => [["app", key], app[key as keyof typeof originalWords]] as const,
       ),
     ];
-    const isWithout = values.every(([, value]) => value === undefined);
+    const isWithout = [...values.map(([, value]) => value), given.savedMode].every(
+      (value) => value === undefined,
+    );
     if (isWithout !== (given.commands !== undefined)) {
       const message = isWithout
         ? "is missing, which an app without an original needs"
@@ -159,6 +177,15 @@ export const AdapterSchema = z
           code: "custom",
           path: [...path],
           message: "is missing, which an app with an original needs",
+        });
+    if (given.savedMode === undefined || given.forms === undefined) return;
+    const saved = Object.values(given.savedMode.modes);
+    for (const mode of new Set([...saved, ...Object.keys(given.forms)]))
+      if (!saved.includes(mode) || !Object.hasOwn(given.forms, mode))
+        context.addIssue({
+          code: "custom",
+          path: ["savedMode", "modes"],
+          message: `only one of savedMode and forms names the mode '${mode}'`,
         });
   });
 export type Adapter = z.infer<typeof AdapterSchema>;

@@ -65,6 +65,11 @@ test("the program takes from the adapter what it knew by heart before, value for
     localDataFolder: "ChummerGenSR4",
     outsideWindows: ["frmViewer"],
     forms: { build: "frmCreate", career: "frmCareer" },
+    savedMode: {
+      root: "character",
+      element: "created",
+      modes: { False: "build", True: "career" },
+    },
     languageCall: { receiver: "LanguageManager.Instance", method: "GetString" },
     saveProof: {
       scenario: "goal-saves",
@@ -158,6 +163,14 @@ test("an adapter with an unknown value, a missing one or a folder outside is a s
     refused({ app: { ...adapter.app, hint: "open the Karma page" } }, /does not match its schema/);
     refused({ forms: { ...adapter.forms, other: "frmOther" } }, /does not match its schema/);
     refused({ languageCall: { ...adapter.languageCall, method: "Get(" } }, /does not match/);
+    const saved = adapter.savedMode!;
+    const modes = (given: Record<string, string>) => ({ savedMode: { ...saved, modes: given } });
+    refused(modes({ False: "build" }), /only one of savedMode and forms names the mode 'career'/);
+    refused(modes({ ...saved.modes, Maybe: "draft" }), /names the mode 'draft'/);
+    refused({ savedMode: { ...saved, element: "a/b" } }, /does not match its schema/);
+    // One written before the value was known stays valid.
+    writeFileSync(path, JSON.stringify({ ...written, savedMode: undefined }));
+    equal(originalApp(readAdapter(path)).savedMode, undefined);
     const { scenario, actions } = adapter.saveProof;
     const saveProof = (left: typeof actions) => ({ saveProof: { scenario, actions: left } });
     refused(saveProof(actions.slice(0, -1)), /the last action is a capture/);
@@ -205,7 +218,7 @@ test("the values for an app with an original are all there or none is", () => {
     equal(originalApp(adapter), adapter);
 
     const known = Object.keys(own).filter((key) => key !== "commands");
-    const values = Object.keys(adapter).filter((key) => !known.includes(key));
+    const values = Object.keys(adapter).filter((key) => ![...known, "savedMode"].includes(key));
     equal(values.length, 11);
     for (const key of values) {
       const message = new RegExp(`is missing, which an app with an original needs\\s+→ at ${key}`);
@@ -213,6 +226,7 @@ test("the values for an app with an original are all there or none is", () => {
       // One of them alone declares the original, too.
       throws(() => read({ ...own, [key]: adapter[key as keyof typeof adapter] }), /is missing/, key);
     }
+    throws(() => read({ ...own, savedMode: adapter.savedMode }), /is missing/);
     const saying = (document?: string) => read({ ...adapter, app: { ...adapter.app, document } });
     deepStrictEqual(
       [adapter, saying("drawing"), saying(), without].map(documentNameOf),
