@@ -3,35 +3,24 @@
 // It needs the built `Parity.ModelClosure` once a goal that changes the source was met. Exit
 // status: 0 every goal still holds; 1 one is broken, or a record does not fit its goal's file;
 // 2 wrong usage or a check that could not run.
-import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { brokenWaysOf } from "../coverage/source-ways.js";
 import { harnessRoot } from "../harness-root.js";
 import { createScratchFolder } from "../host/scratch-folder.js";
 import { SetupError } from "../host/setup-error.js";
-import { readDocument } from "../steps/read-document.js";
 import type { SourceGoal } from "./goal-file.js";
+import { measureGoal } from "./goal-measure.js";
 import { checkGuarded } from "./guarded-goals.js";
-import { ClosureReportSchema, closureArguments, type ClosureReport } from "./model-assessment.js";
+import type { ClosureReport } from "./model-assessment.js";
 
-const built = "parity/src/Parity.ModelClosure/bin/Release/net10.0/Parity.ModelClosure.dll";
-
-function closureOf({ name, measure }: SourceGoal, app: string): ClosureReport {
+async function closureOf(root: string, goal: SourceGoal, app: string): Promise<ClosureReport> {
   const scratch = createScratchFolder("guarded-goal-");
   try {
     const output = join(scratch.path, "closure.json");
-    const tool = [join(harnessRoot, built)];
-    const run = spawnSync(
-      "dotnet",
-      [...tool, ...closureArguments(measure, join(app, measure.assembly), output)],
-      { encoding: "utf8", stdio: ["ignore", "ignore", "pipe"] },
-    );
-    // 1 says that the report lists findings, which are judged here.
-    if (run.status !== 0 && run.status !== 1) {
-      const why = run.error?.message ?? run.stderr.trim();
-      throw new SetupError(`The goal ${name} could not be measured (exit ${run.status}): ${why}`);
-    }
-    return readDocument(output, ClosureReportSchema);
+    const report = await measureGoal({ harness: harnessRoot, project: root, goal, app, output });
+    if (typeof report === "string")
+      throw new SetupError(`The goal ${goal.name} could not be measured: ${report}`);
+    return report;
   } finally {
     scratch.remove();
   }
@@ -44,9 +33,9 @@ if (project === undefined || app === undefined) {
 } else {
   try {
     const root = resolve(project);
-    const { kept, problems } = checkGuarded(
+    const { kept, problems } = await checkGuarded(
       root,
-      (goal) => closureOf(goal, resolve(app)),
+      (goal) => closureOf(root, goal, resolve(app)),
       (goal) => brokenWaysOf(root, goal),
     );
     for (const problem of problems) console.error(problem);

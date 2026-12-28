@@ -1,21 +1,12 @@
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { BlockFinding } from "../blocks/envelope.js";
 import { goalPrograms, type GoalPlace } from "../blocks/goal-blocks.js";
-import { runBlock, type BlockWork } from "../blocks/run-block.js";
+import { freshFolder, runBlock, type BlockWork } from "../blocks/run-block.js";
 import { acceptedCommit } from "../widening/widening-service.js";
 import type { GoalDependencies, GoalInput } from "./goal-service.js";
 import type { GoalFeedback, GoalStep } from "./goal-state.js";
 
 type Dependencies = Pick<GoalDependencies, "blocks" | "log" | "repositoryRoot" | "worktrees">;
-
-/** The first folder of this name that no earlier run of a block has. */
-function freshFolder(parent: string, name: string): string {
-  for (let run = 1; ; run++) {
-    const folder = join(parent, `${name}-${run}`);
-    if (!existsSync(folder)) return folder;
-  }
-}
 
 const lineOf = ({ says, file, line }: BlockFinding) =>
   file === undefined ? says : `${file}${line === undefined ? "" : `:${line}`}: ${says}`;

@@ -93,6 +93,16 @@ function programs(list: BlockList, home: ProgramBlock["home"], folder: string): 
   });
 }
 
+function packBlocks(harness: string, pack: string, namedIn: string): ProgramBlock[] {
+  const folder = packFolder(harness, pack);
+  const listed = join(folder, "blocks.json");
+  if (!existsSync(listed))
+    throw new SetupError(`${namedIn} names the pack '${pack}', but there is no ${listed}.`);
+  const list = readDocument(listed, BlockListSchema);
+  if (list.packs !== undefined) throw new SetupError(`${listed} is a pack and names packs.`);
+  return programs(list, "pack", folder);
+}
+
 /**
  * The blocks a project can name: the core's, over them those of its packs, and over all its own.
  * A project without a list has the core's.
@@ -104,13 +114,7 @@ export function readBlocks(harness: string, project: string): ReadonlyMap<string
   if (!existsSync(path)) return blocks;
   const own = readDocument(path, BlockListSchema);
   for (const pack of new Set(own.packs ?? [])) {
-    const from = packFolder(harness, pack);
-    const listed = join(from, "blocks.json");
-    if (!existsSync(listed))
-      throw new SetupError(`${path} names the pack '${pack}', but there is no ${listed}.`);
-    const list = readDocument(listed, BlockListSchema);
-    if (list.packs !== undefined) throw new SetupError(`${listed} is a pack and names packs.`);
-    for (const block of programs(list, "pack", from)) {
+    for (const block of packBlocks(harness, pack, path)) {
       if (blocks.get(block.name)?.home === "pack")
         throw new SetupError(`${path}: two of its packs have a block '${block.name}'.`);
       blocks.set(block.name, block);
@@ -135,6 +139,20 @@ export function blockFor(
     const own = block.places.join(", ");
     throw new SetupError(`'${wanted}' is a block for ${own}, not for ${place}.`);
   }
+  return block;
+}
+
+/**
+ * The block that a goal's measure names as its tool. A project that names no pack with one has that
+ * of the pack `dotnet`, where the only measure of the harness's own lies.
+ */
+export function measureBlock(harness: string, project: string, tool: string): ProgramBlock {
+  const named = readBlocks(harness, project);
+  const blocks = named.has(tool)
+    ? named
+    : new Map(packBlocks(harness, "dotnet", "The harness").map((block) => [block.name, block]));
+  const block = blockFor(blocks, tool, "measure");
+  if (block.home === "core") throw new SetupError(`'${tool}' is no program that measures.`);
   return block;
 }
 
