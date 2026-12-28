@@ -8,7 +8,6 @@ using Parity.Capture.Ui;
 using Parity.Cases;
 using Parity.Contracts.CaptureSummary;
 using Parity.Tests.Fakes;
-using CharacterMode = Parity.Cases.CharacterMode;
 
 namespace Parity.Tests;
 
@@ -52,7 +51,7 @@ public sealed class CanonicalCaptureCacheTests : IDisposable
             builder.Build(new CacheSession(_session.Directory, _session.AppFingerprint, new CacheEnvironment(["dpi:96", "os:test"])), Pinned, _case, null, Timing).Value,
             builder.Build(_session, Pinned, _case with { CharacterPath = otherCharacter }, null, Timing).Value,
             builder.Build(_session, Pinned, _case with { Name = "build-other" }, null, Timing).Value,
-            builder.Build(_session, Pinned, _case with { Mode = CharacterMode.Career }, null, Timing).Value,
+            builder.Build(_session, Pinned, _case with { Mode = "career" }, null, Timing).Value,
             builder.Build(_session, Pinned, _case with { Actions = [.. _case.Actions.Reverse()] }, null, Timing).Value,
             builder.Build(_session, Pinned, _case with { Actions = [new CaptureAction("common"), new SelectTabAction("Skills", Optional: true), new CaptureAction("skills")] }, null, Timing).Value,
             builder.Build(_session, Pinned, _case, new HashSet<string>(["skills"]), Timing).Value,
@@ -304,5 +303,5 @@ public sealed class CanonicalCaptureCacheTests : IDisposable
     }
 
     private static ParityCase Case(string characterPath, params ParityAction[] actions) =>
-        new("build-test", "test.chum", characterPath, CharacterMode.Build, actions);
+        new("build-test", "test.chum", characterPath, "build", actions);
 }

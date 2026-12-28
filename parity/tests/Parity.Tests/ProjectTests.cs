@@ -14,7 +14,7 @@ namespace Parity.Tests;
 [Trait("Side", "project")]
 public sealed class ProjectTests
 {
-    private readonly CaseFileLoader _loader = new(new ActionExpander(), new CharacterModeReader());
+    private readonly CaseFileLoader _loader = new(new ActionExpander(), new SavedModeReader());
 
     [Fact]
     public void Guard_accepts_the_canonical_executable()
@@ -34,7 +34,7 @@ public sealed class ProjectTests
         try
         {
             RunLayout layout = RunLayout.Create(runs, DateTimeOffset.UnixEpoch);
-            IReadOnlyList<ParityCase> cases = _loader.Load(RepositoryPaths.CaseFile).Cases;
+            IReadOnlyList<ParityCase> cases = _loader.Load(RepositoryPaths.CaseFile, AppUnderTest.SavedMode).Cases;
 
             StagedRun staged = new RunStager(hasher, guard, new SettingsOverlayApplier(hasher))
                 .Stage(layout, RepositoryPaths.Project, original, original.Executable, null, cases);
@@ -58,7 +58,7 @@ public sealed class ProjectTests
     [Fact]
     public void Repository_case_file_loads_every_fixture_with_its_declared_mode()
     {
-        CaseSuite suite = _loader.Load(RepositoryPaths.CaseFile);
+        CaseSuite suite = _loader.Load(RepositoryPaths.CaseFile, AppUnderTest.SavedMode);
 
         Assert.Equal(3, suite.StartupDelaySeconds);
         Assert.Equal(300, suite.SettleMilliseconds);
@@ -92,14 +92,14 @@ public sealed class ProjectTests
             build =>
             {
                 Assert.Equal("build-Diego_v_alpha2_by_bessgeor", build.Name);
-                Assert.Equal(CharacterMode.Build, build.Mode);
+                Assert.Equal("build", build.Mode);
                 Assert.Equal(46, build.Actions.Count);
                 Assert.Equal(16, build.Actions.OfType<CaptureAction>().Count());
             },
             career =>
             {
                 Assert.Equal("career-Шпала - карьера", career.Name);
-                Assert.Equal(CharacterMode.Career, career.Mode);
+                Assert.Equal("career", career.Mode);
                 Assert.Equal(67, career.Actions.Count);
                 Assert.Equal(23, career.Actions.OfType<CaptureAction>().Count());
             });
@@ -108,8 +108,8 @@ public sealed class ProjectTests
     [Fact]
     public void Rich_scenario_file_loads_with_the_suite_timing_and_a_capture_before_each_acting_action()
     {
-        CaseSuite suite = _loader.Load(RepositoryPaths.RichScenarioFile);
-        CaseSuite characters = _loader.Load(RepositoryPaths.CaseFile);
+        CaseSuite suite = _loader.Load(RepositoryPaths.RichScenarioFile, AppUnderTest.SavedMode);
+        CaseSuite characters = _loader.Load(RepositoryPaths.CaseFile, AppUnderTest.SavedMode);
 
         Assert.Equal(characters.StartupDelaySeconds, suite.StartupDelaySeconds);
         Assert.Equal(characters.SettleMilliseconds, suite.SettleMilliseconds);
@@ -160,7 +160,7 @@ public sealed class ProjectTests
     [Fact]
     public void Includes_of_the_case_file_expand_in_order()
     {
-        CaseSuite suite = _loader.Load(RepositoryPaths.CaseFile);
+        CaseSuite suite = _loader.Load(RepositoryPaths.CaseFile, AppUnderTest.SavedMode);
         IReadOnlyList<ParityAction> actions = suite.Cases[0].Actions;
 
         Assert.Equal(new CaptureAction("common"), actions[0]);
@@ -174,8 +174,8 @@ public sealed class ProjectTests
     [Fact]
     public void A_career_character_the_app_saved_is_detected_as_career()
     {
-        CharacterMode mode = new CharacterModeReader().Read(Path.Combine(RepositoryPaths.Fixtures, "Шпала - карьера.chum"));
+        string mode = new SavedModeReader().Read(Path.Combine(RepositoryPaths.Fixtures, "Шпала - карьера.chum"), AppUnderTest.SavedMode!);
 
-        Assert.Equal(CharacterMode.Career, mode);
+        Assert.Equal("career", mode);
     }
 }

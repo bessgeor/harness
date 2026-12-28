@@ -9,6 +9,7 @@ import { compiledSourcePaths, processGit } from "../diagnosis/source-snapshot.js
 import { buildCoverageManifest } from "../inventory/coverage-manifest.js";
 import { defaultScopeFile } from "../inventory/inventory-service.js";
 import { readRunObservation } from "../inventory/run-observations.js";
+import { modeOfCase } from "../modes.js";
 import { readScope } from "../inventory/scope.js";
 import { buildSourceInventory } from "../inventory/source-inventory.js";
 
@@ -25,7 +26,7 @@ const manifest = buildCoverageManifest({
   plan: [
     {
       name: caseName,
-      mode: caseName.startsWith("career-") ? "career" : "build",
+      mode: modeOfCase(caseName),
       captures: shown.captures.map((item) => item.capture),
     },
   ],

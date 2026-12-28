@@ -1,4 +1,5 @@
 using System.Globalization;
+using Parity.Cases;
 using static Parity.Cases.OptionArguments;
 
 namespace Parity.Capture.Run;
@@ -19,6 +20,11 @@ internal sealed class CaptureOptionsParser
           --app-registry-ignored <starts>
                                      how the names of the values under that key start that are no options,
                                      comma-separated, such as recently used files (default: none)
+          --saved-mode <root/element>
+                                     where a character file says the mode it was saved in: its root element and
+                                     the element below it (default: none, every file has the same mode)
+          --saved-modes <text=mode>  the mode each text of that element stands for, comma-separated; given
+                                     together with --saved-mode
 
         Options of a run:
 
@@ -50,6 +56,8 @@ internal sealed class CaptureOptionsParser
         CaptureOptions options = new();
         List<string> cases = [];
         List<string> captures = [];
+        string? savedMode = null;
+        string? savedModes = null;
         for (int index = 0; index < args.Count; index++)
         {
             string option = args[index];
@@ -94,6 +102,12 @@ internal sealed class CaptureOptionsParser
                 case "--app-registry-ignored":
                     options = options with { AppRegistryIgnored = [.. List(Value(args, ref index))] };
                     break;
+                case "--saved-mode":
+                    savedMode = Value(args, ref index);
+                    break;
+                case "--saved-modes":
+                    savedModes = Value(args, ref index);
+                    break;
                 case "--candidate-exe":
                     options = options with { CandidateExecutable = Value(args, ref index) };
                     break;
@@ -114,11 +128,37 @@ internal sealed class CaptureOptionsParser
             }
         }
 
-        return options with { Cases = cases, Captures = captures };
+        return options with { Cases = cases, Captures = captures, SavedMode = Saved(savedMode, savedModes) };
     }
 
     private static IEnumerable<string> List(string value) =>
         value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static SavedMode? Saved(string? place, string? modes)
+    {
+        if (place is null && modes is null)
+        {
+            return null;
+        }
+
+        if (place?.Split('/') is not [{ Length: > 0 } root, { Length: > 0 } element])
+        {
+            throw new ArgumentException($"--saved-mode must be <root>/<element> and go with --saved-modes, got '{place}'.");
+        }
+
+        Dictionary<string, string> byText = [];
+        foreach (string pair in List(modes ?? ""))
+        {
+            if (pair.Split('=') is not [{ Length: > 0 } text, { Length: > 0 } mode] || !byText.TryAdd(text, mode))
+            {
+                throw new ArgumentException($"--saved-modes takes each <text>=<mode> once, got '{pair}'.");
+            }
+        }
+
+        return byText.Count > 0
+            ? new SavedMode(root, element, byText)
+            : throw new ArgumentException("--saved-modes is missing; it says what the texts of --saved-mode stand for.");
+    }
 
     private static string Sha256(string value) =>
         value.Length == 64 && value.All(char.IsAsciiHexDigitLower)

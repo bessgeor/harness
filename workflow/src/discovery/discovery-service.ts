@@ -127,11 +127,11 @@ export function shownCases(cases: readonly PlannedCase[], options: Pick<Discover
 
 /**
  * The targets the rank job sees: the ones `--target` named, in the targets document's order, else every target; with `--case`
- * only those a case of its mode can show (a target of the other mode's form is left out). A named target the document does not
+ * only those a case of its mode can show (a target of another mode's form is left out). A named target the document does not
  * hold is a setup error that says whether the registry already covers it, and so is a named target of the other mode's form.
  */
 export function aimedTargets(
-  targets: readonly Target[], covered: readonly string[], options: Pick<DiscoveryOptions, "onlyTargets">, caseMode: "build" | "career" | null = null,
+  targets: readonly Target[], covered: readonly string[], options: Pick<DiscoveryOptions, "onlyTargets">, caseMode: string | null = null,
 ): readonly Target[] {
   const fits = (target: Target) => caseMode === null || target.mode === null || target.mode === caseMode;
   const named = options.onlyTargets;

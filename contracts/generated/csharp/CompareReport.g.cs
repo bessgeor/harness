@@ -388,7 +388,7 @@ namespace Parity.Contracts.CompareReport
 
         [JsonRequired]
         [JsonPropertyName("mode")]
-        public Mode Mode { get; set; }
+        public string Mode { get; set; }
 
         [JsonRequired]
         [JsonPropertyName("status")]
@@ -462,8 +462,6 @@ namespace Parity.Contracts.CompareReport
     /// </summary>
     public enum OcrStatus { Disabled, Empty, Error, Text };
 
-    public enum Mode { Build, Career };
-
     public enum RowStatus { Analyzed, Failed, MissingCandidate, MissingCanonical, Passed, SizeMismatch };
 
     /// <summary>
@@ -491,7 +489,6 @@ namespace Parity.Contracts.CompareReport
             {
                 CompletenessStateConverter.Singleton,
                 OcrStatusConverter.Singleton,
-                ModeConverter.Singleton,
                 RowStatusConverter.Singleton,
                 ReportStatusConverter.Singleton,
                 new DateOnlyConverter(),
@@ -651,40 +648,6 @@ namespace Parity.Contracts.CompareReport
         }
 
         public static readonly PurpleMinMaxValueCheckConverter Singleton = new PurpleMinMaxValueCheckConverter();
-    }
-
-    internal class ModeConverter : JsonConverter<Mode>
-    {
-        public override bool CanConvert(Type t) => t == typeof(Mode);
-
-        public override Mode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        {
-            var value = reader.GetString();
-            switch (value)
-            {
-                case "build":
-                    return Mode.Build;
-                case "career":
-                    return Mode.Career;
-            }
-            throw new Exception("Cannot unmarshal type Mode");
-        }
-
-        public override void Write(Utf8JsonWriter writer, Mode value, JsonSerializerOptions options)
-        {
-            switch (value)
-            {
-                case Mode.Build:
-                    JsonSerializer.Serialize(writer, "build", options);
-                    return;
-                case Mode.Career:
-                    JsonSerializer.Serialize(writer, "career", options);
-                    return;
-            }
-            throw new Exception("Cannot marshal type Mode");
-        }
-
-        public static readonly ModeConverter Singleton = new ModeConverter();
     }
 
     internal class RowStatusConverter : JsonConverter<RowStatus>

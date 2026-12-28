@@ -31,8 +31,7 @@ internal sealed class SampleProject : IDisposable
             """
             {
               "startupDelaySeconds": 0, "settleMilliseconds": 0, "sequences": {},
-              "buildActions": [{ "type": "capture", "name": "common" }],
-              "careerActions": [{ "type": "capture", "name": "common" }],
+              "modeActions": { "build": [{ "type": "capture", "name": "common" }] },
               "characters": [{ "path": "../fixtures/characters/sample.chum", "mode": "build" }]
             }
             """);

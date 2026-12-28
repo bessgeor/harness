@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { canonicalJson } from "../diagnosis/context.js";
+import { withoutModeLists } from "../cases/mode-actions.js";
 import { SetupError } from "../host/setup-error.js";
 import { RegistrySchema, type Registry, type RegistryEntry } from "./registry-document.js";
 import { scenarioCaseFile } from "./scenario-cases.js";
@@ -54,7 +55,7 @@ export function readRegistry(paths: RegistryPaths): Registry | null {
   const registry = parsed.data;
   const cases = registry.entries.map((entry) => entry.case);
   if (cases.some((name, index) => index > 0 && cases[index - 1]! >= name)) throw new SetupError(`The registry ${paths.registry} does not list its cases once each in order.`);
-  if (canonicalJson(readJson(paths.caseFile)) !== canonicalJson(renderCaseFile(registry))) {
+  if (canonicalJson(withoutModeLists(readJson(paths.caseFile))) !== canonicalJson(renderCaseFile(registry))) {
     throw new SetupError(`${paths.caseFile} differs from the rendering of ${paths.registry}; edit both together or restore the case file.`);
   }
   return registry;

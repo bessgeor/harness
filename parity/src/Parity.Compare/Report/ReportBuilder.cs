@@ -2,7 +2,6 @@ using Parity.Compare.Accounting;
 using Parity.Compare.Analysis;
 using Parity.Contracts.CompareReport;
 using CaptureResults = Parity.Contracts.CaptureResults.CaptureResults;
-using CapturedMode = Parity.Contracts.CaptureResults.Mode;
 using CapturedSize = Parity.Contracts.CaptureResults.ImageSize;
 using ExecutionCoverage = Parity.Contracts.ExecutionCoverage.ExecutionCoverage;
 
@@ -77,7 +76,7 @@ internal sealed class ReportBuilder(CompletenessBuilder completeness)
     {
         Case = analysis.Row.Case,
         CharacterFile = analysis.Row.CharacterFile,
-        Mode = analysis.Row.Mode == CapturedMode.Career ? Mode.Career : Mode.Build,
+        Mode = analysis.Row.Mode,
         Capture = analysis.Row.Capture,
         Status = analysis.Status,
         Difference = analysis.Row.Difference,

@@ -3,7 +3,6 @@ using Parity.Capture.Ui;
 using Parity.Cases;
 using Parity.Contracts.ParityCases;
 using Parity.Tests.Fakes;
-using CharacterMode = Parity.Cases.CharacterMode;
 
 namespace Parity.Tests;
 
@@ -302,5 +301,5 @@ public sealed class SideExecutorTests : IDisposable
             capture => Path.Combine(_directory, "captures", $"{capture}.png"));
 
     private static ParityCase Case(params ParityAction[] actions) =>
-        new("build-test", "test.chum", "test.chum", CharacterMode.Build, actions);
+        new("build-test", "test.chum", "test.chum", "build", actions);
 }

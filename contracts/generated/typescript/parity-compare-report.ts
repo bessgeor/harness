@@ -27,13 +27,6 @@ export const OcrStatusSchema = z.enum([
 export type OcrStatus = z.infer<typeof OcrStatusSchema>;
 
 
-export const ModeSchema = z.enum([
-    "build",
-    "career",
-]);
-export type Mode = z.infer<typeof ModeSchema>;
-
-
 export const RowStatusSchema = z.enum([
     "analyzed",
     "failed",
@@ -155,7 +148,7 @@ export const ReportRowSchema = z.object({
     "differingPixels": z.number().optional(),
     "discrepancies": z.array(z.string()),
     "failure": z.string().optional(),
-    "mode": ModeSchema,
+    "mode": z.string(),
     "status": RowStatusSchema,
 });
 export type ReportRow = z.infer<typeof ReportRowSchema>;

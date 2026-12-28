@@ -31,7 +31,7 @@
       "properties": {
         "case": { "type": "string", "minLength": 1 },
         "characterFile": { "type": "string", "minLength": 1 },
-        "mode": { "type": "string", "enum": ["build", "career"] },
+        "mode": { "type": "string", "pattern": "^[a-z][a-z0-9]*$" },
         "plannedActions": { "type": "integer", "minimum": 0 },
         "plannedCaptures": {
           "description": "Capture names of the case's capture actions, in plan order.",

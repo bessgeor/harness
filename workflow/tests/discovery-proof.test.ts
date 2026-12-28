@@ -205,7 +205,7 @@ test("the registry admits new scenarios in case order, keeps duplicates out and 
   deepStrictEqual(refreshed.registry.entries.map((item) => [item.case, item.sourceSha256.slice(0, 1)]), [["build-Alpha@a", "a"], ["build-Alpha@b", "9"]]);
   const rendered = renderCaseFile(first.registry);
   deepStrictEqual(rendered.characters.map((item) => [item.scenario, item.path, item.mode]), [["a", "../fixtures/Alpha.chum", "build"], ["b", "../fixtures/Alpha.chum", "build"]]);
-  deepStrictEqual([rendered.buildActions, rendered.careerActions, rendered.sequences, rendered.startupDelaySeconds], [[], [], {}, 3]);
+  deepStrictEqual([rendered.modeActions, rendered.sequences, rendered.startupDelaySeconds], [{}, {}, 3]);
 });
 
 test("reading the registry checks its schema, order and case file; what it proved counts only for its source", () => {

@@ -41,7 +41,7 @@ public sealed class MenuCaptureTests
         {
             ScriptedUiDriver driver = new();
             ParityCase parityCase = new(
-                "build-test", "test.chum", "test.chum", Parity.Cases.CharacterMode.Build,
+                "build-test", "test.chum", "test.chum", "build",
                 [new CaptureAction("before"), new ShowContextMenuAction("treQualities"), new CaptureAction("menu")]);
             // Showing a menu runs the app's focus and Opening handlers, so each side gets its own character.
             Assert.True(parityCase.Acts);

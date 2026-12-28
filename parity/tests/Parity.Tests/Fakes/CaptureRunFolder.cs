@@ -3,7 +3,6 @@ using Parity.Cases;
 using Parity.Contracts.CaptureResults;
 using Parity.Contracts.ExecutionCoverage;
 using Parity.Imaging;
-using Mode = Parity.Contracts.CaptureResults.Mode;
 
 namespace Parity.Tests.Fakes;
 
@@ -79,7 +78,7 @@ internal sealed class CaptureRunFolder : IDisposable
             {
                 Case = group.Key,
                 CharacterFile = "test.chum",
-                Mode = Parity.Contracts.ExecutionCoverage.Mode.Build,
+                Mode = "build",
                 PlannedActions = group.Count(),
                 PlannedCaptures = group.Select(item => item.Capture).ToList(),
                 Sides =
@@ -109,7 +108,7 @@ internal sealed class CaptureRunFolder : IDisposable
     {
         Case = caseName,
         CharacterFile = "test.chum",
-        Mode = Mode.Build,
+        Mode = "build",
         Capture = capture,
         Passed = reason == ResultReason.WithinThreshold,
         Reason = reason,

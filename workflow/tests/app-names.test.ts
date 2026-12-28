@@ -46,11 +46,10 @@ const languageMethod = new RegExp(`\\b${escaped(adapter.languageCall.method)}\\b
 const concepts: readonly RegExp[] = [/career/i, /character/i];
 
 /**
- * The case file's format, the capture runner's folders and the levels and measures in records that
+ * The case file's list of files, the capture runner's folders and the levels and measures in records that
  * exist. They change together with the capture tool, since every case is then taken again.
  */
 const inFormats: readonly RegExp[] = [
-  /"career"|\bcareer-|\bcareerActions\b|\bbuild, career\b|\bcareer: name\b|career mode in \$\{career\}/g,
   /"character"|\bcase "character"|\bcharacterFile\b/g,
   /\bcharacters\.json\b|"characters"|\bcharacters\b(?=:|\[\$)|\.characters\b|\]characters\[/g,
 ];
@@ -117,6 +116,15 @@ test("no file of the workflow speaks of what only this app has", () => {
   deepStrictEqual(found, [], "Take the word from workflow/adapter.json (documentName).");
 });
 
+test("no file of the capture tools or the contracts speaks of the app's modes", () => {
+  const found = [...filesBelow("parity/src"), ...filesBelow("contracts/schemas")].flatMap((file) =>
+    readFileSync(join(root, file), "utf8")
+      .split(/\r?\n/)
+      .flatMap((text, index) => (/career/i.test(text) ? [`${file}:${index + 1}: ${text.trim()}`] : [])),
+  );
+  deepStrictEqual(found, [], "The modes stand in workflow/adapter.json (forms, savedMode).");
+});
+
 test("a line that names the app is found, and a general one is not", () => {
   const naming = [
     'const executable = "ChummerGenSR4.exe";',
@@ -152,6 +160,7 @@ test("a line that speaks of a character of the game is found, and one of a text 
     'const text = "every saved character stays the same";',
     "function characterOf(path: string) {}",
     'if (form === forms.career) return "in career mode";',
+    'mode: z.enum(["build", "career"]),',
   ];
   deepStrictEqual(
     speaking.filter((line) => conceptual(line).length === 0),
@@ -160,7 +169,6 @@ test("a line that speaks of a character of the game is found, and one of a text 
   const others = [
     "`lines of at most ${width} characters`",
     "const maximumDiffCharacters = 60_000;",
-    'mode: z.enum(["build", "career"]),',
     'join(root, "parity", "cases", "characters.json")',
     "`every saved ${documentName} stays the same`",
   ];

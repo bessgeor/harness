@@ -24,7 +24,7 @@ public static class ContractJson
     private static readonly JsonSerializerOptions TimingOptions = Strict(Parity.Contracts.CaptureTiming.Converter.Settings);
     private static readonly JsonSerializerOptions UiTreeOptions = Strict(Parity.Contracts.UiTree.Converter.Settings);
 
-    public static ParityCasesContract ReadCases(string json) => Read<ParityCasesContract>(json, CasesOptions);
+    public static ParityCasesContract ReadCases(string json) => Read<ParityCasesContract>(ModeActions.Gathered(json), CasesOptions);
 
     public static CaptureSummaryContract ReadSummary(string json) => Read<CaptureSummaryContract>(json, SummaryOptions);
 

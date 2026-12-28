@@ -20,8 +20,7 @@ export const documentName = documentNameOf(adapter);
 
 /** The form the app opens a fixture file in, by the mode the file was saved in. */
 export function formsPhrase(): string {
-  const { build, career } = originalApp().forms;
-  return `build mode in ${build}, career mode in ${career}`;
+  return Object.entries(originalApp().forms).map(([mode, form]) => `${mode} mode in ${form}`).join(", ");
 }
 
 /** A phrase as the end of one prompt line and the start of the next, which takes its last `words` words. */

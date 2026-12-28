@@ -10,7 +10,7 @@ public sealed class CaseFileLoaderTests : IDisposable
     private const string CareerFixture = "карьера.chum";
 
     private readonly string _directory = Directory.CreateTempSubdirectory("parity-cases-").FullName;
-    private readonly CaseFileLoader _loader = new(new ActionExpander(), new CharacterModeReader());
+    private readonly CaseFileLoader _loader = new(new ActionExpander(), new SavedModeReader());
 
     public CaseFileLoaderTests()
     {
@@ -31,12 +31,12 @@ public sealed class CaseFileLoaderTests : IDisposable
                 Action("waitFor", "label", "Selected Spells"),
                 Action("capture", "name", "spells")),
         };
-        document["buildActions"] = new JsonArray(
+        document["modeActions"]!["build"] = new JsonArray(
             Action("capture", "name", "common"),
             Action("include", "name", "tabs"),
             Action("selectTab", "name", "Skills"));
 
-        IReadOnlyList<ParityAction> actions = _loader.Load(Write(document)).Cases[0].Actions;
+        IReadOnlyList<ParityAction> actions = _loader.Load(Write(document), AppUnderTest.SavedMode).Cases[0].Actions;
 
         Assert.Equal(
             [
@@ -56,7 +56,7 @@ public sealed class CaseFileLoaderTests : IDisposable
     {
         string path = WriteCaseFile(Characters((BuildFixture, "career")));
 
-        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(path));
+        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(path, AppUnderTest.SavedMode));
         Assert.Contains("declared career but the file is in build mode", error.Message);
         Assert.StartsWith(path, error.Message);
     }
@@ -68,7 +68,7 @@ public sealed class CaseFileLoaderTests : IDisposable
         document["unexpected"] = true;
         string path = Write(document);
 
-        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(path));
+        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(path, AppUnderTest.SavedMode));
         Assert.StartsWith(path, error.Message);
         Assert.Contains("unexpected", error.Message);
     }
@@ -77,30 +77,105 @@ public sealed class CaseFileLoaderTests : IDisposable
     public void Missing_required_property_fails_with_the_file_and_property()
     {
         JsonObject document = MinimalCaseFile(Characters((BuildFixture, "build")));
-        document.Remove("careerActions");
+        document.Remove("modeActions");
         string path = Write(document);
 
-        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(path));
+        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(path, AppUnderTest.SavedMode));
         Assert.StartsWith(path, error.Message);
-        Assert.Contains("careerActions", error.Message);
+        Assert.Contains("modeActions", error.Message);
+    }
+
+    [Fact]
+    public void A_mode_without_actions_fails_only_for_an_entry_that_needs_them()
+    {
+        JsonObject document = MinimalCaseFile(Characters((BuildFixture, "build")));
+        document["modeActions"]!.AsObject().Remove("career");
+        Assert.Single(_loader.Load(Write(document), AppUnderTest.SavedMode).Cases);
+
+        document["modeActions"] = new JsonObject();
+        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(Write(document), AppUnderTest.SavedMode));
+        Assert.Contains("characters[0] has no actions of its own, and modeActions has none for the mode 'build'", error.Message);
+    }
+
+    [Fact]
+    public void A_case_file_of_the_older_form_gives_the_same_cases()
+    {
+        JsonObject current = MinimalCaseFile(Characters((BuildFixture, "build"), (CareerFixture, "career")));
+        current["modeActions"]!["career"] = new JsonArray(Action("capture", "name", "skills"));
+        JsonObject older = current.DeepClone().AsObject();
+        foreach (string mode in new[] { "build", "career" })
+        {
+            older[$"{mode}Actions"] = older["modeActions"]![mode]!.DeepClone();
+        }
+
+        older.Remove("modeActions");
+
+        IReadOnlyList<ParityCase> read = _loader.Load(Write(older), AppUnderTest.SavedMode).Cases;
+
+        Assert.Equal(["common", "skills"], read.SelectMany(item => item.Actions).Cast<CaptureAction>().Select(action => action.CaptureName));
+        Assert.Equal(["build", "career"], read.Select(item => item.Mode));
+        older["modeActions"] = new JsonObject();
+        Assert.Throws<CaseFileException>(() => _loader.Load(Write(older), AppUnderTest.SavedMode));
+    }
+
+    [Fact]
+    public void A_project_names_its_own_modes_and_where_a_file_says_them()
+    {
+        string drawing = Path.Combine(_directory, "plan.xml");
+        File.WriteAllText(drawing, "<drawing><state>released</state></drawing>");
+        SavedMode saved = new("drawing", "state", new Dictionary<string, string> { ["released"] = "final", ["open"] = "draft" });
+        JsonObject document = MinimalCaseFile(Characters(("plan.xml", "final")));
+        document["modeActions"] = new JsonObject { ["final"] = new JsonArray(Action("capture", "name", "sheet")) };
+
+        Assert.Equal("final-plan", _loader.Load(Write(document), saved).Cases.Single().Name);
+
+        document["characters"]![0]!["mode"] = "draft";
+        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(Write(document), saved));
+        Assert.Contains("declared draft but the file is in final mode", error.Message);
+
+        File.WriteAllText(drawing, "<drawing><state>lost</state></drawing>");
+        Assert.Contains("<state> is 'lost', expected released or open",
+            Assert.Throws<CaseFileException>(() => _loader.Load(Write(document), saved)).Message);
+    }
+
+    [Fact]
+    public void Several_modes_need_to_be_read_from_the_files()
+    {
+        Assert.Single(_loader.Load(WriteCaseFile(Characters((BuildFixture, "build"))), null).Cases);
+
+        CaseFileException error = Assert.Throws<CaseFileException>(
+            () => _loader.Load(WriteCaseFile(Characters((BuildFixture, "build"), (CareerFixture, "career"))), null));
+        Assert.Contains("does not say where a file names its mode", error.Message);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Build")]
+    [InlineData("two-words")]
+    [InlineData("build\n")]
+    public void A_mode_is_one_lower_case_word(string mode)
+    {
+        CaseFileException error = Assert.Throws<CaseFileException>(
+            () => _loader.Load(WriteCaseFile(Characters((BuildFixture, mode))), AppUnderTest.SavedMode));
+        Assert.Contains("is not lower-case letters and digits", error.Message);
     }
 
     [Fact]
     public void Unknown_action_type_fails()
     {
         JsonObject document = MinimalCaseFile(Characters((BuildFixture, "build")));
-        document["buildActions"] = new JsonArray(new JsonObject { ["type"] = "click" });
+        document["modeActions"]!["build"] = new JsonArray(new JsonObject { ["type"] = "click" });
 
-        Assert.Throws<CaseFileException>(() => _loader.Load(Write(document)));
+        Assert.Throws<CaseFileException>(() => _loader.Load(Write(document), AppUnderTest.SavedMode));
     }
 
     [Fact]
     public void Unknown_include_fails()
     {
         JsonObject document = MinimalCaseFile(Characters((BuildFixture, "build")));
-        document["buildActions"] = new JsonArray(Action("include", "name", "missing"));
+        document["modeActions"]!["build"] = new JsonArray(Action("include", "name", "missing"));
 
-        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(Write(document)));
+        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(Write(document), AppUnderTest.SavedMode));
         Assert.Contains("unknown sequence 'missing'", error.Message);
     }
 
@@ -113,9 +188,9 @@ public sealed class CaseFileLoaderTests : IDisposable
             ["a"] = new JsonArray(Action("include", "name", "b")),
             ["b"] = new JsonArray(Action("include", "name", "a")),
         };
-        document["buildActions"] = new JsonArray(Action("include", "name", "a"));
+        document["modeActions"]!["build"] = new JsonArray(Action("include", "name", "a"));
 
-        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(Write(document)));
+        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(Write(document), AppUnderTest.SavedMode));
         Assert.Contains("includes itself (a -> b -> a)", error.Message);
     }
 
@@ -123,9 +198,9 @@ public sealed class CaseFileLoaderTests : IDisposable
     public void Action_fields_must_match_the_type()
     {
         JsonObject document = MinimalCaseFile(Characters((BuildFixture, "build")));
-        document["buildActions"] = new JsonArray(new JsonObject { ["type"] = "waitFor", ["name"] = "Skills" });
+        document["modeActions"]!["build"] = new JsonArray(new JsonObject { ["type"] = "waitFor", ["name"] = "Skills" });
 
-        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(Write(document)));
+        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(Write(document), AppUnderTest.SavedMode));
         Assert.Contains("'waitFor' does not take 'name'", error.Message);
     }
 
@@ -133,9 +208,9 @@ public sealed class CaseFileLoaderTests : IDisposable
     public void Optional_is_only_allowed_on_select_tab()
     {
         JsonObject document = MinimalCaseFile(Characters((BuildFixture, "build")));
-        document["buildActions"] = new JsonArray(new JsonObject { ["type"] = "capture", ["name"] = "a", ["optional"] = true });
+        document["modeActions"]!["build"] = new JsonArray(new JsonObject { ["type"] = "capture", ["name"] = "a", ["optional"] = true });
 
-        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(Write(document)));
+        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(Write(document), AppUnderTest.SavedMode));
         Assert.Contains("'capture' does not take 'optional'", error.Message);
     }
 
@@ -143,7 +218,7 @@ public sealed class CaseFileLoaderTests : IDisposable
     public void Rich_actions_map_with_their_fields_and_descriptions()
     {
         JsonObject document = MinimalCaseFile(Characters((BuildFixture, "build")));
-        document["buildActions"] = new JsonArray(
+        document["modeActions"]!["build"] = new JsonArray(
             new JsonObject { ["type"] = "setValue", ["control"] = "txtCharacterName", ["value"] = "" },
             new JsonObject { ["type"] = "click", ["control"] = "cmdAddGear" },
             new JsonObject { ["type"] = "selectItem", ["control"] = "lstGear", ["item"] = "Commlink" },
@@ -152,7 +227,7 @@ public sealed class CaseFileLoaderTests : IDisposable
             new JsonObject { ["type"] = "answerMessageBox", ["button"] = "OK" },
             new JsonObject { ["type"] = "saveReload" });
 
-        IReadOnlyList<ParityAction> actions = _loader.Load(Write(document)).Cases[0].Actions;
+        IReadOnlyList<ParityAction> actions = _loader.Load(Write(document), AppUnderTest.SavedMode).Cases[0].Actions;
 
         Assert.Equal(
             [
@@ -188,19 +263,19 @@ public sealed class CaseFileLoaderTests : IDisposable
     public void Rich_action_fields_must_match_the_type(string action, string message)
     {
         JsonObject document = MinimalCaseFile(Characters((BuildFixture, "build")));
-        document["buildActions"] = new JsonArray(JsonNode.Parse(action));
+        document["modeActions"]!["build"] = new JsonArray(JsonNode.Parse(action));
 
-        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(Write(document)));
-        Assert.Contains($"buildActions[0]: {message}", error.Message);
+        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(Write(document), AppUnderTest.SavedMode));
+        Assert.Contains($"modeActions.build[0]: {message}", error.Message);
     }
 
     [Fact]
     public void A_message_box_button_that_is_no_role_fails_with_the_file()
     {
         JsonObject document = MinimalCaseFile(Characters((BuildFixture, "build")));
-        document["buildActions"] = new JsonArray(new JsonObject { ["type"] = "answerMessageBox", ["button"] = "Maybe" });
+        document["modeActions"]!["build"] = new JsonArray(new JsonObject { ["type"] = "answerMessageBox", ["button"] = "Maybe" });
 
-        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(Write(document)));
+        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(Write(document), AppUnderTest.SavedMode));
         Assert.Contains("invalid case file", error.Message);
     }
 
@@ -208,9 +283,9 @@ public sealed class CaseFileLoaderTests : IDisposable
     public void Duplicate_capture_names_fail()
     {
         JsonObject document = MinimalCaseFile(Characters((BuildFixture, "build")));
-        document["buildActions"] = new JsonArray(Action("capture", "name", "same"), Action("capture", "name", "same"));
+        document["modeActions"]!["build"] = new JsonArray(Action("capture", "name", "same"), Action("capture", "name", "same"));
 
-        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(Write(document)));
+        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(Write(document), AppUnderTest.SavedMode));
         Assert.Contains("capture name 'same' is used twice", error.Message);
     }
 
@@ -219,7 +294,7 @@ public sealed class CaseFileLoaderTests : IDisposable
     {
         string path = Write(MinimalCaseFile(new JsonArray(new JsonObject { ["path"] = "nowhere.chum", ["mode"] = "build" })));
 
-        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(path));
+        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(path, AppUnderTest.SavedMode));
         Assert.Contains("fixture 'nowhere.chum' does not exist", error.Message);
     }
 
@@ -228,7 +303,7 @@ public sealed class CaseFileLoaderTests : IDisposable
     {
         string path = WriteCaseFile(Characters((BuildFixture, "build"), (BuildFixture, "build")));
 
-        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(path));
+        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(path, AppUnderTest.SavedMode));
         Assert.Contains("case name 'build-build one'", error.Message);
     }
 
@@ -239,7 +314,7 @@ public sealed class CaseFileLoaderTests : IDisposable
         string path = Write(MinimalCaseFile(new JsonArray(new JsonObject { ["path"] = fixture, ["mode"] = "build" })));
         using FileStream locked = new(fixture, FileMode.Open, FileAccess.Read, FileShare.None);
 
-        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(path));
+        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(path, AppUnderTest.SavedMode));
         Assert.Contains("not a readable character file", error.Message);
     }
 
@@ -249,7 +324,7 @@ public sealed class CaseFileLoaderTests : IDisposable
         JsonArray characters = Characters((BuildFixture, "build"), (BuildFixture, "build"));
         characters[1]!["scenario"] = "improvements";
         characters[1]!["actions"] = new JsonArray(Action("selectTab", "name", "Improvements"), Action("capture", "name", "improvements"));
-        CaseSuite suite = _loader.Load(WriteCaseFile(characters));
+        CaseSuite suite = _loader.Load(WriteCaseFile(characters), AppUnderTest.SavedMode);
 
         Assert.Equal(["build-build one", "build-build one@improvements"], suite.Cases.Select(item => item.Name));
         Assert.Equal([new CaptureAction("common")], suite.Cases[0].Actions);
@@ -266,7 +341,7 @@ public sealed class CaseFileLoaderTests : IDisposable
         entry["scenario"] = "skills";
         entry["actions"] = new JsonArray(Action("include", "name", "skills"), Action("waitFor", "name", "x"));
 
-        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(Write(document)));
+        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(Write(document), AppUnderTest.SavedMode));
         Assert.Contains("characters[0].actions[1]: 'waitFor' does not take 'name'", error.Message);
     }
 
@@ -279,7 +354,7 @@ public sealed class CaseFileLoaderTests : IDisposable
         if (scenario) characters[0]!["scenario"] = "alone";
         if (actions) characters[0]!["actions"] = new JsonArray(Action("capture", "name", "common"));
 
-        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(WriteCaseFile(characters)));
+        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(WriteCaseFile(characters), AppUnderTest.SavedMode));
         Assert.Contains("characters[0]: 'scenario' and 'actions' are given together or not at all", error.Message);
     }
 
@@ -290,13 +365,13 @@ public sealed class CaseFileLoaderTests : IDisposable
         characters[0]!["scenario"] = "Upper Case";
         characters[0]!["actions"] = new JsonArray(Action("capture", "name", "common"));
 
-        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(WriteCaseFile(characters)));
+        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(WriteCaseFile(characters), AppUnderTest.SavedMode));
         Assert.Contains("scenario 'Upper Case'", error.Message);
 
         JsonArray trailing = Characters((BuildFixture, "build"));
         trailing[0]!["scenario"] = "calendar\n";
         trailing[0]!["actions"] = new JsonArray(Action("capture", "name", "common"));
-        Assert.Contains("scenario 'calendar\n'", Assert.Throws<CaseFileException>(() => _loader.Load(WriteCaseFile(trailing))).Message);
+        Assert.Contains("scenario 'calendar\n'", Assert.Throws<CaseFileException>(() => _loader.Load(WriteCaseFile(trailing), AppUnderTest.SavedMode)).Message);
     }
 
     [Fact]
@@ -306,7 +381,7 @@ public sealed class CaseFileLoaderTests : IDisposable
         characters[0]!["scenario"] = "empty";
         characters[0]!["actions"] = new JsonArray();
 
-        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(WriteCaseFile(characters)));
+        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(WriteCaseFile(characters), AppUnderTest.SavedMode));
         Assert.Contains("characters[0]: 'actions' holds no action", error.Message);
     }
 
@@ -330,11 +405,11 @@ public sealed class CaseFileLoaderTests : IDisposable
         characters[0]!["actions"] = new JsonArray(Action("capture", "name", "common"));
         if (accepted)
         {
-            Assert.Equal($"build-build one@{scenario}", _loader.Load(WriteCaseFile(characters)).Cases.Single().Name);
+            Assert.Equal($"build-build one@{scenario}", _loader.Load(WriteCaseFile(characters), AppUnderTest.SavedMode).Cases.Single().Name);
         }
         else
         {
-            Assert.Throws<CaseFileException>(() => _loader.Load(WriteCaseFile(characters)));
+            Assert.Throws<CaseFileException>(() => _loader.Load(WriteCaseFile(characters), AppUnderTest.SavedMode));
         }
     }
 
@@ -348,16 +423,16 @@ public sealed class CaseFileLoaderTests : IDisposable
             entry["actions"] = new JsonArray(Action("capture", "name", "common"));
         }
 
-        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(WriteCaseFile(characters)));
+        CaseFileException error = Assert.Throws<CaseFileException>(() => _loader.Load(WriteCaseFile(characters), AppUnderTest.SavedMode));
         Assert.Contains("case name 'build-build one@same'", error.Message);
     }
 
     [Fact]
     public void Career_fixture_is_detected_as_career()
     {
-        CharacterMode mode = new CharacterModeReader().Read(Path.Combine(_directory, CareerFixture));
+        string mode = new SavedModeReader().Read(Path.Combine(_directory, CareerFixture), AppUnderTest.SavedMode!);
 
-        Assert.Equal(CharacterMode.Career, mode);
+        Assert.Equal("career", mode);
     }
 
     private JsonArray Characters(params (string File, string Mode)[] entries) =>
@@ -374,8 +449,11 @@ public sealed class CaseFileLoaderTests : IDisposable
         ["startupDelaySeconds"] = 0,
         ["settleMilliseconds"] = 0,
         ["sequences"] = new JsonObject(),
-        ["buildActions"] = new JsonArray(Action("capture", "name", "common")),
-        ["careerActions"] = new JsonArray(Action("capture", "name", "common")),
+        ["modeActions"] = new JsonObject
+        {
+            ["build"] = new JsonArray(Action("capture", "name", "common")),
+            ["career"] = new JsonArray(Action("capture", "name", "common")),
+        },
         ["characters"] = characters,
     };
 

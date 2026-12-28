@@ -8,7 +8,6 @@ using Parity.Cases;
 using Parity.Contracts.CaptureTiming;
 using Parity.Contracts.UiTree;
 using Parity.Tests.Fakes;
-using CharacterMode = Parity.Cases.CharacterMode;
 
 namespace Parity.Tests;
 
@@ -20,7 +19,7 @@ public sealed class UiTreeRecordingTests : IDisposable
         "build-test",
         "test.chum",
         "test.chum",
-        CharacterMode.Build,
+        "build",
         [new CaptureAction("common"), new SelectTabAction("Skills", Optional: false), new CaptureAction("skills")]);
 
     private readonly string _root = Directory.CreateTempSubdirectory("parity-trees-").FullName;

@@ -27,7 +27,7 @@ internal static class Program
         services.AddSingleton(TimeProvider.System);
 
         services.AddSingleton<ActionExpander>();
-        services.AddSingleton<CharacterModeReader>();
+        services.AddSingleton<SavedModeReader>();
         services.AddSingleton<CaseFileLoader>();
 
         services.AddSingleton<FileHasher>();

@@ -19,8 +19,7 @@ function caseFile(): string {
       tabs: [{ type: "selectTab", name: "Skills" }, { type: "capture", name: "skills" }],
       both: [{ type: "include", name: "tabs" }, { type: "capture", name: "gear" }],
     },
-    buildActions: [{ type: "capture", name: "common" }, { type: "include", name: "both" }],
-    careerActions: [{ type: "capture", name: "common" }, { type: "include", name: "tabs" }],
+    modeActions: { build: [{ type: "capture", name: "common" }, { type: "include", name: "both" }], career: [{ type: "capture", name: "common" }, { type: "include", name: "tabs" }] },
     characters: [{ path: "fixtures/Alpha.chum", mode: "build" }, { path: "fixtures/Beta career.chum", mode: "career" }],
   }));
   return path;

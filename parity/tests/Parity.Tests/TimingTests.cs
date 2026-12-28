@@ -4,7 +4,6 @@ using Parity.Capture.Ui;
 using Parity.Cases;
 using Parity.Contracts.CaptureTiming;
 using Parity.Tests.Fakes;
-using CharacterMode = Parity.Cases.CharacterMode;
 
 namespace Parity.Tests;
 
@@ -16,7 +15,7 @@ public sealed class TimingTests : IDisposable
         "build-test",
         "test.chum",
         "test.chum",
-        CharacterMode.Build,
+        "build",
         [
             new CaptureAction("common"),
             new SelectTabAction("Adept Powers", Optional: true),

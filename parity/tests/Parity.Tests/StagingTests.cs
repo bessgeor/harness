@@ -195,7 +195,7 @@ public sealed class StagingTests : IDisposable
     public void Fixtures_with_the_same_file_name_are_staged_apart()
     {
         ParityCase build = FixtureCase();
-        ParityCase career = build with { Name = "career-sample", Mode = CharacterMode.Career };
+        ParityCase career = build with { Name = "career-sample", Mode = "career" };
 
         StagedRun staged = Stager().Stage(Layout(), _project.Root, Original, Candidate(), null, [build, career]);
 
@@ -245,5 +245,5 @@ public sealed class StagingTests : IDisposable
     }
 
     private ParityCase FixtureCase() => new(
-        "build-sample", Path.GetFileName(_project.Character), _project.Character, CharacterMode.Build, [new CaptureAction("common")]);
+        "build-sample", Path.GetFileName(_project.Character), _project.Character, "build", [new CaptureAction("common")]);
 }

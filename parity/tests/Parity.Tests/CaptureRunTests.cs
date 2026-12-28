@@ -35,6 +35,10 @@ public sealed class CaptureRunTests
         Assert.Equal(AppUnderTest.Original.SupportFiles, options.Original().SupportFiles);
         Assert.Equal(AppUnderTest.Registry.Key, options.Registry().Key);
         Assert.Equal(AppUnderTest.Registry.NotOptions, options.Registry().NotOptions);
+        Assert.Equal(AppUnderTest.SavedMode?.Root, options.SavedMode?.Root);
+        Assert.Equal(AppUnderTest.SavedMode?.Element, options.SavedMode?.Element);
+        Assert.Equal(AppUnderTest.SavedMode?.Modes, options.SavedMode?.Modes);
+        Assert.Null(new CaptureOptionsParser().Parse([]).SavedMode);
         Assert.Equal(Path.Combine("out", "candidate", "bin", AppUnderTest.FileName), options.Candidate());
         Assert.Equal("other.exe", (options with { CandidateExecutable = "other.exe" }).Candidate());
     }
@@ -88,6 +92,11 @@ public sealed class CaptureRunTests
     [InlineData("--support-files", "data,../outside")]
     [InlineData("--support-files", "data/gear.xml")]
     [InlineData("--environment-fingerprint-file")]
+    [InlineData("--saved-mode", "drawing/state")]
+    [InlineData("--saved-modes", "open=draft")]
+    [InlineData("--saved-mode", "state", "--saved-modes", "open=draft")]
+    [InlineData("--saved-mode", "drawing/state", "--saved-modes", "draft")]
+    [InlineData("--saved-mode", "drawing/state", "--saved-modes", "open=draft,open=final")]
     public void Invalid_options_are_rejected(params string[] args)
     {
         Assert.Throws<ArgumentException>(() => new CaptureOptionsParser().Parse(args));
@@ -244,7 +253,7 @@ public sealed class CaptureRunTests
             "build-test",
             "test.chum",
             "test.chum",
-            CharacterMode.Build,
+            "build",
             [new CaptureAction("common"), new SelectTabAction("Magic", Optional: true)]);
         SideRun canonical = new(
             RunLayout.CanonicalSide,
@@ -273,7 +282,7 @@ public sealed class CaptureRunTests
         {
             Case = parityCase.Name,
             CharacterFile = parityCase.CharacterFile,
-            Mode = Parity.Contracts.CaptureResults.Mode.Build,
+            Mode = "build",
             Capture = "common",
             Passed = passed,
             Reason = passed ? ResultReason.WithinThreshold : ResultReason.VisualDifference,

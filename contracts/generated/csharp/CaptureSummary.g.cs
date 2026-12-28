@@ -217,7 +217,7 @@ namespace Parity.Contracts.CaptureSummary
 
         [JsonRequired]
         [JsonPropertyName("mode")]
-        public Mode Mode { get; set; }
+        public string Mode { get; set; }
 
         [JsonRequired]
         [JsonPropertyName("sides")]
@@ -450,8 +450,6 @@ namespace Parity.Contracts.CaptureSummary
         public long VisualPassed { get; set; }
     }
 
-    public enum Mode { Build, Career };
-
     public enum ActionOutcome { Failed, Filtered, NotRun, OptionalAbsent, Performed, SkippedOptional };
 
     public enum Side { Candidate, Canonical };
@@ -486,7 +484,6 @@ namespace Parity.Contracts.CaptureSummary
         {
             Converters =
             {
-                ModeConverter.Singleton,
                 ActionOutcomeConverter.Singleton,
                 SideConverter.Singleton,
                 SourceConverter.Singleton,
@@ -524,40 +521,6 @@ namespace Parity.Contracts.CaptureSummary
         }
 
         public static readonly MinMaxLengthCheckConverter Singleton = new MinMaxLengthCheckConverter();
-    }
-
-    internal class ModeConverter : JsonConverter<Mode>
-    {
-        public override bool CanConvert(Type t) => t == typeof(Mode);
-
-        public override Mode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        {
-            var value = reader.GetString();
-            switch (value)
-            {
-                case "build":
-                    return Mode.Build;
-                case "career":
-                    return Mode.Career;
-            }
-            throw new Exception("Cannot unmarshal type Mode");
-        }
-
-        public override void Write(Utf8JsonWriter writer, Mode value, JsonSerializerOptions options)
-        {
-            switch (value)
-            {
-                case Mode.Build:
-                    JsonSerializer.Serialize(writer, "build", options);
-                    return;
-                case Mode.Career:
-                    JsonSerializer.Serialize(writer, "career", options);
-                    return;
-            }
-            throw new Exception("Cannot marshal type Mode");
-        }
-
-        public static readonly ModeConverter Singleton = new ModeConverter();
     }
 
     internal class ActionOutcomeConverter : JsonConverter<ActionOutcome>

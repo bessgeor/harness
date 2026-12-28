@@ -4,7 +4,6 @@ using Parity.Capture.Staging;
 using Parity.Capture.Ui;
 using Parity.Cases;
 using Parity.Contracts.ExecutionCoverage;
-using CharacterMode = Parity.Cases.CharacterMode;
 
 namespace Parity.Capture.Coverage;
 
@@ -52,7 +51,7 @@ internal sealed class CoverageAuditor
         {
             Case = parityCase.Name,
             CharacterFile = parityCase.CharacterFile,
-            Mode = parityCase.Mode == CharacterMode.Career ? Mode.Career : Mode.Build,
+            Mode = parityCase.Mode,
             PlannedActions = parityCase.Actions.Count,
             PlannedCaptures = parityCase.Actions.OfType<CaptureAction>().Select(action => action.CaptureName).ToList(),
             Sides = [AuditSide(parityCase, run.Canonical, reasons), AuditSide(parityCase, run.Candidate, reasons)],

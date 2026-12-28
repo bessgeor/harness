@@ -5,7 +5,6 @@ using Parity.Capture.Staging;
 using Parity.Capture.Ui;
 using Parity.Cases;
 using Parity.Contracts.ExecutionCoverage;
-using CharacterMode = Parity.Cases.CharacterMode;
 
 namespace Parity.Tests;
 
@@ -15,7 +14,7 @@ public sealed class CoverageAuditorTests : IDisposable
         "build-test",
         "test.chum",
         "test.chum",
-        CharacterMode.Build,
+        "build",
         [
             new CaptureAction("common"),
             new SelectTabAction("Adept Powers", Optional: true),

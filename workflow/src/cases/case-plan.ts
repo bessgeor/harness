@@ -3,13 +3,15 @@ import { basename, dirname, extname, join, resolve } from "node:path";
 import { z } from "zod";
 import { ParityCasesSchema, type CaseAction, type ParityCases } from "../../../contracts/generated/typescript/parity-cases.js";
 import { SetupError } from "../host/setup-error.js";
+import { withModeActions } from "./mode-actions.js";
 
 /** One case the workflow captures, with everything about it that decides its captures. */
 export type PlannedCase = {
   readonly name: string;
   readonly characterFile: string;
   readonly fixturePath: string;
-  readonly mode: "build" | "career";
+  /** The mode the file was saved in, one of the adapter's. */
+  readonly mode: string;
   /** The expanded actions in order, without `include` entries. */
   readonly actions: readonly CaseAction[];
   readonly startupDelaySeconds: number;
@@ -33,7 +35,7 @@ export function fixtureCaseFile(repositoryRoot: string): string {
 export const scenarioPattern = /^[a-z0-9][a-z0-9-]*$/;
 
 /** A case's name as the capture runner gives it: `<mode>-<file without extension>`, with `@<scenario>` for an entry with its own actions. */
-export function caseName(mode: "build" | "career", fixturePath: string, scenario: string | undefined): string {
+export function caseName(mode: string, fixturePath: string, scenario: string | undefined): string {
   const stem = `${mode}-${basename(fixturePath, extname(fixturePath))}`;
   return scenario === undefined ? stem : `${stem}@${scenario}`;
 }
@@ -41,7 +43,7 @@ export function caseName(mode: "build" | "career", fixturePath: string, scenario
 export function readCaseFile(caseFile: string): ParityCases {
   let document: unknown;
   try {
-    document = JSON.parse(readFileSync(caseFile, "utf8"));
+    document = withModeActions(JSON.parse(readFileSync(caseFile, "utf8")));
   } catch (error) {
     throw new SetupError(`The case file ${caseFile} cannot be read: ${(error as Error).message}`);
   }
@@ -97,12 +99,16 @@ export function planCases(caseFile: string, caseFilter: readonly string[], captu
     if (entry.scenario !== undefined && !scenarioPattern.test(entry.scenario)) {
       throw new SetupError(`The case file ${caseFile}: characters[${index}] has the scenario '${entry.scenario}', which is not lower-case letters, digits and dashes.`);
     }
+    const actions = entry.actions ?? (Object.hasOwn(document.modeActions, entry.mode) ? document.modeActions[entry.mode] : undefined);
+    if (actions === undefined) {
+      throw new SetupError(`The case file ${caseFile}: characters[${index}] has no actions of its own, and modeActions has none for the mode '${entry.mode}'.`);
+    }
     return {
       name: caseName(entry.mode, fixturePath, entry.scenario),
       characterFile,
       fixturePath,
       mode: entry.mode,
-      actions: expand(entry.actions ?? (entry.mode === "career" ? document.careerActions : document.buildActions), document, []),
+      actions: expand(actions, document, []),
       startupDelaySeconds: document.startupDelaySeconds,
       settleMilliseconds: document.settleMilliseconds,
       captureFilter: null,

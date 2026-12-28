@@ -1,7 +1,6 @@
 using Parity.Cases;
 using Parity.Contracts.CaptureResults;
 using Parity.Imaging;
-using CharacterMode = Parity.Cases.CharacterMode;
 
 namespace Parity.Capture.Execution;
 
@@ -79,7 +78,7 @@ internal sealed class VisualResultBuilder(PixelComparer comparer)
     {
         Case = parityCase.Name,
         CharacterFile = parityCase.CharacterFile,
-        Mode = parityCase.Mode == CharacterMode.Career ? Mode.Career : Mode.Build,
+        Mode = parityCase.Mode,
         Capture = captureName,
     };
 

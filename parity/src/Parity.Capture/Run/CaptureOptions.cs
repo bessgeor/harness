@@ -1,4 +1,5 @@
 using Parity.Capture.Cache;
+using Parity.Cases;
 
 namespace Parity.Capture.Run;
 
@@ -31,6 +32,9 @@ internal sealed record CaptureOptions
 
     /// <summary>How the names of the values under that key start that are no options.</summary>
     public IReadOnlyList<string> AppRegistryIgnored { get; init; } = [];
+
+    /// <summary>Where a character file says the mode it was saved in; null for an app whose files have only one.</summary>
+    public SavedMode? SavedMode { get; init; }
 
     /// <summary>Null is the file name of the canonical executable in <c>out/candidate/bin/</c>.</summary>
     public string? CandidateExecutable { get; init; }

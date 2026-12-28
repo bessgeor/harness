@@ -132,7 +132,7 @@ export async function discoveryRepository(): Promise<{ root: string; paths: Work
   write(root, "parity/inventory/scope.json", JSON.stringify({ classes: { frmCreate: { scope: "active", reason: "the build form" } }, deferredEvents: {} }));
   write(root, "parity/fixtures/characters/Alpha.chum", alphaCharacter);
   write(root, "parity/cases/characters.json", JSON.stringify({
-    startupDelaySeconds: 3, settleMilliseconds: 300, sequences: {}, buildActions: [{ type: "capture", name: "common" }], careerActions: [{ type: "capture", name: "common" }],
+    startupDelaySeconds: 3, settleMilliseconds: 300, sequences: {}, modeActions: { build: [{ type: "capture", name: "common" }], career: [{ type: "capture", name: "common" }] },
     characters: [{ path: "../fixtures/characters/Alpha.chum", mode: "build" }],
   }));
   const git = (...args: string[]) => execFileSync("git", ["-C", root, ...args], { stdio: "ignore" });

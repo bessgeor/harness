@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
-import { ScenarioActionSchema } from "./discovery/registry-document.js";
+import { ScenarioActionSchema } from "./discovery/scenario-action.js";
 import { SetupError } from "./host/setup-error.js";
 import { readAtStart } from "./host/setup-exit.js";
 import { projectRoot } from "./project-root.js";
@@ -9,6 +9,8 @@ import { readDocument } from "./steps/read-document.js";
 /** One line of a prompt. */
 const text = z.string().regex(/^\S(?:[^\r\n]*\S)?$/);
 const name = z.string().regex(/^[\w.-]+$/);
+/** A mode a file can be saved in; case names start with it. */
+const modeName = z.string().regex(/^[a-z][a-z0-9]*$/);
 /** The name of an XML element without a prefix. */
 const xmlName = z.string().regex(/^[A-Za-z_][\w.-]*$/);
 /** A folder of the repository, with / between its parts and none at its ends. */
@@ -96,17 +98,19 @@ const original = {
   /** Types of the app whose use opens a window outside the forms under test. */
   outsideWindows: z.array(name),
   /** The form a fixture file opens in, by the mode it was saved in. */
-  forms: z.strictObject({ build: name, career: name }),
+  forms: z
+    .record(modeName, name)
+    .refine((forms) => Object.keys(forms).length > 0, "names no mode"),
   /**
    * Where a fixture file, which is XML, says the mode it was saved in: an element directly below
-   * the root, and the mode each of its texts stands for. The capture runner still knows this by
-   * heart; it takes it from here once its case format names the modes a project has.
+   * the root, and the mode each of its texts stands for. The capture runner refuses a case whose
+   * file says another mode. A project whose files have only one mode leaves it out.
    */
   savedMode: z
     .strictObject({
       root: xmlName,
       element: xmlName,
-      modes: z.record(z.string().min(1), z.string()),
+      modes: z.record(z.string().regex(/^[^\s,=]+$/), modeName),
     })
     .optional(),
   /** How the app's code reads a text of the language file by its key: `[<receiver>.]<method>("<key>")`. */
@@ -153,7 +157,7 @@ export const AdapterSchema = z
     commands: CommandsSchema.optional(),
   })
   .superRefine(({ app, ...given }, context) => {
-    // An adapter written before it has no `savedMode`, so that one alone may be missing.
+    // Only a project whose files have several modes needs `savedMode`.
     const needed = Object.keys(original).filter((key) => key !== "savedMode");
     const values = [
       ...needed.map((key) => [[key], given[key as keyof typeof original]] as const),
@@ -178,7 +182,16 @@ export const AdapterSchema = z
           path: [...path],
           message: "is missing, which an app with an original needs",
         });
-    if (given.savedMode === undefined || given.forms === undefined) return;
+    if (given.forms === undefined) return;
+    if (given.savedMode === undefined) {
+      if (Object.keys(given.forms).length > 1)
+        context.addIssue({
+          code: "custom",
+          path: ["savedMode"],
+          message: "is missing, which an app with several modes needs",
+        });
+      return;
+    }
     const saved = Object.values(given.savedMode.modes);
     for (const mode of new Set([...saved, ...Object.keys(given.forms)]))
       if (!saved.includes(mode) || !Object.hasOwn(given.forms, mode))

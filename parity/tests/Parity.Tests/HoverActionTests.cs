@@ -42,7 +42,7 @@ public sealed class HoverActionTests
         {
             ScriptedUiDriver driver = new();
             ParityCase parityCase = new(
-                "build-test", "test.chum", "test.chum", Parity.Cases.CharacterMode.Build,
+                "build-test", "test.chum", "test.chum", "build",
                 [new CaptureAction("before"), new HoverAction("lblAttributes"), new CaptureAction("after")]);
 
             SideRun run = new SideExecutor(driver).Run(
