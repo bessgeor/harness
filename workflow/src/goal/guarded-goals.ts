@@ -64,16 +64,18 @@ export function brokenGoal(goal: SourceGoal, report: ClosureReport): string | nu
  * What the records and a build break. `closure` measures the build for a goal whose steps change
  * the source, and `brokenWays` says what a coverage goal's ways no longer reach.
  */
-export function checkGuarded(
+export async function checkGuarded(
   repositoryRoot: string,
-  closure: (goal: SourceGoal) => ClosureReport,
+  closure: (goal: SourceGoal) => ClosureReport | Promise<ClosureReport>,
   brokenWays: (goal: CoverageGoal) => string | null,
-): { readonly kept: readonly string[]; readonly problems: readonly string[] } {
+): Promise<{ readonly kept: readonly string[]; readonly problems: readonly string[] }> {
   const { goals, problems } = readGuarded(repositoryRoot);
-  const checked = goals.map((goal) => ({
-    goal,
-    broken: goal.step === "develop" ? brokenGoal(goal, closure(goal)) : brokenWays(goal),
-  }));
+  const checked: { readonly goal: GoalFile; readonly broken: string | null }[] = [];
+  for (const goal of goals) {
+    const broken =
+      goal.step === "develop" ? brokenGoal(goal, await closure(goal)) : brokenWays(goal);
+    checked.push({ goal, broken });
+  }
   return {
     kept: checked.filter(({ broken }) => broken === null).map(({ goal }) => goal.name),
     problems: [...problems, ...checked.flatMap(({ broken }) => (broken === null ? [] : [broken]))],

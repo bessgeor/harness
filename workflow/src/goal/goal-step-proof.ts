@@ -6,6 +6,7 @@ import { commitPatch } from "../repair/patch.js";
 import type { ClusterWidening } from "../widening/cluster-widening.js";
 import { machineOf } from "../remote-desktop/remote-request.js";
 import { readResults } from "../widening/attribution.js";
+import { stepBlocks } from "./goal-block-runs.js";
 import { maximumBaselineTries } from "../widening/widening-service.js";
 import { buildErrors, type StepPlace } from "./goal-host.js";
 import { changedTests, countTests, guardStep, privateLines, testSources } from "./goal-guard.js";
@@ -133,9 +134,10 @@ export class GoalStepProof extends GoalStepBase {
       return this.back(work, { source: "guard", text, folders: [] }, { ...measured, breaks });
     }
     const tested = await this.tests(input, step, false);
-    return "failed" in tested
-      ? this.back(work, tested.failed, measured)
-      : this.next(work, { ...measured, feedback: null, testCounts: tested.counts }, "review");
+    if ("failed" in tested) return this.back(work, tested.failed, measured);
+    const found = await stepBlocks(this.dependencies, input, step, "check-task");
+    if (found !== null) return this.back(work, found, measured);
+    return this.next(work, { ...measured, feedback: null, testCounts: tested.counts }, "review");
   }
 
   /** The met goals that the step breaks, each with what breaks it. */
@@ -178,12 +180,14 @@ export class GoalStepProof extends GoalStepBase {
   }
 
   /**
-   * Runs what needs the desktop before the long comparison: the tests with real windows and the
-   * saved characters. The machine chosen here does all desktop work of the round.
+   * Runs the goal's own blocks for the whole, then what needs the desktop before the long
+   * comparison: the tests with real windows and the saved characters. The machine chosen here does all desktop work of the round.
    */
   async prove(input: GoalInput): Promise<GoalUpdate> {
     const given = this.work(input);
     const { goal } = given;
+    const found = await stepBlocks(this.dependencies, input, given.step, "close-wave");
+    if (found !== null) return { goal: this.back(given, found) };
     const { host, log } = this.dependencies;
     const place = await host.place(given.step.tip!, input.options, input.signal);
     const step: GoalStep = { ...given.step, place };

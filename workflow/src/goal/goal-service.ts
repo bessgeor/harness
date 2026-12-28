@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { z } from "zod";
 import type { BaseStore } from "@langchain/langgraph-checkpoint";
+import type { Block } from "../blocks/block-lists.js";
+import { goalPrograms } from "../blocks/goal-blocks.js";
 import type { PlannedCase } from "../cases/case-plan.js";
 import { heldReason, type CoverageInput, type CoverageService } from "../coverage/coverage-service.js";
 import { libraryFolder } from "../compiled-source.js";
@@ -29,6 +31,7 @@ import {
   type GoalFile,
   type SourceGoal,
 } from "./goal-file.js";
+import { finishBlocks } from "./goal-block-runs.js";
 import { goalHistory, mayPrepare, plannedTests, tunedSize } from "./goal-history.js";
 import type { GoalHost } from "./goal-host.js";
 import { runGoalJob, type GoalJobDependencies } from "./goal-jobs.js";
@@ -80,6 +83,8 @@ export type GoalDependencies = GoalJobDependencies & {
   /** The rules that the goals in force have for a reviewer. */
   readonly reviewRules: () => readonly ReviewRule[];
   readonly allCases: (caseFile: string) => readonly PlannedCase[];
+  /** The blocks that the project can name. */
+  readonly blocks: () => ReadonlyMap<string, Block>;
 };
 
 /** The thread's state a step of the goal stage works with. */
@@ -176,6 +181,7 @@ export class GoalService {
     const { file } = settings;
     if (settings.coverage != null) return { goal: await this.cover(input, file, settings.coverage) };
     if (file.step === "discover") throw new Error(`The goal ${file.name} has nothing to cover.`);
+    goalPrograms(file, this.dependencies.blocks);
     await this.dependencies.host.prepare(signal);
     const first = input.accepted ?? (await this.firstAccepted(input));
     const start = startOf(file, settings.comparison == null ? "assess" : "cover");
@@ -410,9 +416,18 @@ export class GoalService {
     return assessReport(goal.goal, commit, report, output);
   }
 
-  /** Has an agent look for what the measure cannot see, before the goal is called met. */
+  /**
+   * Runs the goal's own blocks and has an agent look for what the measure cannot see, before the
+   * goal is called met.
+   */
   private async audit(input: GoalInput, store: BaseStore): Promise<GoalState> {
     const { goal, threadId, options, signal } = input;
+    const found = await finishBlocks(this.dependencies, input, this.folder(threadId));
+    if (found.length > 0) {
+      const summary = "A block that the goal names for its end did not pass.";
+      const audit = { verdict: "revise" as const, summary, findings: found };
+      return { ...goal, audit, next: "assess" };
+    }
     const { worktrees, log, quota } = this.dependencies;
     const assessment = goal.assessment!;
     const long = [...worktrees.blobs(assessment.commit)]

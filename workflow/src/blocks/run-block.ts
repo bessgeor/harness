@@ -22,6 +22,14 @@ export type RunBlockOptions = {
   readonly environment?: NodeJS.ProcessEnv;
 };
 
+/** The first folder of this name in `parent` that no earlier run of a block has. */
+export function freshFolder(parent: string, name: string): string {
+  for (let run = 1; ; run++) {
+    const folder = join(parent, `${name}-${run}`);
+    if (!existsSync(folder)) return folder;
+  }
+}
+
 /** The last lines a block printed, for the message on its failure. */
 const said = (log: string) => readFileSync(log, "utf8").trim().slice(-2000);
 

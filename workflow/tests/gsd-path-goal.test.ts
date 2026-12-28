@@ -7,7 +7,7 @@ import { answerRequest, personRequest } from "../src/engine/goal-approval.js";
 import type { SourceGoal } from "../src/goal/goal-file.js";
 import type { GoalDocument } from "../src/goal/goal-report.js";
 import { repository, scratch } from "./diagnosis-fixtures.js";
-import { diagnosisHarness, FakeAgents, twoClusters } from "./diagnosis-harness.js";
+import { diagnosisHarness, FakeAgents, twoClusters, type JobCall } from "./diagnosis-harness.js";
 import {
   FakeGoalHost,
   fixtureGoal,
@@ -16,7 +16,13 @@ import {
   type GoalReplies,
 } from "./goal-fixtures.js";
 import { after, first, second, third, writes } from "./gsd-path-build.js";
-import { intentReplies, leaves } from "./gsd-path-intent-replies.js";
+import {
+  decisionsFile,
+  intentFile,
+  intentReplies,
+  leaves,
+  wrote,
+} from "./gsd-path-intent-replies.js";
 import { planFiles } from "./gsd-path-project.js";
 import { FakeRepairHost } from "./repair-fixtures.js";
 import { FakeWideningHost } from "./widening-fixtures.js";
@@ -120,15 +126,13 @@ test("a goal goes from its text to the merged change, with one stop for a person
   equal(existsSync(join(run.sourceRepository, second)), false);
 });
 
-test("a goal without a plan ends the thread, and what a person wants changed keeps it waiting", async () => {
+test("a goal without a plan ends the thread, and the next one plans again", async () => {
   const run = workflow({
     "goal-plan": () => ({ answer: { outcome: "stuck", summary: "Nothing is small enough." } }),
   });
   await run.thread();
-  run.say(false, "Leave the options out.");
-  match((await run.thread()).reason!, /changed: Leave the options out\./);
   run.kinds();
-  run.say(true, "Go on after all.");
+  run.say(true, "Go on.");
   const goal = await run.thread();
   match(goal.reason!, /no next step was found: .*Nothing is small enough\./);
   const [step] = goal.steps;
@@ -136,4 +140,43 @@ test("a goal without a plan ends the thread, and what a person wants changed kee
   // The next thread plans again, and defines nothing again.
   await run.thread();
   deepEqual(run.kinds(), ["goal-plan", "goal-plan"]);
+});
+
+test("what a person wants changed is worked in, and they are asked again", async () => {
+  const wants = (call: JobCall) => /What the person said[^\n]*\n(.+)/.exec(call.prompt)?.[1];
+  const run = workflow({
+    "goal-decide": (call, attempt) => {
+      const said = wants(call);
+      if (said === undefined) return intentReplies["goal-decide"]!(call, attempt);
+      if (said.includes("two goals"))
+        return { answer: { outcome: "stuck", summary: "SC1 is the goal's.", ...wrote() } };
+      const read = (path: string) => readFileSync(join(call.workspace.folder, path), "utf8");
+      return leaves(call, { [decisionsFile]: `${read(decisionsFile)}\n${said}\n` }, wrote());
+    },
+  });
+  await run.thread();
+  run.kinds();
+  const shown = personRequest(run.records)!;
+  run.say(false, "Leave the options out.");
+  const changed = await run.thread();
+  match(changed.reason!, /waits for a person to look at it$/);
+  equal(changed.needsPerson, true);
+  deepEqual(run.kinds(), ["goal-decide"]);
+  const second = personRequest(run.records)!;
+  deepEqual([second.intent, second.answer], [shown.intent, null]);
+  match(second.decisions, /"Leave the options out\."/);
+
+  // One that no job may work in goes back to the person, with the goal as they saw it.
+  run.say(false, "Make it two goals.");
+  match((await run.thread()).reason!, /since their change was not made: .*SC1 is the goal's\./);
+  deepEqual(run.kinds(), ["goal-decide"]);
+  const third = personRequest(run.records)!;
+  deepEqual([third.key, third.answer], [second.key, null]);
+  equal(third.refused!.said, "Make it two goals.");
+  await run.thread();
+  deepEqual(run.kinds(), []);
+
+  run.say(true, "Then go on.");
+  equal((await run.thread()).status, "met", run.lines.join("\n"));
+  equal(run.kinds().includes("goal-decide"), false);
 });
