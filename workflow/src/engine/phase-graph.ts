@@ -51,6 +51,8 @@ const PhaseAnnotation = Annotation.Root({
   /** What a job wants to know from a person before it goes on. */
   questions: Annotation<readonly PersonQuestion[]>(),
   reason: Annotation<string | null>(),
+  /** Why an earlier thread gave up, for the node that did. */
+  before: Annotation<string | null>(),
   spentMs: Annotation<number>(),
   jobs: Annotation<readonly string[]>(),
 });
@@ -179,18 +181,35 @@ export function phaseGraph(dependencies: PhaseDependencies, work: PhaseWork, sig
     return { waiting: null };
   };
 
+  /** Tells a node that gave up in an earlier thread why, before its first try in this one. */
+  const reminded =
+    (node: string, work: PhaseNodes[string]): PhaseNodes[string] =>
+    (position) => {
+      const { tries, findings, before } = position;
+      const isFirst = tries === 0 && findings.length === 0;
+      const isOwn = isFirst && before?.startsWith(`${node} `) === true;
+      return work(isOwn ? { ...position, findings: [before] } : position);
+    };
+
   /**
    * Goes through the nodes from `first`, or on from the last checkpoint. Each may run twice.
-   * `missing` is what only a person can give, null when nothing is.
+   * `missing` is what only a person can give, null when nothing is. A graph that `outlasts` its
+   * thread and gave up begins again, with new tries: its nodes have to pass over what is done. The
+   * loop limits the threads that get nowhere (`goalPatience`).
    */
-  const start = async (name: string, first: string, nodes: PhaseNodes) => {
+  const start = async (
+    name: string,
+    first: string,
+    nodes: PhaseNodes,
+    { outlasts = false }: { readonly outlasts?: boolean } = {},
+  ) => {
     const names = Object.keys(nodes);
     const route = ({ next, waiting }: Position) =>
       waiting !== null ? "wait" : next === "over" ? END : next;
     const targets = [...names, "wait", END];
     const graph = new StateGraph(PhaseAnnotation) as StateGraph<any, Position, Change, string>;
     for (const [node, work] of Object.entries({ ...nodes, wait }))
-      graph.addNode(node, work).addConditionalEdges(node, route, targets);
+      graph.addNode(node, reminded(node, work)).addConditionalEdges(node, route, targets);
     graph.addConditionalEdges(START, route, targets);
     const compiled = graph.compile({ checkpointer });
     const configurable = { thread_id: `${threadId}/${name}` };
@@ -203,15 +222,21 @@ export function phaseGraph(dependencies: PhaseDependencies, work: PhaseWork, sig
       findings: [],
       questions: [],
       reason: null,
+      before: null,
       spentMs: 0,
       jobs: [],
     };
     try {
       const { values, next } = await saved();
       const isNew = !("next" in values);
-      if (!isNew && next.length === 0) return { position: values as Position, missing: null };
+      const { reason = null } = values as Change;
+      const isAgain = !isNew && next.length === 0 && outlasts && reason !== null;
+      if (!isNew && next.length === 0 && !isAgain)
+        return { position: values as Position, missing: null };
+      if (isAgain) log(`The work before the build begins again after: ${reason}`);
+      const from = isNew || isAgain ? { ...begin, before: reason } : null;
       const settings = { configurable, recursionLimit, durability: "sync", signal } as const;
-      const end = await apart(() => compiled.invoke(isNew ? begin : null, settings));
+      const end = await apart(() => compiled.invoke(from, settings));
       return { position: end as Position, missing: null };
     } catch (error) {
       if (!(error instanceof PersonNeeded)) throw error;

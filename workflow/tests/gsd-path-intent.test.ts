@@ -210,6 +210,44 @@ test("an intent that stays wrong ends the work, as does an answered question ask
   match((await again.define()).reason!, /every question you asked has its answer/);
 });
 
+const kindOf = { inspect: "goal-inspect", research: "goal-research" } as const;
+for (const phase of ["inspect", "define", "research", "decide"] as const)
+  test(`a phase that gave up is done again by the next thread: ${phase}`, async () => {
+    const kind =
+      phase in kindOf ? kindOf[phase as keyof typeof kindOf] : (`goal-${phase}` as const);
+    let isMended = false;
+    const run = await goal({
+      [kind]: (call: JobCall, attempt: number) => {
+        const reply = intentReplies[kind]!(call, attempt);
+        const { folder } = call.workspace;
+        const dimension = /this goal: (\w+)/.exec(call.prompt)?.[1];
+        const file = {
+          inspect: call.prompt.includes("Map the code") ? mapFile : null,
+          define: intentFile,
+          research: dimension === "stack" ? evidence(dimension) : null,
+          decide: decisionsFile,
+        }[phase];
+        if (!isMended && file !== null) writeFileSync(join(folder, file), "nothing\n");
+        return reply;
+      },
+    });
+    match((await run.define()).reason!, new RegExp(`^${phase} was refused 3 times: `));
+    deepEqual(run.phase(), [phase, "active"]);
+    // It gives up again with new tries, which the loop's own limit on threads ends.
+    match((await run.define()).reason!, new RegExp(`^${phase} was refused 3 times: `));
+    const before = run.calls.length;
+    isMended = true;
+    equal((await run.define()).reason, null);
+    deepEqual(run.phase(), ["decide", "done"]);
+    // Only the file at fault and what comes after it, told what was wrong with it.
+    const all = ["goal-inspect", "goal-define", ...Array(3).fill("goal-research"), "goal-decide"];
+    const left = { inspect: 0, define: 1, research: 4, decide: 5 }[phase];
+    deepEqual(run.kinds().slice(before), all.slice(left));
+    const reason =
+      phase === "research" ? "GSD Path's check failed" : `${phase} was refused 3 times`;
+    match(run.calls[before]!.prompt, new RegExp(`sent back[^]*${reason}`));
+  });
+
 test("every goal asks for what lies outside the project, and its proof covers each criterion", async () => {
   const run = await goal({
     "goal-define": (call, attempt) =>

@@ -18,7 +18,12 @@ import { acceptedCommit } from "../widening/widening-service.js";
 import { foundGuards, keepFoundGuards, type FoundGuards } from "./found-guards.js";
 import { decided } from "./goal-approval.js";
 import { tryGuards } from "./guard-trial.js";
-import { phaseGraph, type PhaseDependencies, type PhaseWork } from "./phase-graph.js";
+import {
+  phaseGraph,
+  type PhaseDependencies,
+  type PhaseNodes,
+  type PhaseWork,
+} from "./phase-graph.js";
 
 export type GuardDependencies = PhaseDependencies &
   Pick<GoalDependencies, "blocks" | "guarded" | "host" | "repositoryRoot" | "worktrees">;
@@ -135,7 +140,7 @@ export async function findGuards(
     ...(existsSync(map) ? { "codebase.md": readFileSync(map, "utf8") } : {}),
     ...files,
   };
-  const { position } = await start(`guards-${of.slice(0, 12)}`, "guards", {
+  const nodes: PhaseNodes = {
     guards: (at) => {
       const { findings, tries } = at;
       const job = {
@@ -177,6 +182,9 @@ export async function findGuards(
         return { next: "over" };
       });
     },
+  };
+  const { position } = await start(`guards-${of.slice(0, 12)}`, "guards", nodes, {
+    outlasts: true,
   });
   return { reason: position.reason, spentMs: position.spentMs, jobs: position.jobs };
 }
