@@ -49,6 +49,8 @@ export type SavesRequest = {
   readonly options: RunOptions;
   /** The commit the executable was built from, for a run on a remote machine. */
   readonly remoteCommit?: string;
+  /** The library whose methods the executable notes, when it is a copy of the original (see `LevelCaptureRequest`). */
+  readonly countedLibrary?: string;
   readonly signal?: AbortSignal;
 };
 
@@ -80,6 +82,7 @@ export async function runSaves(
     candidateExecutable: request.executable,
     options: { ...options, caseFile, canonicalCache: null },
     ...(request.remoteCommit === undefined ? {} : { remoteCommit: request.remoteCommit }),
+    ...(request.countedLibrary === undefined ? {} : { countedLibrary: request.countedLibrary }),
     ...(request.signal === undefined ? {} : { signal: request.signal }),
   });
   const coverage = readDocument(join(runFolder, "coverage.json"), ExecutionCoverageSchema);

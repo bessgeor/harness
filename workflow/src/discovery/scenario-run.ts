@@ -9,6 +9,7 @@ import { setLabels, type DiscoveryLabel, type DiscoveryOutcome } from "../evals/
 import { SetupError } from "../host/setup-error.js";
 import type { RunOptions } from "../options/run-options.js";
 import { readRunObservation } from "../inventory/run-observations.js";
+import { machineOf } from "../remote-desktop/remote-request.js";
 import { requireCoveredCases } from "../steps/capture-step.js";
 import type { InputFingerprints } from "../steps/input-fingerprints.js";
 import { readDocument } from "../steps/read-document.js";
@@ -31,7 +32,7 @@ export type ScenarioRunDependencies = {
   /** The scenario registry and its case file. */
   readonly registry: RegistryPaths;
   /** Runs the capture runner on the desktop lane for the named cases of the options' case file, with UI trees. */
-  readonly capture: (options: RunOptions, cases: readonly string[], signal?: AbortSignal) => Promise<{ readonly status: 0 | 1 | 2; readonly runFolder: string }>;
+  readonly capture: (options: RunOptions, cases: readonly string[], signal?: AbortSignal, countedLibrary?: string) => Promise<{ readonly status: 0 | 1 | 2; readonly runFolder: string }>;
   /** The capture runner's fingerprint of the machine and app environment now. */
   readonly environment: (signal?: AbortSignal) => Promise<string>;
   /** The capture inputs that changed since the thread's fingerprints were taken. */
@@ -96,7 +97,7 @@ export class ScenarioRun {
       throw new SetupError("The capture environment (screens, scale, Windows colour or text settings, the app's options) changed since the thread started; start a new thread.");
     }
     this.dependencies.log(`Discovery capture: ${names.length} scenarios in one run.`);
-    const { status, runFolder } = await this.dependencies.capture(captureOptions(state.options, folders.cases), names, signal);
+    const { status, runFolder } = await this.dependencies.capture(captureOptions(state.options, folders.cases), names, signal, state.options.countedLibrary);
     requireCoveredCases("discovery capture", runFolder, names);
     const captured = readRunObservation(runFolder).candidateSha256;
     if (captured !== prepared.candidateSha256) {
@@ -177,7 +178,7 @@ export class ScenarioRun {
         ...(proved.tooltips.size > 0 ? { tooltips: [...proved.tooltips].sort() } : {}),
       },
       measuredUnder: {
-        baseline: { ...prepared.baselineDigest }, inputs: captureInputsOf(prepared.fingerprints), startupDelaySeconds: timings.startupDelaySeconds,
+        baseline: { ...prepared.baselineDigest }, inputs: { ...captureInputsOf(prepared.fingerprints), ...takenIn(state.execution) }, startupDelaySeconds: timings.startupDelaySeconds,
         settleMilliseconds: timings.settleMilliseconds, threshold: state.options.threshold,
       },
     }, admittedUtc);
@@ -224,6 +225,12 @@ export class ScenarioRun {
     const rank: DiscoveryOutcome = outcomes.includes("proven") ? "proven" : executed.length > 0 ? "not-proven" : "untested";
     await setLabels(store, { jobKind: "rank", recordId: state.rankJob.answer.recordId }, { discovery: { outcome: rank, differing: null, yield: null, provedBefore: null, measuredUnder: null, labelledUtc } });
   }
+}
+
+/** The environment of the remote machine that ran the scenarios, if one did. */
+function takenIn(execution: Execution | null): { readonly environment?: string } {
+  const environment = execution === null ? null : machineOf(execution.runFolder);
+  return environment === null ? {} : { environment };
 }
 
 /** The targets covered before the discovery and those of its targets document that the registry's proofs now leave nothing of. */

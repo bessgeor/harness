@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { TaskRequest } from "../src/engine/task-desk.js";
 import { codeTreeOfFiles, findProof } from "../src/engine/proofs.js";
-import { changed, goalReply, revise } from "./goal-fixtures.js";
+import { changed, goalReply, passedTests, revise } from "./goal-fixtures.js";
 import { file, good, wave } from "./gsd-path-wave.js";
 
 const placed = ({ folder }: TaskRequest) => readFileSync(join(folder, file), "utf8");
@@ -125,4 +125,62 @@ test("a task that runs out of rounds is blocked with the reason, and a new try s
   const request = run.request();
   equal((await run.build(request)).end, "ready");
   equal(placed(request), good);
+});
+
+test("before it lands, a task runs only the tests that it or its developer names", async () => {
+  const project = "tests/Unit.csproj";
+  const asked = { project, name: "Unit.OtherTests.Saves" };
+  const run = await wave(
+    {
+      "goal-dev": (call, attempt) => {
+        const reply = changed({ [file]: `${good}// ${attempt}\r\n` })(call);
+        const { answer } = reply as { answer: object };
+        return { answer: { ...answer, askedTests: [asked] } };
+      },
+    },
+    { goal: { test: (_request, n) => passedTests(2, ...(n === 1 ? [] : [asked.name])) } },
+  );
+  const { end, text } = await run.build(run.request());
+  equal(end, "ready", text);
+  // The first run lacks the asked test, so the developer has another round before the review.
+  deepEqual(run.kinds(), ["goal-dev", "goal-dev", "goal-review"]);
+  const both = "FullyQualifiedName=Unit.ModelTests.Loads|FullyQualifiedName=Unit.OtherTests.Saves";
+  deepEqual(run.host.tests.map((item) => [item.project, item.filter]), [
+    [project, both],
+    [project, both],
+  ]);
+  const [first, again, review] = run.agents.calls.map((call) => call.prompt);
+  match(first!, /every test that you name in askedTests[^]*full run of all tests is triggered later/);
+  match(again!, /did not run and pass[^]*Unit\.OtherTests\.Saves/);
+  match(review!, /a full run comes later/);
+});
+
+test("a developer may ask for any number of tests, also for those with a window", async () => {
+  const [project, windows] = ["tests/Unit.csproj", "tests/Windows.csproj"];
+  const names = (count: number) =>
+    Array.from({ length: count }, (_, index) => `Unit.OtherTests.Saves${index}`);
+  let count = 12;
+  const shown = { project: windows, name: "Windows.FormTests.Opens" };
+  const run = await wave(
+    {
+      "goal-dev": (call) => {
+        const { answer } = changed({ [file]: good })(call) as { answer: object };
+        const asked = names(count).map((name) => ({ project, name }));
+        return { answer: { ...answer, askedTests: [...asked, shown] } };
+      },
+    },
+    { goal: { test: () => passedTests(900, shown.name, ...names(count)) } },
+  );
+  equal((await run.build(run.request())).end, "ready");
+  const [quick, windowed] = run.host.tests;
+  equal(quick!.filter!.split("|").length, 13);
+  deepEqual(
+    [windowed!.project, windowed!.desktop, windowed!.filter],
+    [windows, true, `FullyQualifiedName=${shown.name}`],
+  );
+  equal(run.host.places.length, 1);
+  // More names than a command line holds have the whole project run.
+  count = 700;
+  equal((await run.build({ ...run.request(), task: "T002" })).end, "ready");
+  equal(run.host.tests[2]!.filter, undefined);
 });

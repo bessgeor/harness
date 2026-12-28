@@ -22,6 +22,15 @@ export type CaptureOptions = Pick<
 
 export const captureOptions = (given: CaptureOptions) => given as RunOptions;
 
+/** Whether a part of a run's folder goes with it: the apps and fixtures only the run itself needs. */
+export function isTaken(path: string): boolean {
+  const parts = path.split(/[\\/]/);
+  if (parts[0] === "fixtures") return false;
+  // What a counting app noted of its methods lies beside it.
+  const notes = ["apps", "candidate", "reach"];
+  return parts[0] !== "apps" || notes.every((name, at) => parts.length <= at || parts[at] === name);
+}
+
 /** This machine as a remote one: one desktop that nothing else uses, and the project checked out. */
 export class RemoteMachine {
   readonly host: HostRunner;

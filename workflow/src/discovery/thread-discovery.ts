@@ -55,6 +55,7 @@ export function threadDiscoveryOptions(workflowThread: string, options: RunOptio
     from: workflowThread, caseFile: settings.caseFile, settingsOverlay: options.settingsOverlay, threshold: options.threshold, canonicalCache: options.canonicalCache,
     canonicalCacheSource: options.canonicalCacheSource, targets: settings.targets, unattended: options.unattended, agents: options.agents, certificates: options.certificates,
     ...(options.tuning === undefined ? {} : { tuning }),
+    ...(options.goal?.coverage == null ? {} : { countedLibrary: options.goal.coverage.measure.library }),
     // A thread that covers discovers for the coverage goal its own goal waits for.
     goal: options.goal?.coverage?.name ?? goalName(options),
   };

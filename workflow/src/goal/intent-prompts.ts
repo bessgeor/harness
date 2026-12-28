@@ -6,7 +6,7 @@ import { maximumQuestions } from "./intent-schemas.js";
 import type { ModelAssessment } from "./model-assessment.js";
 
 /** Bumped when a prompt of this file changes, so records of different prompts are told apart. */
-export const intentPromptVersion = "intent-v1";
+export const intentPromptVersion = "intent-v2";
 
 /** What every job is told that works on a goal's intent. */
 export type IntentBrief = {
@@ -32,7 +32,12 @@ export type IntentQuestion =
       readonly dimension: ResearchDimension;
       readonly questions: readonly string[];
     }
-  | { readonly kind: "decide" };
+  | { readonly kind: "decide" }
+  | {
+      readonly kind: "change";
+      /** What a person wants to be different, in their own words. */
+      readonly said: string;
+    };
 
 const record = (paths: GoalJobPaths, ...names: string[]) =>
   join(paths.source, ".project", ...names);
@@ -176,6 +181,33 @@ export function intentPrompt(
           "- No NEEDS-USER is left in either file: ask instead. research stays empty.",
           ...asking,
           ...answered(answers),
+        ];
+      case "change":
+        return [
+          ...about(),
+          "A person looked at the intent and the decisions of this goal before anything is planned, " +
+            "and wants them changed. Change both files so that they say what the person wants.",
+          ...place(paths, reference("decider.md"), `${intent} and ${research("SYNTHESIS.md")}`),
+          "  Its rules for the two files hold. The files are finished, so you change them and do not " +
+            "write them anew.",
+          `- What was asked and who answered: ${research("RESEARCH.md")}`,
+          `- The evidence: ${research("evidence-*.md")}`,
+          ...localRules(today),
+          "- Change what the person's words ask for and what follows from it in either file, and " +
+            "nothing else. The sections, tables and numbers stay in their form.",
+          "- The person's words stand word for word under User rulings, with today's date.",
+          "- Nobody researches again. What the change needs and the evidence does not cover is a " +
+            "risk in the intent, or a question when only a person can say it.",
+          "- The goal's own sentences, folders and measure are not yours to change. When the person " +
+            'wants one of those to be different, answer "stuck" and say which one: a person changes ' +
+            "it in the goal's file.",
+          "- Name every change in your summary.",
+          "- No NEEDS-USER is left in either file: ask instead. research stays empty.",
+          ...asking,
+          ...answered(answers),
+          "",
+          "What the person said, which you carry out within these rules:",
+          JSON.stringify(asked.said),
         ];
     }
   };

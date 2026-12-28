@@ -338,6 +338,8 @@ test("on the original alone the cases count for the screens they show, the actio
   // The thread's captures say it all: only the test characters are saved, and no build runs.
   deepStrictEqual([labels(run), run.instrumented], [["coverage saves"], []]);
   equal(run.captures[0]!.candidateExecutable, join(run.app, "ChummerGenSR4.exe"));
+  // A remote machine can make that copy itself.
+  equal(run.captures[0]!.countedLibrary, goal.measure.library);
 });
 
 test("what a case does after its last matching capture is not compared", async () => {
