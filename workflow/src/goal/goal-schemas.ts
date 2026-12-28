@@ -49,12 +49,11 @@ export type GoalChange = z.infer<typeof GoalChangeSchema>;
 
 export const maximumTitleLength = 72;
 export const maximumPlannedTests = 5;
-export const maximumAskedTests = 5;
 
 /** The developer's answer to a task whose tests all run only where it lands. */
 export const TaskChangeSchema = GoalChangeSchema.extend({
   /** Tests to run before that, besides those the task names. */
-  askedTests: z.array(PlannedTestSchema).max(maximumAskedTests),
+  askedTests: z.array(PlannedTestSchema),
 });
 export type TaskChange = GoalChange & { readonly askedTests?: readonly PlannedTest[] };
 

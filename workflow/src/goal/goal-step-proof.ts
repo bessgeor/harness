@@ -79,7 +79,9 @@ export class GoalStepProof extends GoalStepBase {
       refused.push(`the change names a folder of this machine: ${machine.slice(0, 5).join(" ")}`);
     const { onlyFiles } = step;
     if (onlyFiles !== undefined) {
-      const others = patch.files.map((file) => file.path).filter((path) => !within(path, onlyFiles));
+      const others = patch.files
+        .map((file) => file.path)
+        .filter((path) => !within(path, onlyFiles));
       if (others.length > 0)
         refused.push(`the task names other files than these, so undo them: ${others.join(", ")}`);
     }
@@ -132,7 +134,18 @@ export class GoalStepProof extends GoalStepBase {
       const breaks = broken.map((item) => item.goal);
       return this.back(work, { source: "guard", text, folders: [] }, { ...measured, breaks });
     }
-    const tested = await this.tests(input, step, false);
+    let tested = await this.tests(input, step, false);
+    // A developer may want to see a test with a window now, which others see where it lands.
+    const windowed = goal.goal.acceptance.tests.filter((item) => item.desktop);
+    const isAsked = step.askedTests?.some(({ project }) =>
+      windowed.some((item) => item.project === project),
+    );
+    if (!("failed" in tested) && isAsked === true) {
+      const { counts } = tested;
+      const place = await host.place(step.tip!, input.options, input.signal);
+      tested = await this.tests(input, step, true, place);
+      if (!("failed" in tested)) tested = { ...tested, counts: { ...counts, ...tested.counts } };
+    }
     return "failed" in tested
       ? this.back(work, tested.failed, measured)
       : this.next(work, { ...measured, feedback: null, testCounts: tested.counts }, "review");
@@ -166,19 +179,21 @@ export class GoalStepProof extends GoalStepBase {
 
   /**
    * The goal's test projects that need the desktop, or those that do not, on the step's source; of
-   * a task that is tested where it lands, only the tests that it or its developer names.
+   * a task that is tested where it lands, only the tests that it or its developer names, and with
+   * the desktop only the latter.
    */
   private tests(input: GoalInput, step: GoalStep, desktop: boolean, place: StepPlace = "here") {
     const { askedTests, keptTests = [] } = step;
     const planned = wholePlan(step.plan!).tests;
     const isPartial = askedTests !== undefined;
+    const named = desktop ? [] : planned;
     return runGoalTests(this.dependencies, input, {
       label: `goal ${step.id} ${desktop ? "window tests" : "tests"}`,
       source: join(step.folder, "source"),
       folder: join(step.folder, "tests"),
       desktop,
       before: isPartial ? {} : (input.goal.testBaseline ?? {}),
-      required: isPartial ? [...planned, ...askedTests] : [...keptTests, ...planned],
+      required: isPartial ? [...named, ...askedTests] : [...keptTests, ...planned],
       onlyRequired: isPartial,
       ...(place === "remote" ? { remoteCommit: step.tip! } : {}),
     });

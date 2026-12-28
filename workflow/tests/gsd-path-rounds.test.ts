@@ -150,7 +150,37 @@ test("before it lands, a task runs only the tests that it or its developer names
     [project, both],
   ]);
   const [first, again, review] = run.agents.calls.map((call) => call.prompt);
-  match(first!, /further tests in askedTests/);
+  match(first!, /every test that you name in askedTests[^]*full run of all tests is triggered later/);
   match(again!, /did not run and pass[^]*Unit\.OtherTests\.Saves/);
-  match(review!, /all others run later/);
+  match(review!, /a full run comes later/);
+});
+
+test("a developer may ask for any number of tests, also for those with a window", async () => {
+  const [project, windows] = ["tests/Unit.csproj", "tests/Windows.csproj"];
+  const names = (count: number) =>
+    Array.from({ length: count }, (_, index) => `Unit.OtherTests.Saves${index}`);
+  let count = 12;
+  const shown = { project: windows, name: "Windows.FormTests.Opens" };
+  const run = await wave(
+    {
+      "goal-dev": (call) => {
+        const { answer } = changed({ [file]: good })(call) as { answer: object };
+        const asked = names(count).map((name) => ({ project, name }));
+        return { answer: { ...answer, askedTests: [...asked, shown] } };
+      },
+    },
+    { goal: { test: () => passedTests(900, shown.name, ...names(count)) } },
+  );
+  equal((await run.build(run.request())).end, "ready");
+  const [quick, windowed] = run.host.tests;
+  equal(quick!.filter!.split("|").length, 13);
+  deepEqual(
+    [windowed!.project, windowed!.desktop, windowed!.filter],
+    [windows, true, `FullyQualifiedName=${shown.name}`],
+  );
+  equal(run.host.places.length, 1);
+  // More names than a command line holds have the whole project run.
+  count = 700;
+  equal((await run.build({ ...run.request(), task: "T002" })).end, "ready");
+  equal(run.host.tests[2]!.filter, undefined);
 });

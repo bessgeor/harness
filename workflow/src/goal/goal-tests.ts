@@ -19,11 +19,14 @@ type TestedSource = {
   readonly before: TestCounts;
   /** The tests that have to be among those that passed. */
   readonly required: readonly PlannedTest[];
-  /** Whether nothing but the required tests runs. */
+  /** Whether nothing but the required tests has to run. */
   readonly onlyRequired?: boolean;
   /** The commit of the source, when a remote machine runs the tests. */
   readonly remoteCommit?: string;
 };
+
+/** A longer filter does not fit in every system's command line; the whole project runs then. */
+const longestFilter = 16_000;
 
 /** A nested class is written with + by .NET, and with a dot by people. */
 const comparable = (name: string) => name.replaceAll("+", ".");
@@ -69,16 +72,20 @@ export async function runGoalTests(
   const failed = (...lines: string[]) => ({
     failed: { source: "tests" as const, text: lines.join("\n"), folders: [] },
   });
-  for (const { project } of input.goal.goal.acceptance.tests.filter((item) => item.desktop === desktop)) {
+  for (const { project } of input.goal.goal.acceptance.tests.filter(
+    (item) => item.desktop === desktop,
+  )) {
     const wanted = required.filter((test) => test.project === project).map((test) => test.name);
     if (onlyRequired && wanted.length === 0) continue;
+    const filter = testFilter([...new Set(wanted)]);
+    const isFiltered = onlyRequired && filter.length <= longestFilter;
     const outcome = await host.test({
       label,
       source,
       project,
       desktop,
       folder,
-      ...(onlyRequired ? { filter: testFilter([...new Set(wanted)]) } : {}),
+      ...(isFiltered ? { filter } : {}),
       ...(remoteCommit === undefined ? {} : { remoteCommit }),
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     });

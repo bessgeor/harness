@@ -3,7 +3,7 @@ import { authorRules, reviewerRules, type ReviewRule } from "../repair/review-ru
 import type { SourceGoal } from "./goal-file.js";
 import { sizeTolerance } from "./goal-guard.js";
 import type { GoalHistoryEntry } from "./goal-history.js";
-import { maximumAskedTests, maximumPlannedTests, type GoalPlan } from "./goal-schemas.js";
+import { maximumPlannedTests, type GoalPlan } from "./goal-schemas.js";
 import type { GoalStep } from "./goal-state.js";
 import { sentenceId, taskFile } from "./goal-task.js";
 import { describeAssessment, type ModelAssessment } from "./model-assessment.js";
@@ -264,11 +264,11 @@ export function developPrompt(
     ...(step.askedTests === undefined
       ? []
       : [
-          "- After your round only the tests under Verify run, as far as they open no window. All " +
-            "others run once the change is put together with those of other tasks.",
-          `  Name up to ${maximumAskedTests} further tests in askedTests that your change could ` +
-            "break; they run after your round, too, and have to pass. Leave it empty when " +
-            "there is none.",
+          "- After your round the tests under Verify run, as far as they open no window, and " +
+            "every test that you name in askedTests. Name there whichever you want to see run now, " +
+            "by project and full name; they have to pass, too.",
+          "  A full run of all tests is triggered later in the process, so you need not start all " +
+            "of them.",
         ]),
     "- Do not get around the measure: no XML behind interfaces, delegates, reflection or " +
       "strings the model uses.",
@@ -308,7 +308,8 @@ export type ReviewBrief = {
 const passedTests = ({ askedTests }: GoalStep): string =>
   askedTests === undefined
     ? "the tests pass"
-    : "the tests it names pass that open no window, while all others run later";
+    : "the tests pass that it names without a window and that its author asked for, while a full " +
+      "run comes later";
 
 export function goalReviewPrompt(brief: ReviewBrief, paths: GoalJobPaths): string {
   const { goal, before, step, diff } = brief;
