@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { documentName } from "../app-text.js";
 import { isCompared, type SourceGoal } from "./goal-file.js";
 import { sizeTolerance } from "./goal-guard.js";
 import type { GoalHistoryEntry } from "./goal-history.js";
@@ -97,7 +98,7 @@ export function slicePlanPrompt(
     `- The harness checks the tasks itself: ${
       isCompared(goal)
         ? "it builds the app, measures the compiled code, runs the tests and compares screens " +
-          "and saved characters"
+          `and saved ${documentName}s`
         : "it builds the app, measures the source and runs all tests"
     }. ` +
       "Write `harness` as the Verify command " +

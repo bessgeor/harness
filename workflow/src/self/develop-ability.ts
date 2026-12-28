@@ -41,7 +41,7 @@ export type AbilityDependencies = SelfWorkDependencies & MergeDependencies & Che
   readonly selfFolder: string;
   readonly newAbilityId: () => string;
   readonly threadFolder: (threadId: string) => string;
-  /** The case file whose characters a trial may open. */
+  /** The case file whose files a trial may open. */
   readonly caseFile: string;
   /** What the jobs may read of the loop and its thread, and the loop's record. */
   readonly runFiles: (loopId: string) => { readonly folders: readonly string[]; readonly loopJson: string | null };

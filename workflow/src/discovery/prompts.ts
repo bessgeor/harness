@@ -4,14 +4,14 @@ import { rankPromptVersion, scenarioPromptVersion } from "./job-schemas.js";
 import { maximumActions, maximumCaptures, maximumTextLength, maximumWaitMilliseconds } from "./plan-validator.js";
 import { contextSection, guidanceSection, printsContext, tunedPromptVersion, type Tuning } from "../tuning/tuning.js";
 import { originalApp } from "../adapter.js";
-import { appIs, breakBefore, formsPhrase, inputsPhrase } from "../app-text.js";
+import { appIs, breakBefore, documentName, formsPhrase, inputsPhrase } from "../app-text.js";
 
 function situation(paths: PromptPaths, extra: string, contextPrinted: boolean): string[] {
   const folders = paths.compiledFolders.map((folder) => `${folder}/`);
   const [formsHead, formsTail] = breakBefore(formsPhrase(), 2);
   const [factsHead, factsTail] = breakBefore(originalApp().app.fileFacts, 21);
   return [
-    `${appIs} A test suite opens character files in the app (${formsHead}`,
+    `${appIs} A test suite opens ${documentName} files in the app (${formsHead}`,
     `${formsTail}), acts on the window and captures it; after each capture it records the UI Automation tree, which shows which controls`,
     "were on screen. Some controls of the classes in scope were never on screen in any capture; the targets below group them by the tab",
     "pages that contain them. A tab control whose selection events no capture proved is a target too: it is proved when two consecutive",
@@ -28,7 +28,7 @@ function situation(paths: PromptPaths, extra: string, contextPrinted: boolean): 
     "numeric up-down or editable combo box and leave it with Tab), click (press a button, toggle a check box or select a radio button),",
     "selectItem (select an item of a combo box, list box, list view or tree view by its text), contextMenu (open a control's context menu and",
     "invoke an item by its text without accelerator ampersands), answerMessageBox (press OK, Cancel, Yes, No, Abort, Retry or Ignore on the",
-    "message box an action showed) and saveReload (save the character, close the app and open the saved file again). Every action works on the",
+    `message box an action showed) and saveReload (save the ${documentName}, close the app and open the saved file again). Every action works on the`,
     "window the scenario is in: a click on a button that opens a dialog enters it, and a click on the dialog's OK or Cancel returns to the form.",
     "A scenario cannot drag and drop, press shortcut keys or open the main menu; whatever a control needs beyond the actions is out of reach.",
     "",
@@ -37,7 +37,7 @@ function situation(paths: PromptPaths, extra: string, contextPrinted: boolean): 
     "  vocabulary.json lists, for each class a scenario may act in, its tab texts, its controls with their WinForms types and context menus,",
     "  the menus' items and every binding with the forms its code opens (opens), whether it can show a message box (prompts), whether it",
     "  closes its form (closes) and, for a binding no scenario may raise, why (unsafe); under hosted, the same for each user control the class",
-    "  hosts (such as one row of a list of skills), whose controls a scenario acts on in that class; fixtures/ holds each fixture case's character file",
+    `  hosts (such as one row of a list of skills), whose controls a scenario acts on in that class; fixtures/ holds each fixture case's ${documentName} file`,
     `  (fixtures[].copy.path), and fixtures[].facts what it says: ${factsHead}`,
     `  ${factsTail}. Weigh them`,
     "  against what an action costs or needs; read a file for the other traits the code checks before it shows a page or control.",
@@ -112,7 +112,7 @@ export function scenarioPrompt(value: ScenarioContext, paths: PromptPaths, tunin
     "in vocabulary.json. No action may raise a binding marked unsafe. The plan starts in the case's form; an action whose binding opens a",
     "form continues in that form, and a click on a button that closes its dialog (dialogResult, or a binding that closes) returns to the form before it; saveReload works only in the case's form.",
     "answerMessageBox must come after an acting action whose binding can show a message box, with no other acting action, selectTab or saveReload between.",
-    "The case starts with the character open on its first tab, as the fixture's own actions do; after a selectTab or an action that changes",
+    `The case starts with the ${documentName} open on its first tab, as the fixture's own actions do; after a selectTab or an action that changes`,
     "the window, wait for a label of what you expect before you capture it.",
     ...guidanceSection(tuning),
     ...contextSection(tuning, context(value)),

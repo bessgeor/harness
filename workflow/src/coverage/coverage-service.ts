@@ -1,6 +1,7 @@
 import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { documentName } from "../app-text.js";
 import { CaptureResultsSchema } from "../../../contracts/generated/typescript/parity-capture-results.js";
 import type { PlannedCase } from "../cases/case-plan.js";
 import type { FilesComparer } from "../blocks/compare-files.js";
@@ -170,7 +171,7 @@ export class CoverageService {
 
   /**
    * Whether a build does what the original did in every case of the suite, before a goal changes
-   * the source: every capture matches, every test character is saved alike, and a matching case
+   * the source: every capture matches, every test file is saved alike, and a matching case
    * ran each method that the original lacks. Writes `compared.json`; null when it does, else why not.
    */
   async compare(given: ComparisonInput): Promise<string | null> {
@@ -211,7 +212,7 @@ export class CoverageService {
     }
     const reason =
       `held until the build does what the original did: ${differing.length} of ` +
-      `${suite.length} cases differ, ${saves.differing.length} of ${saves.characters} characters ` +
+      `${suite.length} cases differ, ${saves.differing.length} of ${saves.characters} ${documentName}s ` +
       `are saved otherwise, ${notRun.length} methods that only the build has were not run ` +
       `(${path})`;
     log(`Comparison: ${reason}`);
@@ -360,15 +361,15 @@ export class CoverageService {
     });
   }
 
-  /** The test characters the app saves as the original does. */
+  /** The test files the app saves as the original does. */
   private async saves(
     input: CoverageInput,
     suite: readonly PlannedCase[],
     runs: Runs,
   ): Promise<Saves> {
     const { folder, app, label } = runs;
-    const characters = suite.filter((item) => !item.name.includes("@"));
-    const key = sha256Lines(characters.map(caseSha256)).slice(0, 32);
+    const files = suite.filter((item) => !item.name.includes("@"));
+    const key = sha256Lines(files.map(caseSha256)).slice(0, 32);
     const path = join(folder, `saves-${key}.json`);
     if (existsSync(path)) return readDocument(path, SavesSchema);
     const request: SavesRequest = {
@@ -390,8 +391,8 @@ export class CoverageService {
       // Not kept, so the next thread tries again.
       const reason = `not saved: ${run.reasons.join("; ").slice(0, 500) || "no reason"}`;
       return {
-        characters: characters.length,
-        differing: characters.map(({ name }) => ({ name, reason })),
+        characters: files.length,
+        differing: files.map(({ name }) => ({ name, reason })),
       };
     }
     const found = await differingSaves(run, {
@@ -400,7 +401,7 @@ export class CoverageService {
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     });
     const differing = found.map(({ name, text }) => ({ name, reason: text }));
-    const saves = { characters: characters.length, differing };
+    const saves = { characters: files.length, differing };
     writeDocument(path, saves);
     return saves;
   }

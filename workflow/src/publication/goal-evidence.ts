@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { documentName } from "../app-text.js";
 import { GoalDocumentSchema } from "../goal/goal-report.js";
 import { describeStyle } from "../goal/style-report.js";
 import { SetupError } from "../host/setup-error.js";
@@ -55,13 +56,13 @@ export function progressLines(goal: GoalEvidence): string[] {
   const { files, added, removed } = goal.change;
   const fewer = goal.before - goal.after;
   return [
-    `The compiled character model had ${goal.before} uses of XML and window code before, and ` +
+    `The compiled code had ${goal.before} uses that the goal forbids before, and ` +
       `has ${goal.after} now` +
       `${fewer === 0 && goal.preparatory ? "; this step prepares later ones" : ""}. ` +
       `The change took ${goal.rounds} ${goal.rounds === 1 ? "round" : "rounds"}: ${files} ` +
       `files, +${added} -${removed} lines.`,
     "",
-    "The app's tests pass, and the changed app saves the test characters as before.",
+    `The app's tests pass, and the changed app saves the test ${documentName}s as before.`,
     "",
     "Preferences for the code (they inform the review and refuse nothing):",
     "",

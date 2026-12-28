@@ -10,7 +10,7 @@ import { guardLines } from "./guards.js";
 import { describeAssessment, type ModelAssessment } from "./model-assessment.js";
 import { describeStyle } from "./style-report.js";
 import { adapter, hasOriginal } from "../adapter.js";
-import { app } from "../app-text.js";
+import { app, documentName } from "../app-text.js";
 
 /** Bumped when a prompt changes, so records of different prompts are told apart. */
 export const goalPromptVersion = "goal-v4";
@@ -31,7 +31,7 @@ export function situation(goal: SourceGoal, version = goalPromptVersion): string
     "A loop of agents changes it toward a goal in small steps. Each step is planned, " +
       "written, built, tested and reviewed, and then",
     isCompared(goal)
-      ? "the app is compared with the released one: every saved character and every screen must " +
+      ? `the app is compared with the released one: every saved ${documentName} and every screen must ` +
         "stay the same."
       : "every test has to pass again: what the app does stays the same unless the goal says " +
         "otherwise.",

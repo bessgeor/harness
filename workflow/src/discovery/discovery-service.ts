@@ -202,7 +202,7 @@ export class DiscoveryService {
     const coveredTargets = computeTargets({ ...targetInput, provedControls: new Set(), provedInteractions: new Set() }).targets
       .filter((target) => isCovered(target, proved)).map((target) => target.id);
     const ranked = aimedTargets(targets.targets, coveredTargets, options, options.onlyCase === undefined ? null : shown[0]!.mode);
-    // The contexts show the facts of the cases they show; a character file without them stops the thread before the build.
+    // The contexts show the facts of the cases they show; a file without them stops the thread before the build.
     if (ranked.length > 0) await this.dependencies.readFacts(shown.map((item) => ({ path: item.fixturePath, original: item.fixturePath })), signal);
     const fingerprints = options.ahead === true ? null : await this.dependencies.buildTools(captureOptions(options), signal);
     writeFileSync(folders.targets, `${JSON.stringify(targets, null, 2)}\n`);

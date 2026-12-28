@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { documentName } from "../app-text.js";
 import { threadBranches } from "../git/thread-source.js";
 import { commitPatch } from "../repair/patch.js";
 import type { ClusterWidening } from "../widening/cluster-widening.js";
@@ -212,7 +213,7 @@ export class GoalStepProof extends GoalStepBase {
 
   /**
    * Runs the goal's own blocks for the whole, then what needs the desktop before the long
-   * comparison: the tests with real windows and the saved characters. The machine chosen here does all desktop work of the round.
+   * comparison: the tests with real windows and the saved files. The machine chosen here does all desktop work of the round.
    */
   async prove(input: GoalInput): Promise<GoalUpdate> {
     const given = this.work(input);
@@ -302,12 +303,12 @@ export class GoalStepProof extends GoalStepBase {
     );
     if (isLost(run)) {
       const text =
-        "Saving and opening the test characters failed with the changed " +
+        `Saving and opening the test ${documentName}s failed with the changed ` +
         `app:\n${run.reasons.join("\n").slice(0, 8000)}`;
       const lost = {
         baseline,
         kind: "lost" as const,
-        reason: `the characters could not be saved: ${run.reasons.join("; ").slice(0, 2000)}`,
+        reason: `the ${documentName}s could not be saved: ${run.reasons.join("; ").slice(0, 2000)}`,
       };
       if (!run.candidateOnly) return lost;
       // An accepted build that fails too says that it is not this step's doing.
@@ -344,7 +345,7 @@ export class GoalStepProof extends GoalStepBase {
       differing = differing.filter((item) => changed.includes(item.name));
     }
     if (differing.length === 0) return { baseline, kind: "same", run: run.runFolder };
-    const text = `The changed app saves characters otherwise than before:\n${differing
+    const text = `The changed app saves ${documentName}s otherwise than before:\n${differing
       .map((item) => `${item.name}: ${item.text}`)
       .join("\n\n")
       .slice(0, 8000)}`;
@@ -356,7 +357,7 @@ export class GoalStepProof extends GoalStepBase {
   }
 
   /**
-   * The run in which the accepted build saved the characters, made when there is none yet. It is
+   * The run in which the accepted build saved the files, made when there is none yet. It is
    * one of the environment that made the step's own run, which it is compared with.
    */
   private async savesBaseline(

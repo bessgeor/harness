@@ -2,7 +2,7 @@ import type { ContextManifest } from "./context.js";
 import { challengePromptVersion, hypothesisPromptVersion, mechanisms, type Explanation } from "./job-schemas.js";
 import { maximumLocations, maximumPredictions } from "./validation.js";
 import { contextSection, guidanceSection, printsContext, tunedPromptVersion, type Tuning } from "../tuning/tuning.js";
-import { appIs, breakBefore, inputsPhrase } from "../app-text.js";
+import { appIs, breakBefore, documentName, inputsPhrase } from "../app-text.js";
 
 const inputs = () => breakBefore(inputsPhrase(), 1);
 
@@ -18,7 +18,7 @@ export function situation(paths: PromptPaths, contextPrinted = true): string[] {
   const folders = paths.compiledFolders.map((folder) => `${folder}/`);
   const [inputsHead, inputsTail] = inputs();
   return [
-    `${appIs} Two executables of it ran the same scenario on the same character file and were captured:`,
+    `${appIs} Two executables of it ran the same scenario on the same ${documentName} file and were captured:`,
     "the canonical executable, which is the reference for correct behaviour and whose source is not available, and the candidate, built from the source snapshot.",
     "The comparer found the discrepancy described below in the raw pixels of the two captures.",
     "",

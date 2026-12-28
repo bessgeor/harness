@@ -18,13 +18,13 @@ import { formOfMode, TargetSchema } from "./targets.js";
 const FixtureSchema = z.strictObject({
   case: z.string().min(1),
   mode: z.enum(["build", "career"]),
-  /** The form class the character opens in. */
+  /** The form class the file opens in. */
   form: z.string().min(1),
   file: z.string().min(1),
   /** The tab names its actions select, in order, each once. */
   selectedTabs: z.array(z.string()),
   captures: z.array(z.string()),
-  /** The copy of its character file in the context folder (`fixtures/<file>`), with its SHA-256 so the context hash covers it. */
+  /** The copy of its file in the context folder (`fixtures/<file>`), with its SHA-256 so the context hash covers it. */
   copy: z.strictObject({ path: z.string().min(1), sha256: z.string() }),
   /** What its file says, as the project's reader of facts gives it. */
   facts: FixtureFactsSchema,
@@ -118,7 +118,7 @@ export function readLabels(folder: string, context: Pick<ScenarioContext, "label
 }
 
 /**
- * The fixture cases as a context shows them, each character file copied into `fixtures/` under its case name with the facts read from
+ * The fixture cases as a context shows them, each file copied into `fixtures/` under its case name with the facts read from
  * it; with `actions` their expanded actions too.
  */
 async function sealFixtures(cases: readonly PlannedCase[], withActions: boolean, folder: string, readFacts: FactsReader): Promise<ContextFixture[]> {

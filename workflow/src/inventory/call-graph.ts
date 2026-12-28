@@ -395,7 +395,7 @@ export class CodeIndex {
     return prompts;
   }
 
-  /** Whether a `Close` or `Dispose` call closes the main form, the form of a character (an MDI child) or one of the MDI children. */
+  /** Whether a `Close` or `Dispose` call closes the main form, the form of a file (an MDI child) or one of the MDI children. */
   private closesForm(caller: CodeMethod, facts: BodyFacts, call: Call): boolean {
     const receiver = call.receiver;
     const forms = (type: string) => this.mainForms.has(type) || this.mdiChildren.has(type);

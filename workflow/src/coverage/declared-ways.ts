@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { documentName } from "../app-text.js";
 import type { PlannedCase } from "../cases/case-plan.js";
 import type { CoverageGoal } from "../goal/goal-file.js";
 import type { SourceInventory } from "../inventory/source-inventory-document.js";
@@ -46,10 +47,10 @@ export function keptWaysPath(folder: string, goal: Pick<CoverageGoal, "name">): 
   return join(folder, `${goal.name}-ways.json`);
 }
 
-/** What a case does: its actions, and its character as every checkout has it. */
+/** What a case does: its actions, and its file as every checkout has it. */
 export function waySha256({ name, mode, actions, fixturePath }: PlannedCase): string {
-  const character = readFileSync(fixturePath, "utf8").replaceAll("\r\n", "\n");
-  return sha256Lines([name, mode, sha256Text(character), JSON.stringify(actions)]);
+  const opened = readFileSync(fixturePath, "utf8").replaceAll("\r\n", "\n");
+  return sha256Lines([name, mode, sha256Text(opened), JSON.stringify(actions)]);
 }
 
 export function declareWays(
@@ -78,7 +79,7 @@ function faultOf(
 ): string | null {
   const item = suite.get(name);
   if (item === undefined) return "no case file has it";
-  if (waySha256(item) !== sha256) return "its actions or its character changed";
+  if (waySha256(item) !== sha256) return `its actions or its ${documentName} changed`;
   const gone = item.actions.flatMap(({ control }) =>
     control === undefined || controls.has(control) ? [] : [control],
   );

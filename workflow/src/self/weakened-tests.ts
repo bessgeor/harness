@@ -52,10 +52,10 @@ const toolAssertion = /\bAssert\s*\.\s*\w+(?:<[^;(]*>)?\s*\((?!\s*(?:true|false)
 function member(text: string, at: number): string {
   let depth = 0;
   for (let index = at; index < text.length; index++) {
-    const character = text[index];
-    if (character === "{") depth++;
-    else if (character === "}" && --depth === 0) return text.slice(at, index + 1);
-    else if (character === ";" && depth === 0) return text.slice(at, index + 1);
+    const sign = text[index];
+    if (sign === "{") depth++;
+    else if (sign === "}" && --depth === 0) return text.slice(at, index + 1);
+    else if (sign === ";" && depth === 0) return text.slice(at, index + 1);
   }
   return text.slice(at);
 }

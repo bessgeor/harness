@@ -12,20 +12,20 @@ import { caseName, fixtureCaseFile, readCaseFile } from "./case-plan.js";
 /** The suite's file name in a thread's folder. */
 export const suiteFileName = "suite-cases.json";
 
-type Characters = ParityCases["characters"];
+type Entries = ParityCases["characters"];
 
-/** The characters of a case file with their paths relative to `folder`. */
-function moved(characters: Characters, caseFile: string, folder: string): Characters {
-  return characters.map((entry) => ({ ...entry, path: fixtureReference(folder, resolve(dirname(caseFile), entry.path)) }));
+/** The entries of a case file with their paths relative to `folder`. */
+function moved(entries: Entries, caseFile: string, folder: string): Entries {
+  return entries.map((entry) => ({ ...entry, path: fixtureReference(folder, resolve(dirname(caseFile), entry.path)) }));
 }
 
-function caseNames(characters: Characters, caseFile: string): string[] {
-  return characters.map((entry) => caseName(entry.mode, resolve(dirname(caseFile), entry.path), entry.scenario));
+function caseNames(entries: Entries, caseFile: string): string[] {
+  return entries.map((entry) => caseName(entry.mode, resolve(dirname(caseFile), entry.path), entry.scenario));
 }
 
 /**
- * The suite at `suitePath`: the fixture case file's document with its characters' paths relative to the suite, followed by the
- * registry's case file's characters when the registry exists. A registry out of step with its case file, a case file whose timings
+ * The suite at `suitePath`: the fixture case file's document with its entries' paths relative to the suite, followed by the
+ * registry's case file's entries when the registry exists. A registry out of step with its case file, a case file whose timings
  * differ from the fixture file's, and a case name in both files are setup errors.
  */
 export function composeSuite(fixtureFile: string, registry: RegistryPaths, suitePath: string): ParityCases {

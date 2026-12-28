@@ -1,3 +1,4 @@
+import { documentName } from "../app-text.js";
 import { CaseActionTypeSchema } from "../../../contracts/generated/typescript/parity-cases.js";
 import { scenarioPattern } from "../cases/case-plan.js";
 import { withoutAccelerators } from "../inventory/reach.js";
@@ -258,7 +259,7 @@ export const planActions: Readonly<Record<PlanActionType, PlanActionEntry>> = {
   saveReload: {
     fields: [],
     rule: (_action, where, state) => {
-      if (state.stack.length > 1) return { reasons: [`${where}: it saves and reopens the character from its form, but the plan acts in ${names(top(state))}`] };
+      if (state.stack.length > 1) return { reasons: [`${where}: it saves and reopens the ${documentName} from its form, but the plan acts in ${names(top(state))}`] };
       return { next: [{ ...state, messageBox: false }] };
     },
     caseAction: () => ({ type: "saveReload" }),

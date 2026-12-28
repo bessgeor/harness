@@ -39,6 +39,40 @@ const names: readonly RegExp[] = [
 /** The app's own call by its method alone. C# has methods of that name, so there its class tells. */
 const languageMethod = new RegExp(`\\b${escaped(adapter.languageCall.method)}\\b`);
 
+/**
+ * What only this app has, in general words: its file holds a character, and it has a career mode.
+ * The workflow says `documentName` instead.
+ */
+const concepts: readonly RegExp[] = [/career/i, /character/i];
+
+/**
+ * The case file's format, the capture runner's folders and the levels and measures in records that
+ * exist. They change together with the capture tool, since every case is then taken again.
+ */
+const inFormats: readonly RegExp[] = [
+  /"career"|\bcareer-|\bcareerActions\b|\bbuild, career\b|\bcareer: name\b|career mode in \$\{career\}/g,
+  /"character"|\bcase "character"|\bcharacterFile\b/g,
+  /\bcharacters\.json\b|"characters"|\bcharacters\b(?=:|\[\$)|\.characters\b|\]characters\[/g,
+];
+
+/** Characters of a text, not of a game. */
+const ofText: readonly RegExp[] = [
+  /\b(?:kept|maximum)\w*Characters\b/g,
+  /(?:\d|(?:length|width|TextLength|TitleLength|longestValue|longestLine)\}|\bmost|\blast eight|\bevery other run of|\bfailed tests, (?:or|and)|line-separating|\bhow many|\bkeeps its) characters?\b/gi,
+  /\bcharacters (?:may not have|of a build log)|\ba character literal|\(string, character or|\bstring and character emptied|^\s*`characters; 1 to/g,
+  /\breplaces every character but\b/g,
+];
+
+/** The lines of a source text that speak of what only this app has. */
+function conceptual(text: string): { readonly line: number; readonly text: string }[] {
+  return text.split(/\r?\n/).flatMap((line, index) => {
+    const rest = [...inFormats, ...ofText].reduce((left, form) => left.replace(form, ""), line);
+    return concepts.some((concept) => concept.test(rest))
+      ? [{ line: index + 1, text: line.trim() }]
+      : [];
+  });
+}
+
 /** The lines of a source text that name the app. */
 function named(text: string, isCSharp = false): { readonly line: number; readonly text: string }[] {
   return text
@@ -74,6 +108,15 @@ test("no file of the workflow and the capture tools names the app", () => {
   );
 });
 
+test("no file of the workflow speaks of what only this app has", () => {
+  const found = filesBelow("workflow/src").flatMap((file) =>
+    conceptual(readFileSync(join(root, file), "utf8")).map(
+      ({ line, text }) => `${file}:${line}: ${text}`,
+    ),
+  );
+  deepStrictEqual(found, [], "Take the word from workflow/adapter.json (documentName).");
+});
+
 test("a line that names the app is found, and a general one is not", () => {
   const naming = [
     'const executable = "ChummerGenSR4.exe";',
@@ -100,4 +143,26 @@ test("a line that names the app is found, and a general one is not", () => {
   ];
   deepStrictEqual(general.flatMap((line) => named(line)), []);
   deepStrictEqual(named("string text = Encoding.UTF8.GetString(bytes);", true), []);
+});
+
+test("a line that speaks of a character of the game is found, and one of a text or a format is not", () => {
+  const speaking = [
+    "/** The form the character opens in. */",
+    "`the app saved ${count} characters otherwise`",
+    'const text = "every saved character stays the same";',
+    "function characterOf(path: string) {}",
+    'if (form === forms.career) return "in career mode";',
+  ];
+  deepStrictEqual(
+    speaking.filter((line) => conceptual(line).length === 0),
+    [],
+  );
+  const others = [
+    "`lines of at most ${width} characters`",
+    "const maximumDiffCharacters = 60_000;",
+    'mode: z.enum(["build", "career"]),',
+    'join(root, "parity", "cases", "characters.json")',
+    "`every saved ${documentName} stays the same`",
+  ];
+  deepStrictEqual(others.flatMap(conceptual), []);
 });

@@ -9,7 +9,7 @@ import {
 } from "./self-prompts.js";
 import { specRules, type SpecsTask } from "./self-specs.js";
 import { judgingFolders, lineRules, maximumLines, repairableFiles, type Size } from "./self-scope.js";
-import { app } from "../app-text.js";
+import { app, documentName } from "../app-text.js";
 
 export const abilityPromptVersion = "ability-v6";
 
@@ -61,7 +61,7 @@ export const AbilityChangeSchema = z.strictObject({
 });
 export type AbilityChange = z.infer<typeof AbilityChangeSchema>;
 
-/** The trial of a change, or what is wrong with it. `cases` are the names of the cases whose character it may open. */
+/** The trial of a change, or what is wrong with it. `cases` are the names of the cases whose file it may open. */
 export function readTrial(text: string, cases: readonly string[]): Trial | string {
   let document: unknown;
   try {
@@ -161,7 +161,7 @@ export function abilityDevPrompt(paths: SelfPaths, readable: readonly string[], 
     'around it. Answer "changed" with a summary of the whole change, or "stuck" with the reason when the plan is wrong.',
     ...whole, "",
     "In `trial` give JSON text { \"case\": \"<case>\", \"actions\": [...] }: actions of a case file, with the new ability among them, that",
-    "the program then runs with your capture tool on both real apps, opened with that case's character. It has exactly two captures,",
+    `the program then runs with your capture tool on both real apps, opened with that case's ${documentName}. It has exactly two captures,`,
     "`before` and then `after`, with the ability used between them. Every action has to succeed on both apps, and the original app's",
     "`after` has to look different from its `before` because of the ability: what else has to be done first goes before `before`. No",
     "action is optional. It may use the ability several times, on one thing or on several, where one success could be luck or shows only",

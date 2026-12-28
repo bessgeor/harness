@@ -49,7 +49,7 @@ export const CoverageReportSchema = z.strictObject({
     tooltips: z.array(z.string()),
     methods: z.array(z.string()),
     properties: z.array(z.string()),
-    /** Test characters that the original did not save, or not twice alike. */
+    /** Test files that the original did not save, or not twice alike. */
     characters: z.array(z.strictObject({ name: z.string(), reason: z.string() })),
   }),
   /** Of the uncovered, what no case can cover before the harness learns how, with what it lacks. */
@@ -88,7 +88,7 @@ export const ComparisonReportSchema = z.strictObject({
   cases: count,
   /** Cases that ran otherwise in the build, or did not run to their end. */
   differing: z.array(z.string()),
-  /** Test characters the build saves otherwise than the original, or that were not saved. */
+  /** Test files the build saves otherwise than the original, or that were not saved. */
   characters: z.array(z.strictObject({ name: z.string(), reason: z.string() })),
   /** Methods and properties the original lacks, which no matching case ran in the build. */
   notRun: z.array(z.string()),
@@ -113,9 +113,9 @@ const words: Readonly<Record<MeasureName, string>> = {
   actions: "actions",
   messages: "messages",
   tooltips: "tooltips",
-  methods: "character-model methods",
-  properties: "character-model properties",
-  characters: "saved characters",
+  methods: "model methods",
+  properties: "model properties",
+  characters: "saved files",
 };
 
 /** Each measure in one phrase: `controls 1200 of 1982 (60.5%, needs 95%)`. */
