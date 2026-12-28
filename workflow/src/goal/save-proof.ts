@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { CaptureResultsSchema } from "../../../contracts/generated/typescript/parity-capture-results.js";
 import { ExecutionCoverageSchema } from "../../../contracts/generated/typescript/parity-execution-coverage.js";
-import { adapter } from "../adapter.js";
+import { originalApp } from "../adapter.js";
 import type { FileDifference, FilesComparer } from "../blocks/compare-files.js";
 import type { PlannedCase } from "../cases/case-plan.js";
 import { writeScenarioCaseFile, type ScenarioEntry } from "../discovery/scenario-cases.js";
@@ -15,9 +15,7 @@ import type { LevelCapture } from "../widening/level-capture.js";
  * The scenario every test character is saved in: its name is edited, it is saved and opened
  * again.
  */
-const scenario = adapter.saveProof.scenario;
-
-const actions: ScenarioEntry["actions"] = adapter.saveProof.actions;
+const saveScenario = (): Pick<ScenarioEntry, "scenario" | "actions"> => originalApp().saveProof;
 
 export type SavedSide = "canonical" | "candidate";
 
@@ -66,6 +64,7 @@ export async function runSaves(
     throw new SetupError(`${request.label}: the suite has no test character.`);
   const caseFile = join(request.folder, "saves-cases.json");
   const { startupDelaySeconds, settleMilliseconds } = characters[0]!;
+  const { scenario, actions } = saveScenario();
   writeScenarioCaseFile(
     caseFile,
     { startupDelaySeconds, settleMilliseconds },

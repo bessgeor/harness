@@ -8,7 +8,7 @@ import { authorRules, type ReviewRule } from "./review-rules.js";
 import { repairPromptVersion } from "./repair-schemas.js";
 import { appIs, breakBefore, inputsPhrase } from "../app-text.js";
 
-const [inputsHead, inputsTail] = breakBefore(inputsPhrase, 2);
+const inputs = () => breakBefore(inputsPhrase(), 2);
 
 export type RepairPaths = {
   /** The writable copy of the source snapshot, which is the job's working folder. */
@@ -88,6 +88,7 @@ export function repairSituation(): string[] {
 
 /** The prompt of a repair job: the versioned instructions, the folders and the cluster's evidence as untrusted data. */
 export function repairPrompt(brief: RepairBrief, paths: RepairPaths, rules: readonly ReviewRule[] = []): string {
+  const [inputsHead, inputsTail] = inputs();
   return [
     `PROMPT_VERSION=${sizedPromptVersion(repairPromptVersion, brief.manifest)}`,
     ...repairSituation(),

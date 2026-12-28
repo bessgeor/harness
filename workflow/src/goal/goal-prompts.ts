@@ -9,7 +9,7 @@ import { sentenceId, taskFile } from "./goal-task.js";
 import { guardLines } from "./guards.js";
 import { describeAssessment, type ModelAssessment } from "./model-assessment.js";
 import { describeStyle } from "./style-report.js";
-import { adapter } from "../adapter.js";
+import { adapter, hasOriginal } from "../adapter.js";
 import { app } from "../app-text.js";
 
 /** Bumped when a prompt changes, so records of different prompts are told apart. */
@@ -278,8 +278,10 @@ export function developPrompt(
     "- You cannot build or run anything. The loop builds the app, measures the compiled code " +
       "and runs the tests after you, and gives",
     "  you the errors. So check names, callers and usings with a search before you finish.",
-    `- The language is the C# of the project files: look at ${adapter.libraryProject} and at ` +
-      "the code around your change.",
+    hasOriginal(adapter)
+      ? `- The language is the C# of the project files: look at ${adapter.libraryProject} and at ` +
+        "the code around your change."
+      : "- Write in the language and the style of the code around your change.",
     "- Behaviour stays the same, down to the order and format of what is saved.",
     "- Keep the tests: adapt those the change moves things for, and add tests for new " +
       "classes that hold logic. None may be dropped,",

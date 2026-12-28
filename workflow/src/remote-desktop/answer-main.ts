@@ -2,7 +2,7 @@
 // and leaves the answer in a folder. Exit status: 0 with an answer, whatever it says, else 3.
 import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
-import { adapter } from "../adapter.js";
+import { originalApp } from "../adapter.js";
 import { ProcessGoalHost } from "../goal/goal-host.js";
 import { createScratchFolder } from "../host/scratch-folder.js";
 import { SetupError } from "../host/setup-error.js";
@@ -43,7 +43,7 @@ async function capture(
   const { paths } = machine;
   if (work.app.kind === "built") await machine.buildApp();
   else await placeOriginal(paths, machine.host, goalHost(machine), work.app.library);
-  const executable = join(paths.candidateApp, adapter.executable);
+  const executable = join(paths.candidateApp, originalApp().executable);
   const options = captureOptions({
     caseFile: join(paths.repositoryRoot, work.caseFile),
     settingsOverlay: work.hasOverlay ? machine.overlay() : null,

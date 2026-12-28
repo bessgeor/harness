@@ -60,7 +60,7 @@ function promptOf({ parts, ambiguous }: ReachedPrompt, english: EnglishText): In
   const held = (part: LanguagePart): string => {
     const found = english(part.key);
     if (found === undefined) {
-      throw new SetupError(`${part.file}:${part.line}: ${part.method} shows the language string ${part.key} in a message box, and ${languageFile} does not hold it.`);
+      throw new SetupError(`${part.file}:${part.line}: ${part.method} shows the language string ${part.key} in a message box, and ${languageFile()} does not hold it.`);
     }
     return found.replace(/\\n/g, "\n");
   };
@@ -147,7 +147,7 @@ export function buildSourceInventory(root: string, sourcePaths: readonly string[
   const english: EnglishText = (key) => {
     if (strings === null) {
       strings = new Map(readLanguageStrings(root).map((entry) => [entry.key, entry.text]));
-      languageSha256 = sha256Text(readFileSync(join(root, languageFile), "utf8"));
+      languageSha256 = sha256Text(readFileSync(join(root, languageFile()), "utf8"));
     }
     return strings.get(key);
   };

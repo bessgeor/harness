@@ -130,7 +130,7 @@ async function sealFixtures(cases: readonly PlannedCase[], withActions: boolean,
   for (const [index, item] of cases.entries()) {
     const path = pathOf(item);
     fixtures.push({
-      case: item.name, mode: item.mode, form: formOfMode[item.mode], file: item.characterFile, selectedTabs: selectedTabNames(item.actions), captures: captureNames(item),
+      case: item.name, mode: item.mode, form: formOfMode(item.mode), file: item.characterFile, selectedTabs: selectedTabNames(item.actions), captures: captureNames(item),
       copy: { path, sha256: await sha256File(join(folder, path)) }, facts: facts[index]!, ...(withActions ? { actions: item.actions.map((entry) => ({ ...entry })) } : {}),
     });
   }
@@ -139,7 +139,7 @@ async function sealFixtures(cases: readonly PlannedCase[], withActions: boolean,
 
 /** The form a fixture case opens in. */
 export function formOfCase(item: Pick<PlannedCase, "mode">): string {
-  return formOfMode[item.mode];
+  return formOfMode(item.mode);
 }
 
 /** Fails unless every file a sealed context lists (fixture copies, prior artifacts, the vocabulary and labels files) has the SHA-256 it records. */

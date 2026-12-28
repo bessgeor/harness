@@ -3,8 +3,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { adapter } from "../src/adapter.js";
+import { originalApp } from "../src/adapter.js";
 
+const adapter = originalApp();
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** The folders whose code names no app: the workflow and the tools that run and compare any two. */
 const scanned = ["workflow/src", "parity/src"];
@@ -95,7 +96,7 @@ test("a line that names the app is found, and a general one is not", () => {
   const general = [
     "for (const folder of compiledFolders) copy(folder);",
     "// The core of the difference lies at nearly the same place.",
-    "const form = formOfMode[item.mode];",
+    "const form = formOfMode(item.mode);",
   ];
   deepStrictEqual(general.flatMap((line) => named(line)), []);
   deepStrictEqual(named("string text = Encoding.UTF8.GetString(bytes);", true), []);

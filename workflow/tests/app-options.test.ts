@@ -4,10 +4,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { harnessRoot } from "../src/harness-root.js";
-import { appOptions } from "../src/steps/app-options.js";
+import { appOptionNames, appOptions } from "../src/steps/app-options.js";
 
 test("the capture runner is told what it knew by heart before, value for value", () => {
-  deepStrictEqual(appOptions, [
+  deepStrictEqual(appOptions(), [
     "--canonical-exe",
     join("bin", "ChummerGenSR4.exe"),
     "--canonical-sha256",
@@ -24,7 +24,9 @@ test("the capture runner is told what it knew by heart before, value for value",
 test("the capture runner knows every option it is given", () => {
   const parser = "parity/src/Parity.Capture/Run/CaptureOptionsParser.cs";
   const text = readFileSync(join(harnessRoot, parser), "utf8");
-  for (const option of appOptions.filter((entry) => entry.startsWith("--"))) {
+  const names = appOptions().filter((entry) => entry.startsWith("--"));
+  deepStrictEqual(names, [...appOptionNames]);
+  for (const option of names) {
     ok(text.includes(`case "${option}":`), option);
   }
 });

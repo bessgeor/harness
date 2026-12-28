@@ -1,4 +1,4 @@
-import { adapter } from "./adapter.js";
+import { adapter, originalApp } from "./adapter.js";
 
 /** What prompts say about the app, from the adapter. */
 export const app = adapter.app;
@@ -10,11 +10,13 @@ export const appIs = `${app.name} is ${app.kind}.`;
 export const inputFoldersText = adapter.inputFolders.map((folder) => `${folder}/`).join(" and ");
 
 /** Those folders with what they hold. */
-export const inputsPhrase = `${inputFoldersText} its ${app.inputs}`;
+export const inputsPhrase = () => `${inputFoldersText} its ${originalApp().app.inputs}`;
 
 /** The form the app opens a fixture file in, by the mode the file was saved in. */
-export const formsPhrase =
-  `build mode in ${adapter.forms.build}, career mode in ${adapter.forms.career}`;
+export function formsPhrase(): string {
+  const { build, career } = originalApp().forms;
+  return `build mode in ${build}, career mode in ${career}`;
+}
 
 /** A phrase as the end of one prompt line and the start of the next, which takes its last `words` words. */
 export function breakBefore(phrase: string, words: number): readonly [string, string] {

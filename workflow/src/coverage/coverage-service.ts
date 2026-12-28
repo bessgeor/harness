@@ -49,9 +49,9 @@ import {
 import { methodLists } from "./original-app.js";
 import { sharedMethods, type SharedMethods } from "./original-methods.js";
 import { screenCoverage, screenItems, type ComparedCapture } from "./screen-coverage.js";
-import { adapter } from "../adapter.js";
+import { originalApp } from "../adapter.js";
 
-const executable = adapter.executable;
+const executable = () => originalApp().executable;
 
 /** Cases one run of an app that notes its methods takes; an interruption loses at most one run. */
 const casesPerRun = 10;
@@ -326,7 +326,7 @@ export class CoverageService {
           label: name,
           cases: due,
           captures: null,
-          candidateExecutable: join(runs.app, executable),
+          candidateExecutable: join(runs.app, executable()),
           options,
           ...counted(runs),
           ...(input.signal === undefined ? {} : { signal: input.signal }),
@@ -375,7 +375,7 @@ export class CoverageService {
       label: `${label} saves`,
       folder: join(input.threadFolder, "coverage"),
       suite,
-      executable: join(app, executable),
+      executable: join(app, executable()),
       options: input.options,
       ...counted(runs),
       ...(input.signal === undefined ? {} : { signal: input.signal }),

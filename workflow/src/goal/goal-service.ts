@@ -31,6 +31,7 @@ import { acceptedCommit } from "../widening/widening-service.js";
 import {
   currentGoal,
   GoalFileSchema,
+  isModelMeasure,
   type CoverageGoal,
   type GoalFile,
   type SourceGoal,
@@ -449,8 +450,12 @@ export class GoalService {
     }
     const { worktrees, log, quota } = this.dependencies;
     const assessment = goal.assessment!;
+    // A block's measure is not about the library alone, and there may be none.
+    const isJudged = isModelMeasure(goal.goal.measure)
+      ? (path: string) => path.startsWith(libraryFolder()) && path.endsWith(".cs")
+      : (path: string) => goal.goal.areas.some((area) => path.startsWith(area));
     const long = [...worktrees.blobs(assessment.commit)]
-      .filter(([path]) => path.startsWith(libraryFolder) && path.endsWith(".cs"))
+      .filter(([path]) => isJudged(path))
       .map(([path, blob]) => ({
         path,
         lines: worktrees.read(blob).toString("utf8").split("\n").length,

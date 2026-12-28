@@ -6,11 +6,11 @@ import type { RunOptions } from "../options/run-options.js";
 import type { WorkflowPaths } from "../paths.js";
 import { recordedCandidateSource } from "../diagnosis/candidate-source.js";
 import { fingerprintFiles, fingerprintFolder, listFiles, sha256File, sha256Lines } from "./fingerprint.js";
-import { adapter } from "../adapter.js";
+import { originalApp } from "../adapter.js";
 
 /** The files the capture runner's stager copies from the canonical app folder, with those of its folders. */
 function supportFiles(canonicalApp: string): string[] {
-  return adapter.supportFiles.flatMap((name) => {
+  return originalApp().supportFiles.flatMap((name) => {
     const path = join(canonicalApp, name);
     if (!existsSync(path)) throw new SetupError(`The canonical file or folder is missing: ${path}`);
     return statSync(path).isDirectory() ? listFiles(path, true).map((file) => `${name}/${file}`) : [name];
@@ -62,11 +62,11 @@ type Computer = (paths: WorkflowPaths, options: Pick<RunOptions, "settingsOverla
 
 /** The inputs a thread must see unchanged, each with the way to fingerprint it. */
 const changeable = {
-  canonicalExecutable: (paths) => sha256File(join(paths.canonicalApp, adapter.executable)),
+  canonicalExecutable: (paths) => sha256File(join(paths.canonicalApp, originalApp().executable)),
   canonicalSupportStat: (paths) => canonicalSupportStat(paths, fixtureSettings(paths)),
   candidate: (paths) => {
-    if (!existsSync(join(paths.candidateApp, adapter.executable))) {
-      throw new SetupError(`The candidate is not built: ${join(paths.candidateApp, adapter.executable)} is missing (run npm run build:candidate).`);
+    if (!existsSync(join(paths.candidateApp, originalApp().executable))) {
+      throw new SetupError(`The candidate is not built: ${join(paths.candidateApp, originalApp().executable)} is missing (run npm run build:candidate).`);
     }
     return fingerprintFolder(paths.candidateApp, false);
   },

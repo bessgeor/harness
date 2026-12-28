@@ -49,7 +49,7 @@ export type CaptureSelection = { readonly cases: readonly string[]; readonly cap
 export function captureArguments(
   paths: WorkflowPaths, options: RunOptions, selection: CaptureSelection, runFolderFile: string, candidateExecutable: string | null = null, uiTrees = false,
 ): string[] {
-  const args = [join(paths.captureTools, "Parity.Capture.dll"), ...appOptions,
+  const args = [join(paths.captureTools, "Parity.Capture.dll"), ...appOptions(),
     "--case", selection.cases.join(","), "--case-file", options.caseFile, "--repo-root", paths.repositoryRoot, "--run-folder-file", runFolderFile];
   if (candidateExecutable !== null) args.push("--candidate-exe", candidateExecutable);
   if (selection.captures !== null) args.push("--capture", selection.captures.join(","));
@@ -266,7 +266,7 @@ export async function readEnvironmentFingerprint(
       const file = join(scratch.path, `environment-${index}.txt`);
       const exit = await host.run({
         resource: "cpu", lane, label: host.lanes.length === 1 ? label : `${label} on ${lane}`, command: "dotnet",
-        args: [join(paths.captureTools, "Parity.Capture.dll"), ...appOptions, "--environment-fingerprint-file", file], ...(signal === undefined ? {} : { signal }),
+        args: [join(paths.captureTools, "Parity.Capture.dll"), ...appOptions(), "--environment-fingerprint-file", file], ...(signal === undefined ? {} : { signal }),
       });
       if (exit !== 0 || !existsSync(file)) throw new SetupError(`The capture runner could not fingerprint the environment of desktop lane ${lane} (exit ${exit}).`);
       const fingerprint = readFileSync(file, "utf8").trim();

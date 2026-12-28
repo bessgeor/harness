@@ -1,16 +1,17 @@
 import { z } from "zod";
-import { adapter } from "../adapter.js";
+import { originalApp } from "../adapter.js";
 import { selectionEvents } from "../inventory/coverage-manifest.js";
 import type { CoverageManifest } from "../inventory/coverage-manifest-document.js";
 import { hoveredTooltip, isProvable, menusOf, tellingControls, toldMenus } from "../inventory/reach.js";
 import type { InventoryClass, InventoryControl, SourceInventory } from "../inventory/source-inventory-document.js";
 
 /** The form a character opens in, by mode; the suite's cases show one of them. */
-export const formOfMode: { readonly build: string; readonly career: string } = adapter.forms;
+export const formOfMode = (mode: "build" | "career"): string => originalApp().forms[mode];
 
 /** The mode whose cases open a class as their form, or null for any other class. */
 export function modeOfForm(className: string): "build" | "career" | null {
-  return className === formOfMode.build ? "build" : className === formOfMode.career ? "career" : null;
+  const { build, career } = originalApp().forms;
+  return className === build ? "build" : className === career ? "career" : null;
 }
 
 const PageSchema = z.strictObject({ tabControl: z.string().min(1), page: z.string().min(1), text: z.string().nullable() });

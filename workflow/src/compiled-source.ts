@@ -1,12 +1,12 @@
 import { existsSync } from "node:fs";
 import { join, posix } from "node:path";
-import { adapter } from "./adapter.js";
+import { adapter, originalApp } from "./adapter.js";
 
 /** The folders the candidate is compiled from: the app and its class library. A repair may change files under them and nowhere else. */
 export const compiledFolders: readonly string[] = adapter.compiledFolders;
 
 /** The folder of the app's class library, with / at its end. */
-export const libraryFolder = `${posix.dirname(adapter.libraryProject)}/`;
+export const libraryFolder = () => `${posix.dirname(originalApp().libraryProject)}/`;
 
 /** The compiled folders as prompts and messages name them. */
 export const compiledFoldersText = compiledFolders.map((folder) => `${folder}/`).join(" and ");
