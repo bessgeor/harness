@@ -6,7 +6,7 @@ import { authorRules, reviewerRules, type ReviewRule } from "../repair/review-ru
 import { specRules, type SpecsTask } from "./self-specs.js";
 import { app } from "../app-text.js";
 
-export const selfPromptVersion = "self-v6";
+export const selfPromptVersion = "self-v7";
 
 /** What a change does to a check: it lets less pass, the same, or more. */
 export const effects = ["stricter", "neutral", "more_forgiving"] as const;

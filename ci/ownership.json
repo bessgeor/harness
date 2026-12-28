@@ -52,6 +52,7 @@
     "parity/inventory/",
     "tests/",
     "workflow/adapter.json",
+    "workflow/blocks/",
     "workflow/evals/",
     "workflow/goals/",
     "workflow/harness-version.json"
