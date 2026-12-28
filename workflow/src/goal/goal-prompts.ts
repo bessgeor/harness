@@ -36,6 +36,12 @@ export function situation(goal: SourceGoal, version = goalPromptVersion): string
     `THE GOAL: ${goal.title}`,
     ...goal.statements.map((item, index) => `- ${sentenceId(index)}: ${item.says}`),
     ...guardLines(goal.guards),
+    ...(goal.cheats === undefined || goal.cheats.length === 0
+      ? []
+      : [
+          "Ways to look successful without being so. A change that does one of them is sent back:",
+          ...goal.cheats.map((says) => `- ${says}`),
+        ]),
     "",
     "What to know about it:",
     ...goal.notes.map((item) => `- ${item}`),
