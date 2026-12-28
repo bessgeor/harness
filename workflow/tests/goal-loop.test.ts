@@ -164,6 +164,12 @@ test("a goal that needs a person gets no further thread, and is not given up", (
   const alone = decide(loop([asked]));
   deepStrictEqual([alone.next, alone.left], ["converged", undefined]);
   match(alone.reasons.at(-1)!, /needs a person: .*waits for a person/);
+  // It is ready when the answer came as the thread ended.
+  const answered = decide(loop([asked], null, true), ["plain-model"]);
+  deepStrictEqual(
+    [answered.next, answered.left, answered.reasons],
+    ["thread", undefined, ["the goal plain-model has its answer"]],
+  );
   // The next goal that is ready takes its place; this one is ready again once it has its answer.
   const next = decide(loop([asked], null, true), ["other"]);
   deepStrictEqual([next.next, next.left], ["thread", undefined]);

@@ -230,7 +230,11 @@ export function decide(document: LoopProgress, ready: readonly string[] = []): D
   if (reasons.length === 0) {
     const discovery = saturation(document);
     const goal = goalWork(document);
-    if (!discovery.goOn && goal?.goOn !== true) {
+    // It is ready only when the answer came while the thread ended.
+    const isAnswered = iteration.summary?.goal?.needsPerson === true && iteration.goal != null && ready.includes(iteration.goal);
+    if (isAnswered) {
+      reasons = [`the goal ${iteration.goal} has its answer`];
+    } else if (!discovery.goOn && goal?.goOn !== true) {
       const ended = ["the thread and the tuning after it changed nothing", discovery.reason, ...(goal === null ? [] : [goal.reason])];
       // A goal that was met is ready no more.
       if (iteration.goal != null && ready.includes(iteration.goal)) left = { left: iteration.goal };
