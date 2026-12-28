@@ -47,7 +47,7 @@ export function validateSelfPlan(plan: SelfPlan, names: readonly string[]): stri
 export type SelfPaths = { readonly source: string; readonly context: string };
 
 /** The version of all prompts of a tool, whose rules are a proposal's. */
-export const toolPromptVersion = "tool-v4";
+export const toolPromptVersion = "tool-v5";
 
 /** Why the program is changed: it stopped with a failure, or a retro of its work found something missing. */
 export type Occasion = "failure" | "finding";

@@ -66,7 +66,8 @@ function isOpen({ retroId }: RetroDocument, { title, exit, now, tools }: Finding
   // One that was only joined to others so far still gets a tool of its own.
   if (tries.length >= triesPerFinding && tries.some(isOwn)) return false;
   // A merged tool has helped or not only once enough later work says so.
-  if (last.outcome === "merged") return now.state === "not reached";
+  // While its count is not known here, this program is older than the merged change.
+  if (last.outcome === "merged") return now.state === "not reached" || now.state === "unproven";
   return last.outcome === "not_merged" || (last.outcome === "gave_up" && !isOwn(last));
 }
 
