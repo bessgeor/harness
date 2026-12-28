@@ -15,6 +15,8 @@ import type { GoalInput, GoalUpdate } from "./goal-service.js";
 import type { GoalFeedback, GoalState, GoalStep } from "./goal-state.js";
 import { wholePlan } from "./goal-task.js";
 import { runGoalTests } from "./goal-tests.js";
+import { harmDone } from "./guard-runs.js";
+import { guardTests } from "./guards.js";
 import { assessReport, describeAssessment, noProgress } from "./model-assessment.js";
 import {
   changedSaves,
@@ -150,6 +152,8 @@ export class GoalStepProof extends GoalStepBase {
     if ("failed" in tested) return this.back(work, tested.failed, measured);
     const found = await stepBlocks(this.dependencies, input, step, "check-task");
     if (found !== null) return this.back(work, found, measured);
+    const harm = await harmDone(this.dependencies, input, step, "task");
+    if (harm !== null) return this.back(work, harm, measured);
     return this.next(work, { ...measured, feedback: null, testCounts: tested.counts }, "review");
   }
 
@@ -181,14 +185,15 @@ export class GoalStepProof extends GoalStepBase {
 
   /**
    * The goal's test projects that need the desktop, or those that do not, on the step's source; of
-   * a task that is tested where it lands, only the tests that it or its developer names, and with
-   * the desktop only the latter.
+   * a task that is tested where it lands, only the tests that it, its developer or a guard for every
+   * task names, and with the desktop only its developer's.
    */
   private tests(input: GoalInput, step: GoalStep, desktop: boolean, place: StepPlace = "here") {
     const { askedTests, keptTests = [] } = step;
     const planned = wholePlan(step.plan!).tests;
     const isPartial = askedTests !== undefined;
-    const named = desktop ? [] : planned;
+    const guarded = guardTests(input.goal.goal.guards, "task");
+    const named = desktop ? [] : [...planned, ...guarded];
     return runGoalTests(this.dependencies, input, {
       label: `goal ${step.id} ${desktop ? "window tests" : "tests"}`,
       source: join(step.folder, "source"),
@@ -210,6 +215,8 @@ export class GoalStepProof extends GoalStepBase {
     const { goal } = given;
     const found = await stepBlocks(this.dependencies, input, given.step, "close-wave");
     if (found !== null) return { goal: this.back(given, found) };
+    const harm = await harmDone(this.dependencies, input, given.step, "wave");
+    if (harm !== null) return { goal: this.back(given, harm) };
     const { host, log } = this.dependencies;
     const place = await host.place(given.step.tip!, input.options, input.signal);
     const step: GoalStep = { ...given.step, place };

@@ -7,6 +7,7 @@ import type { StepPlace } from "./goal-host.js";
 import type { StepModels } from "./goal-history.js";
 import type { GoalPlan, PlannedTest } from "./goal-schemas.js";
 import type { TestCounts } from "./goal-tests.js";
+import type { GuardStarts } from "./guard-runs.js";
 import type { ModelAssessment } from "./model-assessment.js";
 import type { StyleReport } from "./style-report.js";
 
@@ -196,6 +197,8 @@ export type GoalState<Goal extends GoalFile = SourceGoal> = {
   readonly testBaseline: TestCounts | null;
   /** The tests that the accepted steps toward the goal named; absent in an older thread. */
   readonly plannedTests?: readonly PlannedTest[];
+  /** What the goal's guards counted at its start; absent for a goal without guards. */
+  readonly guardStarts?: GuardStarts;
   /**
    * The run whose candidate side saved the characters with the accepted build, once one was
    * needed.

@@ -1,7 +1,7 @@
 import { deepEqual, equal, match } from "node:assert/strict";
 import { test } from "node:test";
 import { codeTree, findProof } from "../src/engine/proofs.js";
-import { addBlock } from "./block-fixtures.js";
+import { addBlock, counting } from "./block-fixtures.js";
 import { changed, goalPlan, passedTests } from "./goal-fixtures.js";
 import { file, good, wave, type WaveScripts } from "./gsd-path-wave.js";
 
@@ -90,6 +90,31 @@ test("the project's own block judges each task, and what the tasks make together
     [problem?.source, problem?.text, executionFailure],
     ["block", "pair:\nThey don't fit together.", false],
   );
+  equal(run.proof(), null);
+});
+
+test("a guard for every task judges each one, and one for a round only what they make together", async () => {
+  const check = (word: string) =>
+    ({ block: "words", measure: { word }, number: "words.found", better: "less" }) as const;
+  const shared = { about: "The words.", why: "Code brings them." };
+  const starts = { project: "tests/Unit.csproj", test: "Unit.Speed.Starts" };
+  const run = await landedWave({
+    blocks: (project) => addBlock(project, "words", "measure", counting(second)),
+    goal: { test: () => passedTests(3, starts.test) },
+    guards: {
+      named: [
+        { ...shared, name: "nothing", check: check("Third"), taken: "task" },
+        { ...shared, name: "classes", check: check("class"), taken: "wave" },
+        { ...shared, name: "speed", check: starts, taken: "task" },
+      ],
+      starts: { nothing: 0, classes: 0 },
+    },
+  });
+  match(run.host.tests[0]!.filter!, /Unit\.Speed\.Starts/);
+  const { problem } = await run.check(["T001", "T002"]);
+  equal(problem?.source, "guard");
+  match(problem!.text, /classes, The words\.: it was 0 at the goal's start, and it is 1 now/);
+  equal(problem!.text.includes("nothing,"), false);
   equal(run.proof(), null);
 });
 
