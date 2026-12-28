@@ -5,8 +5,8 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { QuotaWaiter } from "../src/diagnosis/quota-waiter.js";
 import { defineGoal } from "../src/engine/intent-loop.js";
+import { answerQuestions, askedQuestions } from "../src/engine/person-questions.js";
 import { assignments, researchHandoff, researchQuestions } from "../src/engine/research-handoff.js";
-import type { PersonAnswer } from "../src/goal/intent-schemas.js";
 import { createScratchFolder } from "../src/host/scratch-folder.js";
 import type { JobCall, Reply } from "./diagnosis-harness.js";
 import { fixtureGoal, type GoalReplies } from "./goal-fixtures.js";
@@ -134,6 +134,7 @@ async function goal(replies: GoalReplies = {}) {
     quota: new QuotaWaiter("test", async (time) => void waits.push(time)),
   };
   const { threadId, options, goal: state } = run.shared;
+  const records = join(run.root, "intent");
   const read = (path: string) => readFileSync(join(project, path), "utf8");
   return {
     calls,
@@ -142,7 +143,10 @@ async function goal(replies: GoalReplies = {}) {
     project,
     kinds: run.kinds,
     phase: () => /^phase: (\S+)\nstatus: (\S+)/m.exec(read(".project/STATE.md"))!.slice(1),
-    define: (answers: readonly PersonAnswer[] = []) =>
+    say: (answer: string) =>
+      answerQuestions(records, [{ question: question.question, answer }], "2026-12-27"),
+    asked: () => askedQuestions(records).map(({ question, answer }) => [question, answer]),
+    define: () =>
       defineGoal(
         dependencies,
         {
@@ -150,10 +154,9 @@ async function goal(replies: GoalReplies = {}) {
           options,
           goal: fixtureGoal,
           assessment: state.assessment!,
-          answers,
           report: "{}",
           project,
-          records: join(run.root, "intent"),
+          records,
         },
         new AbortController().signal,
       ),
@@ -192,8 +195,10 @@ test("a question waits for a person's answer, which the next job gets", async ()
   deepEqual(run.phase(), ["define", "active"]);
   await run.define();
   equal(run.calls.length, 3);
-  const said = { question: question.question, answer: "No, never.", date: "2026-12-27" };
-  equal((await run.define([said])).reason, null);
+  // Asked again, the question lies there once.
+  deepEqual(run.asked(), [[question.question, null]]);
+  run.say("No, never.");
+  equal((await run.define()).reason, null);
   match(run.calls[3]!.prompt, /No, never\./);
   // Nothing was left open, so nothing was researched.
   deepEqual(run.kinds(), [
@@ -242,8 +247,9 @@ test("an intent that stays wrong ends the work, as does an answered question ask
   match(wrong.calls[3]!.prompt, /1 questions tagged \[RESEARCH\]/);
   deepEqual(wrong.phase(), ["define", "active"]);
   const again = await goal({ "goal-define": () => asks });
-  const said = { question: question.question, answer: "No.", date: "2026-12-27" };
-  match((await again.define([said])).reason!, /every question you asked has its answer/);
+  equal((await again.define()).questions.length, 1);
+  again.say("No.");
+  match((await again.define()).reason!, /every question you asked has its answer/);
 });
 
 test("a usage limit keeps the finished work of the other jobs", async () => {

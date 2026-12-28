@@ -6,13 +6,13 @@ import {
   validateAsking,
   WrittenSchema,
   type Asking,
-  type PersonAnswer,
   type PersonQuestion,
   type ResearchDimension,
 } from "../goal/intent-schemas.js";
 import type { ModelAssessment } from "../goal/model-assessment.js";
 import { SetupError } from "../host/setup-error.js";
 import { readRecords, writeRecord, type EngineRecords } from "./engine-records.js";
+import { askQuestions, personAnswers } from "./person-questions.js";
 import { PhaseDriver } from "./phase-driver.js";
 import {
   PersonNeeded,
@@ -36,8 +36,6 @@ const evidenceFile = (dimension: ResearchDimension) => inResearch(`evidence-${di
 export type IntentInput = PhaseWork & {
   readonly goal: SourceGoal;
   readonly assessment: ModelAssessment;
-  /** What a person said so far, to whatever question. */
-  readonly answers: readonly PersonAnswer[];
 };
 
 export type IntentEnd = {
@@ -56,8 +54,9 @@ type Node = (typeof nodes)[number];
 /**
  * Takes a goal that a person wrote through GSD Path's phases before the plan: inspect, define,
  * research and decide, each done by jobs with GSD Path's own instructions and closed by its gate.
- * What only a person can say is asked. It ends where the person has to approve the goal, and never
- * goes on by itself. Each phase is a checkpoint, and each may run twice.
+ * What only a person can say is laid into the records as a question (`person-questions.ts`). It ends
+ * where the person has to approve the goal, and never goes on by itself. Each phase is a checkpoint,
+ * and each may run twice.
  */
 export async function defineGoal(
   dependencies: PhaseDependencies,
@@ -65,7 +64,8 @@ export async function defineGoal(
   signal: AbortSignal,
 ): Promise<IntentEnd> {
   const { engine, now, log } = dependencies;
-  const { goal, assessment, answers, project } = input;
+  const { goal, assessment, project, records } = input;
+  const answers = personAnswers(records);
   const driver = new PhaseDriver(engine, project);
   const { over, sendBack, ask, start } = phaseGraph(dependencies, input, signal);
   const said = new Set(answers.map(({ question }) => question));
@@ -302,5 +302,7 @@ export async function defineGoal(
     decide,
   });
   const { spentMs, jobs, questions, reason } = position;
-  return { reason: missing ?? reason, questions: missing === null ? [] : questions, spentMs, jobs };
+  const open = missing === null ? [] : questions.filter(({ question }) => !said.has(question));
+  askQuestions(records, open);
+  return { reason: missing ?? reason, questions: open, spentMs, jobs };
 }
