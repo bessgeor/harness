@@ -1,6 +1,6 @@
 // Checks that a build and its source keep every goal that was met, for CI and by hand.
 //   node --import tsx workflow/src/goal/check-guarded.ts <project folder> <folder of the built app>
-// It needs the built `Parity.ModelClosure` once a goal that changes the source was met. Exit
+// It needs the built `Parity.ModelClosure` once a goal that it measures was met. Exit
 // status: 0 every goal still holds; 1 one is broken, or a record does not fit its goal's file;
 // 2 wrong usage or a check that could not run.
 import { join, resolve } from "node:path";
@@ -11,13 +11,13 @@ import { SetupError } from "../host/setup-error.js";
 import type { SourceGoal } from "./goal-file.js";
 import { measureGoal } from "./goal-measure.js";
 import { checkGuarded } from "./guarded-goals.js";
-import type { ClosureReport } from "./model-assessment.js";
+import type { MeasureReport } from "./model-assessment.js";
 
-async function closureOf(root: string, goal: SourceGoal, app: string): Promise<ClosureReport> {
+async function closureOf(root: string, goal: SourceGoal, app: string): Promise<MeasureReport> {
   const scratch = createScratchFolder("guarded-goal-");
   try {
     const output = join(scratch.path, "closure.json");
-    const report = await measureGoal({ harness: harnessRoot, project: root, goal, app, output });
+    const report = await measureGoal({ harness: harnessRoot, project: root, goal, app, source: root, output });
     if (typeof report === "string")
       throw new SetupError(`The goal ${goal.name} could not be measured: ${report}`);
     return report;

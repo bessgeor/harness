@@ -10,6 +10,7 @@ import {
   GoalFileSchema,
   goalsFolder,
   inAreas,
+  isModelMeasure,
   readGoal,
   readGoalFile,
 } from "../src/goal/goal-file.js";
@@ -30,6 +31,7 @@ test("the character model's goal asks for .NET Standard, a model without XML, sh
     maximumLineWidth: 100,
     wholeTypes: true,
   });
+  if (!isModelMeasure(goal.measure)) throw new Error("it is measured on the library");
   equal(goal.measure.targetFramework, ".NETStandard,");
   ok(goal.measure.forbiddenNamespaces.includes("System.Xml"));
   // No agent may change the goal, its measure, the released app or what the screens are compared

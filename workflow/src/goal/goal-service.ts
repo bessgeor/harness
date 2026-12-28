@@ -60,6 +60,7 @@ import {
 } from "./model-assessment.js";
 import { ReviewOutputSchema, validateReview } from "../repair/review.js";
 import type { ReviewRule } from "../repair/review-rules.js";
+import { measureCommit } from "./measure-commit.js";
 
 export type GoalDependencies = GoalJobDependencies & {
   readonly repositoryRoot: string;
@@ -189,7 +190,7 @@ export class GoalService {
       return { goal: await this.cover(input, file, settings.coverage) };
     if (file.step === "discover") throw new Error(`The goal ${file.name} has nothing to cover.`);
     requireGoalBlocks(file, this.dependencies.blocks);
-    await this.dependencies.host.prepare(signal);
+    await this.dependencies.host.prepare(file, signal);
     const first = input.accepted ?? (await this.firstAccepted(input));
     const start = startOf(file, settings.comparison == null ? "assess" : "cover");
     const edits =
@@ -404,9 +405,10 @@ export class GoalService {
     const commit = acceptedCommit(accepted);
     if (goal.assessment?.commit === commit) return goal.assessment;
     const output = join(this.folder(threadId), `model-${goal.steps.length}.json`);
-    const report = await this.dependencies.host.closure({
+    const report = await measureCommit(this.dependencies, {
       label: "goal assessment",
       app: join(accepted.build!, "bin"),
+      commit,
       goal: goal.goal,
       output,
       ...(signal === undefined ? {} : { signal }),

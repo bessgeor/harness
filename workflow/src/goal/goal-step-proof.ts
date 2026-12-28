@@ -17,6 +17,7 @@ import { wholePlan } from "./goal-task.js";
 import { runGoalTests } from "./goal-tests.js";
 import { harmDone } from "./guard-runs.js";
 import { guardTests } from "./guards.js";
+import { measureCommit } from "./measure-commit.js";
 import { assessReport, describeAssessment, noProgress } from "./model-assessment.js";
 import {
   changedSaves,
@@ -116,9 +117,10 @@ export class GoalStepProof extends GoalStepBase {
     log(`Goal step ${step.id}: built in ${((now().getTime() - started) / 1000).toFixed(0)} s.`);
     // Beside the step's folder, which the next check empties.
     const output = `${step.folder}-model.json`;
-    const report = await host.closure({
+    const report = await measureCommit(this.dependencies, {
       label: `goal ${step.id} assessment`,
       app: join(build, "bin"),
+      commit: step.tip!,
       goal: goal.goal,
       output,
       ...signal,
@@ -167,9 +169,10 @@ export class GoalStepProof extends GoalStepBase {
     const broken = [...brokenWays(join(step.folder, "source"), suite)];
     for (const met of guarded()) {
       if (met.name === input.goal.goal.name) continue;
-      const report = await host.closure({
+      const report = await measureCommit(this.dependencies, {
         label: `goal ${step.id} keeps ${met.name}`,
         app: join(step.folder, "build", "bin"),
+        commit: step.tip!,
         goal: met,
         output: `${step.folder}-${met.name}.json`,
         ...(input.signal === undefined ? {} : { signal: input.signal }),
