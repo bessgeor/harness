@@ -17,6 +17,8 @@
     "loop": "node --import tsx workflow/src/loop-driver/loop-main.ts",
     "person": "node --import tsx workflow/src/engine/person-main.ts",
     "lane-agent": "node --import tsx workflow/src/lanes/lane-agent-main.ts",
+    "remote:answer": "node --import tsx workflow/src/remote-desktop/answer-main.ts",
+    "remote:originals": "node --import tsx workflow/src/remote-desktop/originals-main.ts",
     "parity": "node --import tsx workflow/src/steps/capture-main.ts",
     "compare": "dotnet run --project parity/src/Parity.Compare -c Release --",
     "build:candidate": "node parity/scripts/build-candidate.mjs",

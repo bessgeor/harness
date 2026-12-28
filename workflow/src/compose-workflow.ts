@@ -33,6 +33,8 @@ import { ProcessHostRunner } from "./host/host-runner.js";
 import { controlFilePauses, hostLanePool } from "./lanes/host-lanes.js";
 import { laneDefinitions } from "./lanes/lane-settings.js";
 import { startAgentWithRider } from "./lanes/rider-dispatch.js";
+import { stopAppsUnder } from "./host/stray-apps.js";
+import { gitHubDesktop } from "./remote-desktop/host-remote-desktop.js";
 import { createScratchFolder } from "./host/scratch-folder.js";
 import { processBranchGit } from "./git/branch-git.js";
 import { headBranch, integrate } from "./git/integration.js";
@@ -90,7 +92,10 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
   const host = new ProcessHostRunner(repositoryRoot, lanes, machineCpuPool(profile, memory, process.env),
     (text) => process.stdout.write(text));
   const stepStore = new StepStore(paths.steps);
-  const goalHost = new ProcessGoalHost(paths, host, hostAttemptBuild(paths, host), hostLevelCapture(paths, host, createScratchFolder));
+  const elsewhere = profile.remoteDesktop === undefined ? null
+    : { desktop: gitHubDesktop(paths, profile.remoteDesktop.atOnce, now, log), log, isFree: (stop?: AbortSignal) => lanes.isFree(stop) };
+  const levelCapture = hostLevelCapture(paths, host, createScratchFolder, elsewhere);
+  const goalHost = new ProcessGoalHost(paths, host, hostAttemptBuild(paths, host), levelCapture, stopAppsUnder, elsewhere);
   const steps = new HostSteps(paths, host,
     new CaptureStep({ paths, host, store: stepStore, log, now, createScratchFolder, changedInputs }),
     new CompareStep({ paths, host, store: stepStore, log, now, changedInputs }), stepStore, now, createScratchFolder, goalHost);
@@ -113,7 +118,7 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
   });
 
   const widening = new WideningService({
-    threadFolder: paths.threadFolder, build: hostAttemptBuild(paths, host), capture: hostLevelCapture(paths, host, createScratchFolder),
+    threadFolder: paths.threadFolder, build: hostAttemptBuild(paths, host), capture: levelCapture,
     allCases: (caseFile) => planCases(caseFile, [], []).cases, git: branchGit, worktrees, now, log,
     fixes: { root: fixesRootOf(repositoryRoot), archive: openSpecArchiver(processOpenSpecCli(paths.harnessRoot)) },
     inputs: {

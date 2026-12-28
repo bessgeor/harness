@@ -5,11 +5,13 @@ import { SharedSlots } from "../host/shared-slots.js";
 import { localDataFolder, type Environment, type Profile } from "./profile.js";
 
 /** The places of one kind of work that every process of this machine shares, whatever folder it works in. */
-function machineSlots(env: Environment, kind: "model" | "cpu" | "merge"): SharedSlots {
+function machineSlots(env: Environment, kind: "model" | "cpu" | "merge" | "remote-desktop"): SharedSlots {
   return new SharedSlots(join(localDataFolder(env), "slots"), kind);
 }
 
 export const modelSlots = (env: Environment) => machineSlots(env, "model");
+
+export const remoteDesktopSlots = (env: Environment) => machineSlots(env, "remote-desktop");
 
 /** The turn to merge: one loop of this machine at a time. */
 export const mergeTurn = (env: Environment, signal?: AbortSignal) =>
