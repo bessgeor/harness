@@ -297,6 +297,11 @@ test("a guard that can protect nothing is sent back, three times at most", async
   match(prompts[1]!, /there is no block guess that counts/);
   match(prompts[2]!, /words was \S+ and then \S+ on the same source, so it varies/);
   equal(personRequest(run.records), null);
+  // The next thread looks for them again, and is told why the last one gave up.
+  answers.push([]);
+  equal((await run.thread()).needsPerson, true);
+  equal(prompts.length, 4);
+  match(prompts[3]!, /guards was refused 3 times: /);
 });
 
 test("a guard that misses the harm it is there for is sent back, and nothing of a trial is left", async () => {

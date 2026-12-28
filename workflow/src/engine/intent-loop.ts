@@ -96,9 +96,10 @@ export async function defineGoal(
     writes: true,
   });
 
-  /** Starts a phase, or goes on with it; a phase that is over already is not done again. */
+  /** Starts a phase, or goes on with it; a phase that is over is not done again. */
   const enter = async (phase: Node, before: string): Promise<"work" | "done"> => {
     const state = await driver.state(signal);
+    if (nodes.findIndex((name) => name === state.phase) > nodes.indexOf(phase)) return "done";
     const at = `${state.phase}/${state.status}`;
     if (at === `${before}/done`) await driver.move(`${phase} started`, phase, "active", signal);
     else if (at === `${phase}/done`) return "done";
@@ -278,7 +279,9 @@ export async function defineGoal(
 
   const research = async (position: Position): Promise<Change> => {
     if ((await enter("research", "define")) === "done") return passed("decide");
-    const { tries, findings } = position;
+    const { tries } = position;
+    // The files of an earlier thread may pass by now, so they are checked before any job.
+    const findings = tries === 0 ? [] : position.findings;
     const head = await driver.head();
     const files = readRecords(project);
     const assigned = assignments(files[handoffFile]!);
@@ -382,7 +385,7 @@ export async function defineGoal(
 
   const { position, missing } =
     wish === null
-      ? await start("intent", "inspect", { inspect, define, research, decide })
+      ? await start("intent", "inspect", { inspect, define, research, decide }, { outlasts: true })
       : await start(`change-${wish.id}`, "change", { change });
   const { spentMs, jobs, questions, reason } = position;
   const open = missing === null ? [] : questions.filter(({ question }) => !said.has(question));
