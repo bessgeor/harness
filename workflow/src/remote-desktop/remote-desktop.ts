@@ -51,7 +51,10 @@ export class RemoteDesktop {
     if (!runs.hasWorkflow(commit)) return "the project has no workflow for it";
     const known = harnessGit(["branch", "--remotes", "--contains", "HEAD", "--list", "origin/*"]);
     if (known.trim() === "") return "GitHub does not have the harness's commit";
-    const edits = harnessGit(["status", "--porcelain", "-uno", "--", ...harnessFolders]);
+    // With the checkout's line endings: some of its files are written with CRLF.
+    const edits = harnessGit(["status", "--porcelain", "-uno", "--", ...harnessFolders], {
+      userSettings: true,
+    });
     if (edits.trim() !== "") return "the harness has edits here that GitHub does not have";
     return overlayDifference(settingsOverlay, join(paths.repositoryRoot, committedOverlay));
   }

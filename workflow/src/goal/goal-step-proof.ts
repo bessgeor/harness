@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { threadBranches } from "../git/thread-source.js";
 import { commitPatch } from "../repair/patch.js";
 import type { ClusterWidening } from "../widening/cluster-widening.js";
+import { machineOf } from "../remote-desktop/remote-request.js";
 import { readResults } from "../widening/attribution.js";
+import { maximumBaselineTries } from "../widening/widening-service.js";
 import { buildErrors, type StepPlace } from "./goal-host.js";
 import { changedTests, countTests, guardStep, privateLines, testSources } from "./goal-guard.js";
 import { brokenGoal } from "./guarded-goals.js";
@@ -251,7 +253,7 @@ export class GoalStepProof extends GoalStepBase {
       };
       if (!run.candidateOnly) return lost;
       // An accepted build that fails too says that it is not this step's doing.
-      const before = await this.savesBaseline(input, step);
+      const before = await this.savesBaseline(input, step, run.runFolder);
       if (isLost(before)) return lost;
       return {
         baseline: before,
@@ -262,7 +264,7 @@ export class GoalStepProof extends GoalStepBase {
     let differing = differingSaves(run);
     if (differing.length > 0) {
       // What the accepted build saves otherwise than the released app too is not this step's doing.
-      const before = await this.savesBaseline(input, step);
+      const before = await this.savesBaseline(input, step, run.runFolder);
       if (isLost(before))
         return {
           baseline,
@@ -289,21 +291,34 @@ export class GoalStepProof extends GoalStepBase {
     };
   }
 
-  /** The run in which the accepted build saved the characters, made when there is none yet. */
+  /**
+   * The run in which the accepted build saved the characters, made when there is none yet. It is
+   * one of the environment that made the step's own run, which it is compared with.
+   */
   private async savesBaseline(
     input: GoalInput,
     step: GoalStep,
+    ownRun: string,
   ): Promise<{ readonly commit: string; readonly run: string } | LostSaves> {
     const known = input.goal.savesBaseline;
-    if (known?.commit === step.start) return known;
-    const before = await this.savesRun(
-      input,
-      `goal ${step.id} saves baseline`,
-      `${step.folder}-baseline`,
-      join(input.accepted.build!, "bin"),
-      step.place === "remote" ? step.start : null,
-    );
-    return isLost(before) ? before : { commit: step.start, run: before.runFolder };
+    const machine = machineOf(ownRun);
+    if (known?.commit === step.start && machineOf(known.run) === machine) return known;
+    for (let attempt = 1; ; attempt++) {
+      const before = await this.savesRun(
+        input,
+        `goal ${step.id} saves baseline`,
+        `${step.folder}-baseline`,
+        join(input.accepted.build!, "bin"),
+        machine === null ? null : step.start,
+      );
+      if (isLost(before)) return before;
+      const { runFolder } = before;
+      if (machineOf(runFolder) === machine) return { commit: step.start, run: runFolder };
+      if (attempt === maximumBaselineTries) {
+        const reasons = ["no machine had the environment of the step's run"];
+        return { runFolder, reasons, candidateOnly: false };
+      }
+    }
   }
 
   /**

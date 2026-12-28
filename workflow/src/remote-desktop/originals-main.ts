@@ -102,12 +102,18 @@ async function take(stored: string, part: string, machine: number, machines: num
       const stores = taken.take(cache.path, alike, new Date());
       left.push(...some.map((item) => item.name).filter((name) => !stores.includes(name)));
       rmSync(runFolder, { recursive: true, force: true });
+    } catch (error) {
+      if (!(error instanceof SetupError)) throw error;
+      // What the other runs took is kept.
+      log(`These cases are left out: ${error.message}`);
+      left.push(...some.map((item) => item.name));
     } finally {
       cache.remove();
     }
   }
   if ((await sha256File(original)) !== released)
     throw new SetupError("The original's executable changed during the work.");
+  if (own.length > 0 && taken.size === 0) throw new SetupError("No case could be stored.");
   taken.save(new Set(keys.values()), new Date());
   writeDocument(join(part, currentFile), [...keys.values()]);
   log(`${taken.size} cases stored.`);

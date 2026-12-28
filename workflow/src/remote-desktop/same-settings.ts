@@ -2,17 +2,29 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { listFiles } from "../steps/fingerprint.js";
 
-/** The elements of a settings file, sorted; what lies between them and their order do not count. */
-function elements(path: string): string {
+type Element = { readonly tag: string; readonly parts: string[] };
+
+const written = ({ tag, parts }: Element) => `${tag}${[...parts].sort().join("")}</>`;
+
+/** What a settings file says: each element with its own, whose order and layout do not count. */
+function content(path: string): string {
   const bytes = readFileSync(path);
   const isWide = (bytes[0] === 0xff && bytes[1] === 0xfe) || bytes[1] === 0;
   const text = bytes
     .toString(isWide ? "utf16le" : "utf8")
     .replace(/^\ufeff/, "")
-    .replace(/<\?xml[^>]*\?>|<!--[\s\S]*?-->/g, "")
-    .replace(/>\s+</g, "><")
-    .trim();
-  return (text.match(/<([\w.-]+)(?:\s[^>]*)?>[^<]*<\/\1>|<[^>]+>/g) ?? [text]).sort().join("\n");
+    .replace(/<\?xml[^>]*\?>|<!--[\s\S]*?-->/g, "");
+  const open: Element[] = [{ tag: "", parts: [] }];
+  for (const [part] of text.matchAll(/<[^>]*>|[^<]+/g)) {
+    if (part.startsWith("</") && open.length > 1) {
+      const element = open.pop()!;
+      open.at(-1)!.parts.push(written(element));
+    } else if (part.startsWith("<") && !part.startsWith("</") && !part.endsWith("/>"))
+      open.push({ tag: part, parts: [] });
+    else if (part.trim() !== "") open.at(-1)!.parts.push(part.replace(/\s*\/>$/, "></>"));
+  }
+  // An element that is never closed keeps its place.
+  return open.map(written).join("\n");
 }
 
 /**
@@ -26,6 +38,6 @@ export function overlayDifference(here: string | null, committed: string): strin
   const [left, right] = [here, committed].map((folder) => listFiles(folder, true).sort());
   if (left!.join("\n") !== right!.join("\n"))
     return "the project's settings overlay has other files than this machine's";
-  const other = left!.find((file) => elements(join(here, file)) !== elements(join(committed, file)));
+  const other = left!.find((file) => content(join(here, file)) !== content(join(committed, file)));
   return other === undefined ? null : `${other} of the project's settings overlay says otherwise`;
 }

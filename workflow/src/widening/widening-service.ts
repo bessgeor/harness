@@ -382,17 +382,26 @@ export class WideningService {
     const threshold = readResults(run.runFolder).threshold;
     let findings: Finding[] = failing.map((found) => attribute(found, targets, index.find(found.row.case, found.row.capture), threshold));
     const retakes: CheckExecution[] = [];
-    while (retakes.length < maximumLevelRetakes) {
+    let foreign = 0;
+    while (retakes.length - foreign < maximumLevelRetakes && foreign < maximumLevelRetakes) {
       const retake = await this.retakeOf(input, `${label} retake ${retakes.length + 1}`, findings, machine);
       if (retake === null) break;
       retakes.push(retake);
       // A retake with execution failures shows nothing: it is reported, and the rows stay as they are.
-      // So does one in another environment, whose pictures say nothing about the level run's.
-      if (retake.status === 2 || !retake.coverageValid || !isAlike(retake.runFolder)) continue;
+      // One in another environment says nothing about the level run, and another one is taken for it.
+      if (!isAlike(retake.runFolder)) {
+        foreign++;
+        continue;
+      }
+      if (retake.status === 2 || !retake.coverageValid) continue;
       const rows = new Map(readResults(retake.runFolder).results.map((row) => [key(row.case, row.capture), { runFolder: retake.runFolder, row }]));
       findings = findings.map((finding) => afterRetake(finding, rows.get(key(finding.case, finding.capture)) ?? null, index.find(finding.case, finding.capture), threshold));
     }
     const blocking = findings.filter(blocks);
+    if (blocking.length > 0 && foreign > 0 && foreign === retakes.length) {
+      const reason = `execution failure in the retakes: no machine with the environment of the level run took one in ${foreign} tries`;
+      return { result: { baseline, retakes, findings, outcome: "failed", executionFailure: true, reason }, accepted };
+    }
     return {
       result: {
         baseline, retakes, findings, outcome: blocking.length === 0 ? "passed" : "failed", executionFailure: false,

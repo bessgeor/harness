@@ -1,6 +1,6 @@
 import { deepStrictEqual, equal, match, rejects } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { processBranchGit } from "../src/git/branch-git.js";
@@ -43,6 +43,10 @@ type Script = {
   /** Stops the work while it waits. */
   readonly stops?: boolean;
   readonly id?: string;
+  /** GitHub starts the run, and its answer is lost. */
+  readonly losesStart?: boolean;
+  /** So many downloads break off. */
+  readonly brokenDownloads?: number;
 };
 
 /**
@@ -78,6 +82,7 @@ function project(script: Script = {}) {
   const lines: string[] = [];
   const pushed: { readonly commit: string; readonly request: RemoteRequest }[] = [];
   let slots = 0;
+  let downloads = 0;
   const gh = async (args: readonly string[]) => {
     calls.push(args.join(" "));
     if (args.includes(".default_branch")) return "main\n";
@@ -86,11 +91,17 @@ function project(script: Script = {}) {
       const at = git(remote, "rev-parse", `refs/heads/${branch}`);
       const text = git(remote, "show", `${at}:${requestFile}`);
       pushed.push({ commit: at, request: RemoteRequestSchema.parse(JSON.parse(text)) });
+      if (script.losesStart === true) throw new Error("connection reset");
       return JSON.stringify({ workflow_run_id: pushed.length });
     }
     if (args[0] === "run") {
       const { request } = pushed.at(-1)!;
       const folder = args[args.indexOf("--dir") + 1]!;
+      if (++downloads <= (script.brokenDownloads ?? 0)) {
+        mkdirSync(folder, { recursive: true });
+        writeFileSync(join(folder, "half"), "");
+        throw new Error("connection reset");
+      }
       const result = script.result?.(request, pushed.length) ?? passed;
       mkdirSync(folder, { recursive: true });
       const answer = { id: script.id ?? request.id, environment, result };
@@ -103,6 +114,8 @@ function project(script: Script = {}) {
       }
       return "";
     }
+    if (args.some((item) => item.includes("/runs?branch=loop-desktop%2F")))
+      return JSON.stringify({ workflow_runs: [{ id: 7 }] });
     const conclusion = script.conclusion?.(pushed.length) ?? "success";
     return JSON.stringify({ status: "completed", conclusion, html_url: "run-page" });
   };
@@ -203,6 +216,18 @@ test("a run that fails, answers another request or is stopped brings no result",
   for (const run of [failing, other, stopped]) deepStrictEqual([run.branches(), run.busy()], ["main", 0]);
 });
 
+test("a lost answer of GitHub leaves no run behind, and a broken download is repeated", async () => {
+  const lost = project({ losesStart: true });
+  await rejects(lost.desktop.test(tests, lost.commit), /the start failed: connection reset/);
+  equal(lost.calls.filter((call) => call.endsWith("/runs/7/cancel")).length, 1);
+  equal(lost.branches(), "main");
+  const broken = project({ brokenDownloads: 2 });
+  await broken.desktop.test(tests, broken.commit);
+  equal(broken.pushed.length, 1);
+  const never = project({ brokenDownloads: 9 });
+  await rejects(never.desktop.test(tests, never.commit), /the download failed/);
+});
+
 test("a remote run without an answer is started once more, and then this machine does the work", async () => {
   const lines: string[] = [];
   const once = project({ conclusion: (n) => (n === 1 ? "failure" : "success") });
@@ -237,9 +262,18 @@ test("nothing goes to a remote machine that would work otherwise than this one",
   match(blocker()!, /says otherwise/);
   match(desktop.blocker(commit, { settingsOverlay: null })!, /no settings overlay/);
   mkdirSync(join(root, "workflow", "src"), { recursive: true });
+  // A file that git writes with CRLF is not an edit once its time changed.
+  writeFileSync(join(root, "parity", ".gitattributes"), "*.cs text eol=crlf\n");
+  writeFileSync(join(root, "parity", "Tool.cs"), "// a\r\n");
+  git(root, "add", "-A");
+  git(root, "commit", "-q", "-m", "tool");
+  git(root, "push", "-q", "origin", "HEAD:refs/heads/main");
+  utimesSync(join(root, "parity", "Tool.cs"), 1, 1);
+  writeFileSync(settings, "<a><book>X</book></a>");
+  equal(blocker(), null);
   writeFileSync(join(root, "parity", "cases", "some.json"), "edited");
   match(blocker()!, /edits here/);
-  match(blocker(git(root, "rev-parse", "HEAD^"))!, /no workflow/);
+  match(blocker(git(root, "rev-parse", "HEAD~2"))!, /no workflow/);
 });
 
 test("the settings that count are the elements, not how they are laid out", () => {
@@ -247,6 +281,10 @@ test("the settings that count are the elements, not how they are laid out", () =
   writeFileSync(join(left, "a.xml"), "<s><b>1</b><b>2</b></s>");
   writeFileSync(join(right, "a.xml"), "<?xml version='1.0'?>\n<s>\n <b>2</b>\n <b>1</b>\n</s>\n");
   equal(overlayDifference(left, right), null);
+  const swapped = ["<s><a><c>1</c></a><b><c>2</c></b></s>", "<s><a><c>2</c></a><b><c>1</c></b></s>"];
+  writeFileSync(join(left, "a.xml"), swapped[0]!);
+  writeFileSync(join(right, "a.xml"), swapped[1]!);
+  match(overlayDifference(left, right)!, /says otherwise/);
   writeFileSync(join(right, "b.xml"), "<s/>");
   match(overlayDifference(left, right)!, /other files/);
   equal(overlayDifference(null, join(left, "none")), null);
@@ -281,7 +319,10 @@ test("originals are stored only for cases whose takes were alike, and old ones o
   const later = new Originals(stored);
   later.save(new Set(["key-a"]), new Date(started + 30 * 24 * 3_600_000));
   equal(later.has("key-a"), true);
-  later.save(new Set(["key-c"]), new Date(started + 30 * 24 * 3_600_000));
+  // Its days count from when it was last asked for, not from when it was taken.
+  later.save(new Set(["key-c"]), new Date(started + 31 * 24 * 3_600_000));
+  equal(later.has("key-a"), true);
+  later.save(new Set(["key-c"]), new Date(started + 60 * 24 * 3_600_000));
   equal(later.has("key-a"), false);
   deepStrictEqual(readdirSync(stored), ["stored.json"]);
 

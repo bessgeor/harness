@@ -8,8 +8,8 @@ import { readDocument } from "../steps/read-document.js";
 import { writeDocument } from "../steps/write-document.js";
 
 const StoredSchema = z.strictObject({
-  /** By signature: the entry of the capture runner's cache, and when it was taken. */
-  stored: z.record(z.string(), z.strictObject({ entry: z.string(), takenUtc: z.string() })),
+  /** By signature: the entry of the capture runner's cache, and when a case last had it. */
+  stored: z.record(z.string(), z.strictObject({ entry: z.string(), seenUtc: z.string() })),
 });
 type Stored = z.infer<typeof StoredSchema>["stored"];
 
@@ -65,7 +65,7 @@ export class Originals {
       if (key === undefined) continue;
       const target = join(this.folder, entry);
       if (!existsSync(target)) renameSync(join(cache, entry), target);
-      this.stored[key] = { entry, takenUtc: now.toISOString() };
+      this.stored[key] = { entry, seenUtc: now.toISOString() };
       taken.push(name);
     }
     return taken;
@@ -80,11 +80,13 @@ export class Originals {
     }
   }
 
-  /** Removes what no case of today has and is older than some days, and writes the list. */
+  /** Removes what no case has had for some days, and writes the list. */
   save(current: ReadonlySet<string>, now: Date): void {
-    for (const [key, { entry, takenUtc }] of Object.entries(this.stored)) {
-      const isOld = now.getTime() - Date.parse(takenUtc) > keptMilliseconds;
-      if ((isOld && !current.has(key)) || !existsSync(join(this.folder, entry)))
+    for (const [key, { entry, seenUtc }] of Object.entries(this.stored)) {
+      const isCurrent = current.has(key);
+      if (isCurrent) this.stored[key] = { entry, seenUtc: now.toISOString() };
+      const isOld = now.getTime() - Date.parse(seenUtc) > keptMilliseconds;
+      if ((isOld && !isCurrent) || !existsSync(join(this.folder, entry)))
         delete this.stored[key];
     }
     const entries = new Set(Object.values(this.stored).map((item) => item.entry));

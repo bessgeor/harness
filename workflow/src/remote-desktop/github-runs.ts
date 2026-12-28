@@ -1,15 +1,16 @@
 // Desktop work on one machine of GitHub: a commit that holds the request is pushed, the project's
 // workflow is started on it, and what it uploads is fetched.
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
 import { childEnvironment } from "../agents/child-environment.js";
 import { claudeApiKeyVariable } from "../agents/claude-api-adapter.js";
-import type { BranchGit } from "../git/branch-git.js";
+import { GitCommandError, type BranchGit } from "../git/branch-git.js";
 import type { ScratchFolder } from "../host/scratch-folder.js";
 import { SetupError } from "../host/setup-error.js";
+import { unattendedGit } from "../publication/pull-request-host.js";
 import {
   answerArtifact,
   requestBranch,
@@ -72,8 +73,9 @@ const limitMilliseconds = 8 * 60 * 60_000;
 const downloadMilliseconds = 30 * 60_000;
 /** Answers that may be missed one after another, as in a short loss of the network. */
 const toleratedMisses = 15;
+/** What a run made in hours is not given up for one fault of the network. */
+const downloadTries = 4;
 
-const unattendedGit = { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
 /** The commit is nobody's work, and it is public. */
 const author = Object.fromEntries(
   ["AUTHOR", "COMMITTER"].flatMap((role) => [
@@ -83,6 +85,7 @@ const author = Object.fromEntries(
 );
 
 const DispatchSchema = z.object({ workflow_run_id: z.number().int() });
+const StartedSchema = z.object({ workflow_runs: z.array(z.object({ id: z.number().int() })) });
 const RunSchema = z.object({
   status: z.string(),
   conclusion: z.string().nullable(),
@@ -126,9 +129,9 @@ export class GitHubRuns {
       const { conclusion, html_url: address } = await this.end(repository, run, job.signal);
       isOver = true;
       if (conclusion !== "success") throw new RemoteFailure(`${address} ended as ${conclusion}`);
-      await this.failing("the download", () => this.download(repository, run!, job.folder));
+      await this.failing("the download", () => this.download(repository, run!, job));
     } finally {
-      if (run !== null && !isOver) await this.quietly(() => this.cancel(repository, run!));
+      if (!isOver) await this.quietly(() => this.stop(repository, branch, run));
       await this.quietly(async () => this.forget(branch));
     }
   }
@@ -139,6 +142,8 @@ export class GitHubRuns {
       return await work();
     } catch (error) {
       if (error instanceof RemoteFailure) throw error;
+      // The run was stopped; a failed git command is a setup error too.
+      if (error instanceof SetupError && !(error instanceof GitCommandError)) throw error;
       throw new RemoteFailure(`${what} failed: ${reasonOf(error)}`);
     }
   }
@@ -196,13 +201,17 @@ export class GitHubRuns {
     return DispatchSchema.parse(JSON.parse(answer)).workflow_run_id;
   }
 
+  private async wait(signal: AbortSignal | undefined): Promise<void> {
+    await this.dependencies.delay(pollMilliseconds, signal).catch(() => {
+      throw new SetupError("The work on GitHub was stopped because the run was stopped.");
+    });
+  }
+
   private async end(repository: string, run: number, signal: AbortSignal | undefined) {
-    const { gh, delay, now } = this.dependencies;
+    const { gh, now } = this.dependencies;
     const deadline = now().getTime() + limitMilliseconds;
     for (let misses = 0; now().getTime() < deadline; ) {
-      await delay(pollMilliseconds, signal).catch(() => {
-        throw new SetupError("The work on GitHub was stopped because the run was stopped.");
-      });
+      await this.wait(signal);
       try {
         const answer = await gh(["api", `repos/${repository}/actions/runs/${run}`]);
         const state = RunSchema.parse(JSON.parse(answer));
@@ -217,13 +226,32 @@ export class GitHubRuns {
     throw new RemoteFailure(`run ${run} did not end within ${limitMilliseconds / 3_600_000} hours`);
   }
 
-  private async download(repository: string, run: number, folder: string): Promise<void> {
+  private async download(repository: string, run: number, job: RemoteJob): Promise<void> {
+    const { folder, signal } = job;
     const args = ["run", "download", String(run), "--repo", repository];
-    await this.dependencies.gh(
-      [...args, "--name", answerArtifact, "--dir", folder],
-      downloadMilliseconds,
-    );
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.dependencies.gh(
+          [...args, "--name", answerArtifact, "--dir", folder],
+          downloadMilliseconds,
+        );
+        break;
+      } catch (error) {
+        if (attempt === downloadTries) throw error;
+        rmSync(folder, { recursive: true, force: true });
+        await this.wait(signal);
+      }
+    }
     if (!existsSync(folder)) throw new RemoteFailure(`run ${run} uploaded nothing`);
+  }
+
+  /** Stops the run, or without its number each one of the branch: GitHub's answer may have been lost. */
+  private async stop(repository: string, branch: string, run: number | null): Promise<void> {
+    if (run !== null) return this.cancel(repository, run);
+    const query = `actions/workflows/${desktopWorkflow}/runs?branch=${encodeURIComponent(branch)}`;
+    const answer = await this.dependencies.gh(["api", `repos/${repository}/${query}`]);
+    for (const { id } of StartedSchema.parse(JSON.parse(answer)).workflow_runs)
+      await this.cancel(repository, id);
   }
 
   private async cancel(repository: string, run: number): Promise<void> {

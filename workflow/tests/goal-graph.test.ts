@@ -769,8 +769,9 @@ test("a baseline is captured until its machine has the level run's environment, 
   equal(baselines.length, 3);
 });
 
-test("a difference that only a remote run of another environment does not show stays a difference", async () => {
-  const run = goalHarness({
+test("retakes of another environment clear no difference, and blame none on the step", async () => {
+  /** The first `strange` retakes come from a machine of another environment. */
+  const retaken = (strange: number) => goalHarness({
     script: { place: () => "remote" },
     options: { rounds: 1 },
     widening: {
@@ -779,10 +780,18 @@ test("a difference that only a remote run of another environment does not show s
           ? { passed: false, candidate: [1, 2, 3] }
           : undefined,
       retake: () => undefined,
-      machine: ({ label }) => environmentOf(/ retake \d$/.test(label) ? "b" : "a"),
+      machine: ({ label }) => {
+        const retake = / retake (\d)$/.exec(label);
+        return environmentOf(retake !== null && Number(retake[1]) <= strange ? "b" : "a");
+      },
     },
   });
-  equal(await run.start(), 1, run.lines.join("\n"));
-  const [step] = run.goal().steps;
-  deepStrictEqual([step!.outcome, step!.stage], ["rejected", "screens"], run.lines.join("\n"));
+  const one = retaken(1);
+  equal(await one.start(), 1, one.lines.join("\n"));
+  equal(one.goal().steps[0]!.outcome, "promoted", one.lines.join("\n"));
+  const never = retaken(9);
+  equal(await never.start(), 2, never.lines.join("\n"));
+  const [step] = never.goal().steps;
+  equal(step!.outcome, "rejected");
+  match(step!.reason!, /no machine with the environment of the level run took one in 3 tries/);
 });
