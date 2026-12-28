@@ -5,6 +5,7 @@ import { SetupError } from "../host/setup-error.js";
 import { readDocument } from "../steps/read-document.js";
 import { answerRequest, personRequest } from "./goal-approval.js";
 import { guardsText } from "./found-guards.js";
+import { shownText } from "./shown-goal.js";
 import { answerQuestions, askedQuestions } from "./person-questions.js";
 
 export const personUsage = `npm run person -- <command>
@@ -74,7 +75,7 @@ function show({ log }: PersonDesk, goal: string, records: string): void {
       ].join("\n"),
     );
   if (request === null) return;
-  const { title, statements, intent, decisions, guards, key, refused } = request;
+  const { title, statements, intent, decisions, guards, shown, key, refused } = request;
   log(
     [
       ...(refused === undefined
@@ -82,6 +83,7 @@ function show({ log }: PersonDesk, goal: string, records: string): void {
         : [`They wanted: ${refused.said}\nIt was not done: ${refused.reason}\n`]),
       `Goal: ${title}`,
       ...statements.map((says) => `- ${says}`),
+      ...(shown == null ? [] : [`\n----- In short\n\n${shownText(shown)}`]),
       `\n----- The intent\n\n${intent.trim()}`,
       `\n----- The decisions\n\n${decisions.trim()}`,
       ...(guards === null ? [] : [`\n----- What protects from harm\n\n${guardsText(guards)}`]),

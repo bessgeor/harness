@@ -2,11 +2,11 @@ import { join } from "node:path";
 import type { SourceGoal } from "./goal-file.js";
 import { measured, situation, untrusted, type GoalJobPaths } from "./goal-prompts.js";
 import type { PersonAnswer, ResearchDimension } from "./intent-schemas.js";
-import { maximumQuestions } from "./intent-schemas.js";
+import { maximumQuestions, standingQuestions } from "./intent-schemas.js";
 import type { ModelAssessment } from "./model-assessment.js";
 
 /** Bumped when a prompt of this file changes, so records of different prompts are told apart. */
-export const intentPromptVersion = "intent-v3";
+export const intentPromptVersion = "intent-v4";
 
 /** What every job is told that works on a goal's intent. */
 export type IntentBrief = {
@@ -72,6 +72,21 @@ const asking = [
     "what you would do anyway: a person sees and approves the whole goal after this phase.",
 ];
 
+/** The rules for what a person sees first. */
+const showing = [
+  "- shown is what a person reads first, often instead of the files. They know the product, not " +
+    "GSD Path and not your files: write whole short sentences, without numbers such as SC1 or E3 " +
+    "and without terms of GSD Path.",
+  "- shown.decisions are the few that shape the result, the most important first: how the goal is " +
+    "reached, and how it is proven and kept. Each says why, and what else was considered and why " +
+    "it lost. outside is true for what the project does not have yet. Decide by what holds the " +
+    "goal best, not by what is there already: a new tool costs work once, a weak proof stays weak.",
+  "- shown.proof has one item for each success criterion, in their order: what proves it, and what " +
+    "keeps it true after the goal, when other people change the code. A check that runs only while " +
+    "the goal is worked on keeps nothing, and neither does a rule for reviewers. Where nothing " +
+    "would keep it, decide on something that does.",
+];
+
 /** The prompt of one of GSD Path's phases before the plan. */
 export function intentPrompt(
   asked: IntentQuestion,
@@ -135,6 +150,12 @@ export function intentPrompt(
           "- The goal's notes and folders are constraints.",
           "- For each edge and prohibition write the ruling you recommend. Where two rulings are " +
             "both reasonable and the goal and the code don't say which one holds, ask.",
+          "- What the goal changes or moves is covered by a check that runs today, or by a test that " +
+            "the goal writes before the change. That holds for every caller of the changed code. " +
+            "Name the missing tests in the success criteria or as held-out edges.",
+          "- These questions stand first in the open questions, word for word, also when the way " +
+            "seems clear:",
+          ...standingQuestions.map(({ question }) => `  - [RESEARCH] ${question}`),
           "- Of what the documentation gets wrong, name only what matters for this goal.",
           "- What a source or the code can settle and you could not is an open question tagged " +
             "[RESEARCH], on one line. Under research name for each of them, in their order, the " +
@@ -178,6 +199,7 @@ export function intentPrompt(
             "intent's list. Its other sections, tables and numbers stay in their form.",
           "- What a person answered stands word for word under User rulings.",
           "- Name every change of the intent in your summary, with its reason.",
+          ...showing,
           "- No NEEDS-USER is left in either file: ask instead. research stays empty.",
           ...asking,
           ...answered(answers),
@@ -204,6 +226,8 @@ export function intentPrompt(
           "- What the person says about what must not get worse, or how that is checked, is worked in " +
             "by a job after yours: their words under User rulings are all it needs from you.",
           "- Name every change in your summary.",
+          "- Write shown for the goal as it is after the change, whole.",
+          ...showing,
           "- No NEEDS-USER is left in either file: ask instead. research stays empty.",
           ...asking,
           ...answered(answers),

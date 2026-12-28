@@ -4,6 +4,7 @@ import { z } from "zod";
 import { readBlocks } from "../blocks/block-lists.js";
 import { requireGoalBlocks } from "../blocks/goal-blocks.js";
 import { GoalFileSchema, readGoalFile } from "../goal/goal-file.js";
+import { ShownSchema } from "../goal/intent-schemas.js";
 import { harnessRoot } from "../harness-root.js";
 import { SetupError } from "../host/setup-error.js";
 import { sha256Text } from "../steps/fingerprint.js";
@@ -11,6 +12,7 @@ import { readDocument } from "../steps/read-document.js";
 import { writeDocument } from "../steps/write-document.js";
 import { writeRecord } from "./engine-records.js";
 import { FoundGuardsSchema, foundGuards } from "./found-guards.js";
+import { shownFirst } from "./shown-goal.js";
 import { askedQuestions } from "./person-questions.js";
 import { engineRecords } from "./proofs.js";
 
@@ -32,7 +34,9 @@ const PersonRequestSchema = z.strictObject({
   decisions: z.string(),
   /** What nothing may make worse, what is left without a guard and why, and ways to cheat. */
   guards: FoundGuardsSchema.nullable(),
-  /** Of all of the goal's file, the intent, the decisions and the guards. An answer names it. */
+  /** The key decisions, the proof and what keeps it, in few words; absent in an older request. */
+  shown: ShownSchema.nullable().optional(),
+  /** Of the goal's file and all that is shown with it. An answer names it. */
   key: z.string().regex(/^[0-9a-f]{64}$/),
   answer: PersonAnswerSchema.nullable(),
   /** What they last wanted changed and why it was not done; absent when nothing was refused. */
@@ -78,6 +82,7 @@ function shownGoal({ repositoryRoot, project, records, name }: GoalPlace): Perso
   const intent = read(intentPath);
   const decisions = read(decisionsPath);
   const guards = foundGuards(records);
+  const shown = shownFirst(records);
   return {
     schemaVersion: 1,
     goal: name,
@@ -86,7 +91,8 @@ function shownGoal({ repositoryRoot, project, records, name }: GoalPlace): Perso
     intent,
     decisions,
     guards,
-    key: sha256Text(JSON.stringify([goal, intent, decisions, guards])),
+    shown,
+    key: sha256Text(JSON.stringify([goal, intent, decisions, guards, shown])),
     answer: null,
   };
 }

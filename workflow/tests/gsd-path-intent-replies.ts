@@ -1,7 +1,9 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { criteriaOf } from "../src/engine/shown-goal.js";
 import type { JobCall, Reply } from "./diagnosis-harness.js";
 import type { GoalReplies } from "./goal-fixtures.js";
+import { standingQuestions } from "../src/goal/intent-schemas.js";
 import { decidedFiles } from "./gsd-path-project.js";
 
 export const intentFile = ".project/intent/INTENT.md";
@@ -12,10 +14,17 @@ export const evidence = (dimension: string) => `.project/research/evidence-${dim
 
 export const open = "Which `reader` keeps the order?";
 export const plain = decidedFiles[intentFile]!;
-export const intent = plain.replace(
-  "## Open questions\n\n- None",
-  `## Open questions\n\n- [RESEARCH] ${open}`,
-);
+const asking = (...questions: string[]) =>
+  plain.replace(
+    "## Open questions\n\n- None",
+    ["## Open questions\n", ...questions.map((item) => `- [RESEARCH] ${item}`)].join("\n"),
+  );
+const standing = standingQuestions.map(({ question }) => question);
+/** An intent with one question of its own, and one with only those that every goal has. */
+export const intent = asking(...standing, open);
+export const usual = asking(...standing);
+/** The dimensions for the questions that every goal has. */
+export const usualResearch = standing.map(() => ["stack"]);
 const map = "# Evidence — codebase\n\nRepo root: /copy\n\n## Map\n\n- **Stack**: C#\n";
 
 /** An audit that finds nothing to test in the documents of the prompt's inventory. */
@@ -53,13 +62,10 @@ ${listed.map((path) => `- ${path}`).join("\n")}
 `;
 };
 
-export const found = (
-  dimension: string,
-  answer = "The streaming one.",
-) => `# Evidence — ${dimension}
+export const found = (dimension: string, questions: readonly string[]) => `# Evidence — ${dimension}
 
 Dimension: ${dimension}
-Questions assigned: ${open}
+Questions assigned: ${questions.join("; ")}
 
 ## Finding: It streams
 
@@ -70,7 +76,7 @@ Questions assigned: ${open}
 
 ## Assigned questions — answers
 
-- ${open} → ${answer}
+${questions.map((question) => `- ${question} → The streaming one.`).join("\n")}
 `;
 
 /** Leaves these files behind and answers. */
@@ -86,6 +92,24 @@ export function leaves(
   return { answer: { outcome: "written", summary: "Done.", ...more } };
 }
 export const wrote = (research: string[][] = []) => ({ questions: [], research });
+
+/** What a person sees first of the fixture's goal. */
+export const shown = {
+  decisions: [
+    {
+      decided: "Read with the streaming reader.",
+      why: "It keeps the order.",
+      outside: true,
+      instead: [{ option: "the own reader", why: "It loses the order.", outside: false }],
+    },
+  ],
+  proof: [...Array(criteriaOf(plain)).keys()].map((at) => ({
+    says: `Sentence ${at + 1} holds.`,
+    proven: "The measure counts nothing.",
+    kept: "The build measures it again.",
+  })),
+};
+export const decided = { ...wrote(), shown };
 
 /** A change that writes this into a class of the fixture's app. */
 export const harm = (
@@ -134,11 +158,12 @@ export const intentReplies: GoalReplies = {
   "goal-define": (call) =>
     looksForGuards(call)
       ? guardsFor(call)
-      : leaves(call, { [intentFile]: intent }, wrote([["stack", "pitfalls"]])),
+      : leaves(call, { [intentFile]: intent }, wrote([...usualResearch, ["stack", "pitfalls"]])),
   "goal-research": (call) => {
     const dimension = /one dimension for this goal: (\w+)/.exec(call.prompt)![1]!;
-    return leaves(call, { [evidence(dimension)]: found(dimension) });
+    const questions = [...call.prompt.matchAll(/^- \[RESEARCH\] (.+)$/gm)].map(([, text]) => text!);
+    return leaves(call, { [evidence(dimension)]: found(dimension, questions) });
   },
   "goal-decide": (call) =>
-    leaves(call, { [decisionsFile]: decidedFiles[decisionsFile]!, [intentFile]: plain }, wrote()),
+    leaves(call, { [decisionsFile]: decidedFiles[decisionsFile]!, [intentFile]: plain }, decided),
 };

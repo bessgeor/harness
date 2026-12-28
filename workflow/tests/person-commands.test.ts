@@ -5,8 +5,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { approvalGap } from "../src/engine/goal-approval.js";
 import { runPersonCommand } from "../src/engine/person-commands.js";
+import { keepShownFirst } from "../src/engine/shown-goal.js";
 import { askQuestions, personAnswers } from "../src/engine/person-questions.js";
 import { fixtureGoal } from "./goal-fixtures.js";
+import { shown as first } from "./gsd-path-intent-replies.js";
 
 const { name } = fixtureGoal;
 const old = { question: "Keep old files?", why: "It adds a reader.", options: ["yes", "no"] };
@@ -70,6 +72,7 @@ test("a goal is shown whole, and the person's words let the engine go on", () =>
   write("workflow/goals", `${name}.json`, JSON.stringify(fixtureGoal));
   write(".project/intent", "INTENT.md", "# Intent\n\nOne thing.\n");
   write(".project/research", "SYNTHESIS.md", "# Synthesis\n\nThis way.\n");
+  keepShownFirst(records, first);
   const gap = () => approvalGap({ repositoryRoot: root, project: root, records, name });
   match(gap()!, /waits for a person/);
   match(run("list"), /waits for a look at the goal/);
@@ -77,6 +80,8 @@ test("a goal is shown whole, and the person's words let the engine go on", () =>
   for (const text of [
     fixtureGoal.title,
     fixtureGoal.statements[0]!.says,
+    "Not the own reader: It loses the order.",
+    "Kept by: The build measures it again.",
     "One thing.",
     "This way.",
   ])
