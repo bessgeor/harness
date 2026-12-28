@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Later work decides whether a finding is solved
-A finding SHALL count as solved only while the newest runs or tasks since its retro reach the target and hold the limit of its guard, over as many as the retro's table had, at least 5 and at most 40. Until there are that many it SHALL count as waiting. A mean that the later ones no longer hold SHALL count as a broken guard. A goal that ended has no later tasks, so for a retro of a goal the later ones SHALL be the ended tasks that worked for any goal since. The next retro of the same kind and `npm run retro -- findings` SHALL say where each finding stands and what got worse.
+A finding SHALL count as solved only while the newest runs or tasks since its retro reach the target, over as many as the retro's table had, at least 5 and at most 40, and none of its guards is broken. Each guard SHALL be held against the runs or tasks of the work it is about that began after the retro, over as many as its table had, by the same bounds. Until there are enough for the target and for every guard, the finding SHALL count as waiting, unless the target is missed or a guard is already broken. A mean that the later ones no longer hold SHALL count as a broken guard. A goal that ended has no later tasks, so for a retro of a goal the later ones SHALL be the ended tasks that worked for any goal since. The next retro of the same kind and `npm run retro -- findings` SHALL say where each finding stands and what got worse.
 
 #### Scenario: Merged, but no better
 - **WHEN** a finding's proposal is merged and the later runs still miss its target
@@ -12,18 +12,26 @@ A finding SHALL count as solved only while the newest runs or tasks since its re
 - **THEN** it waits for later work
 
 #### Scenario: Reached with harm
-- **WHEN** the later runs reach a finding's target but break the limit of its guard
-- **THEN** the finding is not reached, and its state names the guard's value now
+- **WHEN** the later runs reach a finding's target but one of its guards got worse than chance allows
+- **THEN** the finding is not reached, and its state names that guard, the work it is about and its value now
+
+#### Scenario: Other work has not gone on
+- **WHEN** the target is reached and a guard is about discovery, which has not run often enough since
+- **THEN** the finding waits for discovery
 
 ## ADDED Requirements
 
 ### Requirement: A finding names what must not get worse
-Beside its measure a finding SHALL name a guard: another share or mean over the retro's table, with a limit. The harness SHALL refuse the answer when the guard cannot be worked out, is the measure's own number, breaks its limit today, has a limit that no value can break, or has a limit more than 20 points from today's share or more than half of today's mean away from it. The guard's value SHALL be stored with the finding.
+Beside its measure a finding SHALL name one to four guards: shares or means that must not get worse, each over the table of the retro or of another kind of job or task. At least one SHALL be about another kind, when any has at least 5 counted runs or tasks that go on to the time of the retro's table; the retro SHALL get up to 40 of the newest of each such kind. The harness, and not the finding, SHALL work out each guard's value and its limit: two standard errors of the difference between the table and as many later rows. It SHALL refuse the answer when a guard cannot be worked out, is the success's own number over the same work, is named twice, or could reach its worst possible value by chance alone. Value and limit SHALL be stored with the finding.
 
-#### Scenario: A limit that lets harm pass
-- **WHEN** 90% of the table's subjects are kept and a finding's guard allows 40%
-- **THEN** the answer is invalid and the job is told today's value
+#### Scenario: Only its own work is protected
+- **WHEN** a finding about ranking names guards about ranking alone, and discovery has 12 runs of the same days
+- **THEN** the answer is invalid and the job is told which other kinds there are
+
+#### Scenario: Chance is not harm
+- **WHEN** 18 of 20 subjects were kept when a finding was made, and 16 of 20 are kept later
+- **THEN** its guard holds, and at 15 of 20 it is broken
 
 #### Scenario: A finding from before guards
-- **WHEN** a stored finding has a measure and no guard
+- **WHEN** a stored finding has a measure and no guards
 - **THEN** it is still read, and its target alone decides

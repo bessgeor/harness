@@ -110,7 +110,7 @@ const keptFinding = ({ finding }: OpenFinding): KeptFinding => ({
   title: finding.title,
   problem: finding.problem,
   extent: finding.extent,
-  success: successText(finding.success!),
+  success: successText(finding.success!, finding.guards),
 });
 
 /** One tool, recorded at each step. */

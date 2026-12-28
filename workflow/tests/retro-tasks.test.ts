@@ -148,16 +148,18 @@ const answer: RetroOutput = {
         better: "lower",
         target: 0.5,
         why: "A second repair is one job more.",
-        guard: {
+      },
+      guards: [
+        {
+          about: "fix",
           number: "share",
           field: "wentWrong",
           test: "is",
           value: "true",
           better: "lower",
-          limit: 20,
           why: "Work that goes wrong is no gain.",
         },
-      },
+      ],
     },
   ],
 };

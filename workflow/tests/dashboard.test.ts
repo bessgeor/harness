@@ -628,11 +628,11 @@ test("the server gives the costs, the counts and the retros without the agents' 
   ok((await learning.records()).every((item) => item.output === null));
   const finding = {
     title: "It guesses", problem: "p", extent: "1 of 1", exit: "tuning" as const, proposal: "Read first.", runs: [{ run: "r1", why: "w" }],
-    success: { number: "share" as const, field: "wentWrong", test: "is" as const, value: "true", better: "lower" as const, target: 10, why: "w", today: 40, over: 5, guard: null },
+    success: { number: "share" as const, field: "wentWrong", test: "is" as const, value: "true", better: "lower" as const, target: 10, why: "w", today: 40, over: 5 },
   };
   writeRetro(learning.paths, {
     schemaVersion: 4, retroId: "retro-1", topic: "hypothesis", trial: false, endedUtc: "2026-10-20T00:00:00.000Z", record: "retro-1/retro/1",
-    lastUtc: old.finishedUtc, open: [], runs: { r1: old.recordId }, read: ["r1"], answer: { outcome: "findings", reason: "why", findings: [finding] },
+    lastUtc: old.finishedUtc, open: [], runs: { r1: old.recordId }, read: ["r1"], answer: { outcome: "findings", reason: "why", findings: [{ ...finding, guards: [] }] },
   });
   const server = createDashboardServer({ ...sources, learning, bundle: "", log: () => {} });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

@@ -59,19 +59,23 @@ const finding = (overrides: Partial<StoredFinding> = {}): StoredFinding => ({
     better: "lower",
     target: 20,
     why: "A told review does not repeat.",
-    guard: {
+    today: 100,
+    over: 5,
+  },
+  guards: [
+    {
+      about: "review",
       number: "share",
       field: "wentWrong",
       test: "is",
       value: "true",
       better: "lower",
-      limit: 20,
       why: "Work that goes wrong is no gain.",
       today: 0,
+      limit: 20,
+      over: 5,
     },
-    today: 100,
-    over: 5,
-  },
+  ],
   ...overrides,
 });
 
@@ -312,7 +316,7 @@ test("a finding becomes a reviewed proposal of its goal, which the loop leaves o
   for (const text of [
     "a part of the goal `model`",
     "100% when found, target at most 20%",
-    "no harm: share",
+    "no harm to review,",
     "**neutral:",
     added,
   ])

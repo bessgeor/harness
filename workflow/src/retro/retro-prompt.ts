@@ -118,6 +118,7 @@ export function retroPrompt(
   topic: RetroSubject,
   contextFolder: string,
   sourceFolders: readonly string[],
+  others: readonly string[],
 ): string {
   const { start, files } = subjectOf(topic);
   const pieces = looksAtTasks(topic) ? "tasks" : "runs";
@@ -130,6 +131,12 @@ export function retroPrompt(
     `- earlier.json: what earlier retros of these ${pieces} found. Name a finding again only when`,
     `  newer ${pieces} still show it, and say so. Its now says whether its target is reached by`,
     `  newer ${pieces}: one that is not reached is still open.`,
+    ...(others.length === 0
+      ? []
+      : [
+          "- others/<kind>.jsonl: the newest work of the other kinds, a line each, for the guards:",
+          `  ${others.join(", ")}.`,
+        ]),
     `The program's own code, with the prompts of its jobs, is in ${sourceFolders.join(" and ")}.`,
     `The ${pieces} may be older than that code. What it has solved since is no finding, so look`,
     "there before you name one.",
@@ -157,11 +164,20 @@ export function retroPrompt(
     `The program refuses a measure whose target is reached today, or by the ${pieces} you name.`,
     "Take the number closest to the problem. Cost or time is the last choice: other things move",
     "it, too.",
-    "- guard: a second number, worked out in the same way, of what a change could spoil to reach",
-    "  the first: results that are kept, work that goes wrong, checks that still find something.",
-    "  Its limit is the worst value that is no harm. It must hold today, and lie within 20 points",
-    "  of today's share or half of today's mean. Leave room for chance. The problem only counts",
-    "  as solved while the limit holds.",
+    "",
+    "What protects from failure (its guards): one to four numbers that must not get worse while",
+    "the target is reached. Ask how a careless change could reach the target and still do harm,",
+    "and take the numbers that would show it: results that are kept, checks that still find",
+    `something, work that goes wrong. Each is a number as above, about "${topic}" or about another`,
+    "kind of work.",
+    ...(others.length === 0
+      ? []
+      : [
+          "At least one is about another kind, whose lines are in others/, because a change also",
+          "breaks what nobody had in mind.",
+        ]),
+    "Give no limit: the program works out how much each number moves by chance. The problem counts",
+    "as solved only while the target is reached and no guard got worse than that.",
     "",
     `Answer with outcome "findings" and 1 to ${maximumFindings} findings, the most costly first,`,
     'or with outcome "nothing", no findings and the reason. Nothing is a normal answer: a finding',

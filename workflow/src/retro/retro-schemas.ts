@@ -1,7 +1,15 @@
 import { z } from "zod";
 import { jobKinds } from "../agents/agent-job.js";
 import { evaluatedJobKinds } from "../evals/evaluated-job-kinds.js";
-import { MeasuredSuccessSchema, successErrors, SuccessSchema, type Row } from "./success.js";
+import {
+  guardErrors,
+  GuardSchema,
+  MeasuredGuardSchema,
+  maximumGuards,
+  type Tables,
+} from "./guards.js";
+import type { Row } from "./measure.js";
+import { MeasuredSuccessSchema, successErrors, SuccessSchema } from "./success.js";
 import { retroTopics, type RetroSubject } from "./task-kinds.js";
 
 /** Where a finding goes. */
@@ -25,6 +33,8 @@ const FindingSchema = z.strictObject({
   proposal: text,
   /** The number that shows later whether what it asks for has helped. */
   success: SuccessSchema,
+  /** What must not get worse for it, also in work that it is not about. */
+  guards: z.array(GuardSchema).min(1).max(maximumGuards),
 });
 export type Finding = z.infer<typeof FindingSchema>;
 
@@ -41,17 +51,22 @@ export function exitsOf(topic: RetroSubject): readonly RetroExit[] {
   return retroExits.filter((exit) => exit !== "tuning" || isMeasured);
 }
 
-/** Why an answer cannot be taken; empty when it can. `rows` are the table's, by their names. */
+/**
+ * Why an answer cannot be taken; empty when it can. `rows` are the table's, by their names;
+ * `others` are those of the other work that a guard may be about.
+ */
 export function validateRetro(
   output: RetroOutput,
   topic: RetroSubject,
   rows: ReadonlyMap<string, Row>,
+  others: Tables,
 ): string[] {
   const { outcome, findings } = output;
   if (outcome === "nothing")
     return findings.length === 0 ? [] : ["the outcome is nothing, but there are findings"];
   if (findings.length === 0) return ["the outcome is findings, but there are none"];
   const exits = exitsOf(topic);
+  const tables: Tables = new Map([[topic, [...rows.values()]], ...others]);
   return findings.flatMap((finding) => {
     const names = finding.runs.map((shown) => shown.run);
     const where = `finding "${finding.title}"`;
@@ -68,6 +83,9 @@ export function validateRetro(
         [...rows.values()],
         names.flatMap((name) => rows.get(name) ?? []),
       ).map((error) => `the success of ${where} cannot be measured: ${error}`),
+      ...guardErrors(finding.guards, topic, finding.success, tables).map(
+        (error) => `${where} is not protected: ${error}`,
+      ),
     ];
   });
 }
@@ -75,6 +93,8 @@ export function validateRetro(
 const StoredFindingSchema = FindingSchema.extend({
   /** Null for a finding from before findings had a measure. */
   success: MeasuredSuccessSchema.nullable(),
+  /** Empty for a finding from before findings had some. */
+  guards: z.array(MeasuredGuardSchema).max(maximumGuards),
 });
 export type StoredFinding = z.infer<typeof StoredFindingSchema>;
 
@@ -101,10 +121,10 @@ const common = {
 
 /** Answers from before findings had a measure. */
 const FirstAnswerSchema = RetroOutputSchema.extend({
-  findings: z.array(FindingSchema.omit({ success: true })),
+  findings: z.array(FindingSchema.omit({ success: true, guards: true })),
 }).transform(({ findings, ...rest }) => ({
   ...rest,
-  findings: findings.map((finding) => ({ ...finding, success: null })),
+  findings: findings.map((finding) => ({ ...finding, success: null, guards: [] })),
 }));
 
 /** The form from before tasks had retros. */
@@ -132,14 +152,12 @@ const TopicSchema = z.union([
   z.templateLiteral(["goal:", z.string().min(1)]),
 ]);
 
-const ThirdFindingSchema = FindingSchema.extend({
-  success: MeasuredSuccessSchema.omit({ guard: true }).nullable(),
-}).transform(({ success, ...rest }) => ({
-  ...rest,
-  success: success === null ? null : { ...success, guard: null },
+const ThirdFindingSchema = StoredFindingSchema.omit({ guards: true }).transform((finding) => ({
+  ...finding,
+  guards: [],
 }));
 
-/** The form from before a measure said what must not get worse. */
+/** The form from before findings said what must not get worse. */
 const ThirdDocumentSchema = z
   .strictObject({
     schemaVersion: z.literal(3),

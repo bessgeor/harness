@@ -2,10 +2,13 @@
 
 ## Decisions
 
-- **One guard, always.** Every table has a number that a careless change would spoil, if only the share of rows where work went wrong. Letting a finding go without one would make leaving it out the easy answer.
-- **The guard is worked out like the measure,** from the same rows and with the same checks, so it needs no new data and no model judges it.
-- **The limit must hold today and lie near today:** at most 20 points from a share, at most half of a mean. A looser limit would let real harm pass; a tighter one is the finding's own choice, with room for chance. A limit that no value can break is refused, too.
-- **The guard may not be the measure itself,** however its limit is set.
-- **A broken guard is "not reached",** not a state of its own, so a merged tool that did harm gets its second try by the rule that exists, and that try reads what got worse.
+- **Guards stand beside the success, as a list that is never empty.** Goals are to use the same two names and the same shape (`success`, `guards`, each with `about` and `why`), so that a person learns one form. How goals declare theirs is not part of this change.
+- **One guard at least is about other work.** The one who names a finding looks at one kind of work and thinks of harm there. A change to shared code or a shared store harms where nobody looked. What a guard is about is a kind of job or task, because the harness already keeps a table for each. The rule falls away only when no other kind has five counted runs that go on to the time of the retro's own table; a kind that no longer runs would never show harm.
+- **A guard is worked out like the measure,** from the same kind of rows and with the same checks, so it needs no new data and no model judges it. The rows of a kind that evals measure leave out what a retro may not see.
+- **The program sets the limit.** A limit chosen by a model or a person would have to be explained and defended for each finding. What is needed is only to tell harm from chance, and that follows from how much the rows differ and how many there are: two standard errors of the difference between the table and as many later rows, the usual measure, which chance alone exceeds about once in 40 times. With few rows it is wide, with many narrow. Where every row has the same number, any change for the worse breaks it.
+- **For a share one row more is counted each way,** so that 0% or 100% over a few rows is not taken for certain. A mean over a single row may move by as much as itself.
+- **A guard that can show no harm is refused:** when chance alone could bring it to its worst possible value. So is the number of the success itself over the same work, and the same guard twice.
+- **A broken guard is "not reached",** not a state of its own, so a merged tool that did harm gets its second try by the rule that exists, and that try reads what got worse. It shows as soon as the target can be judged, even while other guards still wait.
+- **A target that is reached waits for the guards:** until each kind of work has gone on for long enough, the finding is not solved and says which kind it waits for.
 - **A mean that can no longer be worked out counts as broken.** A change that removes the number must not pass for one that kept it. A share of a field that no later row has is 0%, because fields such as a failure are absent when all is well.
-- **What this cannot see:** harm that no field of the table shows, and whether the guard is the one that matters most. The finding says why it chose it, for a person to read.
+- **What this cannot see:** harm that no field of a table shows, a slow decline that stays within chance each time, and whether the guards are the ones that matter most. With four guards about one finding in ten can look harmed by chance; it is then looked at again, which is the cheaper mistake. Each guard says why it was chosen, for a person to read.

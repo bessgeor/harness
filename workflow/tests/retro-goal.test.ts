@@ -80,16 +80,18 @@ const answer: RetroOutput = {
         better: "lower",
         target: 10,
         why: "A step that is small enough is merged.",
-        guard: {
-          number: "share",
-          field: "wentWrong",
-          test: "is",
-          value: "true",
-          better: "lower",
-          limit: 40,
-          why: "Work that goes wrong is no gain.",
-        },
       },
+      guards: [
+        {
+          about: `goal:${name}`,
+          number: "mean",
+          field: "minutes",
+          test: null,
+          value: null,
+          better: "lower",
+          why: "Work that takes longer is no gain.",
+        },
+      ],
     },
   ],
 };

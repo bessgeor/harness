@@ -10,6 +10,7 @@ import { nextRecordId, noLabels, putRecord, type EvalRecord } from "../evals/eva
 import { newThreadId } from "../graph/run-workflow.js";
 import { removalFailure } from "../host/scratch-folder.js";
 import { SetupError } from "../host/setup-error.js";
+import { measuredGuard } from "./guards.js";
 import { jsonLines, lookBack, writeLookBack } from "./look-back.js";
 import { retroFolder, writeRetro } from "./retro-history.js";
 import { retroPrompt, retroPromptVersion } from "./retro-prompt.js";
@@ -70,6 +71,7 @@ export async function runRetro(host: RetroHost, request: RetroRequest): Promise<
       ? ["workflow", "parity"].map((part) => join(host.paths.harnessRoot, part, "src"))
       : [request.sourceFolder];
   const rows = new Map([...look.names.keys()].map((name, index) => [name, look.rows[index]!]));
+  const tables = new Map([[topic as string, look.rows], ...look.others]);
   const seen = createHash("sha256").update(jsonLines(look.rows)).digest("hex");
   for (;;) {
     const { recordId, attempt } = await nextRecordId(host.store, "retro", `${retroId}/retro`, 0);
@@ -85,9 +87,9 @@ export async function runRetro(host: RetroHost, request: RetroRequest): Promise<
         label,
         choice,
         images: [],
-        prompt: retroPrompt(topic, folder, sourceFolders),
+        prompt: retroPrompt(topic, folder, sourceFolders, [...look.others.keys()]),
         schema: RetroOutputSchema,
-        validate: (output) => validateRetro(output, topic, rows),
+        validate: (output) => validateRetro(output, topic, rows, look.others),
         workspace: { folder, readOnly: sourceFolders },
         logFile: join(retroFolder(host.paths, retroId), "logs", `retro-${attempt}.jsonl`),
         mayStart: () => {
@@ -146,6 +148,7 @@ export async function runRetro(host: RetroHost, request: RetroRequest): Promise<
           findings: result.output.findings.map((finding) => ({
             ...finding,
             success: measured(finding.success, look.rows),
+            guards: finding.guards.map((guard) => measuredGuard(guard, tables)),
           })),
         },
       };
