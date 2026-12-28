@@ -84,7 +84,7 @@ export const CHECKOUT_READS = {
   "workflow/tests/loop-dashboard.test.ts": [],
   "workflow/tests/project-characters.test.ts": ["workflow/blocks/", "parity/fixtures/characters/", "parity/fixtures/settings/"],
   "workflow/tests/project-goals.test.ts": [
-    ...appSource, "workflow/goals/",
+    ...appSource, "tests/", "workflow/goals/", // the goals name test projects
     "workflow/src/cases/", "workflow/src/coverage/", "parity/src/", "contracts/schemas/", // the coverage goal's rule names files there
   ],
   "workflow/tests/project-root.test.ts": [],

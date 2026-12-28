@@ -48,7 +48,9 @@ test("a goal's file or record runs the app's job, which holds the build to the m
 test("app code runs the app's job and the tests that read the app, and none of the harness's jobs", () => {
   const planned = planOf("Core/Character.cs");
   deepEqual([jobs(planned), planned.shards], [["app"], []]);
-  deepEqual([jobs(planOf("tests/Chummer.Tests/EquipmentTests.cs")), planOf("tests/Chummer.Tests/EquipmentTests.cs").testsPicked], [["app"], 0]);
+  const tests = planOf("tests/Chummer.Tests/EquipmentTests.cs");
+  // The goals name test projects, which have to be there.
+  deepEqual([jobs(tests), Object.keys(tests.why)], [["app"], ["workflow/tests/project-goals.test.ts"]]);
   ok("workflow/tests/app-inventory.test.ts" in planned.why);
   ok(!("workflow/tests/loop-graph.test.ts" in planned.why));
 });

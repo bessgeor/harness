@@ -10,6 +10,7 @@ import {
   GoalFileSchema,
   goalsFolder,
   inAreas,
+  isCompared,
   isModelMeasure,
   readGoal,
   readGoalFile,
@@ -59,6 +60,20 @@ test("every goal file has the one shape, a proof for each sentence and a person'
     ok(goal.after === undefined || goals.some((other) => other.name === goal.after), goal.name);
   }
   throws(() => readGoal(projectRoot, "coverage"), SetupError, "it is no goal of the source");
+});
+
+test("every test project that a goal names is there", () => {
+  const goals = readdirSync(goalsFolder(projectRoot)).filter((file) => file.endsWith(".json"));
+  const missing = goals.flatMap((file) => {
+    const text = readFileSync(join(goalsFolder(projectRoot), file), "utf8");
+    const goal = GoalFileSchema.parse(JSON.parse(text));
+    // Without an original a goal names test commands, which reading it checks already.
+    const named = goal.step === "discover" || !isCompared(goal) ? [] : goal.acceptance.tests;
+    return named
+      .filter(({ project }) => !existsSync(join(projectRoot, project)))
+      .map(({ project }) => `${file} names ${project}`);
+  });
+  deepStrictEqual(missing, [], "a thread would find that only after it captured every case");
 });
 
 test("the goal asks for everything but what a person agreed to leave out, which the source has", () => {
