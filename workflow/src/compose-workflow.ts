@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite";
 import { openCheckpointSaver } from "./graph/checkpoint-database.js";
 import { agentRunners } from "./agents/agent-runners.js";
+import { readBlocks } from "./blocks/block-lists.js";
 import { planCases } from "./cases/case-plan.js";
 import { hostCheckCapture } from "./diagnosis/check-capture.js";
 import { DiagnosisService } from "./diagnosis/diagnosis-service.js";
@@ -164,7 +165,7 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
       })(input, jobs),
       repositoryRoot, threadFolder: paths.threadFolder, agents, quota, widening, worktrees,
       host: goalHost, capturedApp: paths.candidateApp, coverage: new CoverageService({ host: goalHost, folder: coverageFolder(paths.workflowFolder), readGoal: (name) => readCoverageGoal(repositoryRoot, name), allCases, now, log }),
-      git: branchGit, reviewRules, sourceGit: processGit(repositoryRoot), allCases, createScratchFolder, now, log, guarded: () => guardedHere(paths), brokenWays: (source, suite) => brokenWaysHere(paths, source, suite),
+      git: branchGit, reviewRules, sourceGit: processGit(repositoryRoot), allCases, createScratchFolder, now, log, blocks: () => readBlocks(paths.harnessRoot, repositoryRoot), guarded: () => guardedHere(paths), brokenWays: (source, suite) => brokenWaysHere(paths, source, suite),
     });
     const graph = buildWorkflowGraph(steps, diagnosis, repair, widening, loop, discovery, goal).compile({ checkpointer, store });
     const dependencies: RunDependencies = {

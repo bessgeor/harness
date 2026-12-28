@@ -38,6 +38,7 @@ export type GoalFeedback = {
     | "progress"
     | "guard"
     | "tests"
+    | "block"
     | "review"
     | "saves"
     | "screens";

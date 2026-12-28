@@ -50,7 +50,7 @@ test("the project's block wins over a pack's, and only the packs it names count"
     { packs: ["dotnet"], blocks: [entry("tests", { does: "Its own." })] },
   );
   const blocks = read();
-  deepEqual([...blocks.keys()], ["develop-review", "tests", "library"]);
+  deepEqual([...blocks.keys()], [...coreBlocks.map(({ name }) => name), "tests", "library"]);
   deepEqual(blocks.get("tests"), {
     ...entry("tests", { does: "Its own." }), home: "project", folder: projectBlocksFolder(project),
   });

@@ -1,6 +1,7 @@
 import { deepEqual, equal, match } from "node:assert/strict";
 import { test } from "node:test";
 import { codeTree, findProof } from "../src/engine/proofs.js";
+import { addBlock } from "./block-fixtures.js";
 import { changed, goalPlan, passedTests } from "./goal-fixtures.js";
 import { file, good, wave, type WaveScripts } from "./gsd-path-wave.js";
 
@@ -74,6 +75,22 @@ test("a wave whose tasks passed alone but fail together has no proof, and says w
   equal((await run.check(["T001", "T002"])).problem, null);
   equal(run.proof(), null);
   equal(findProof(run.proofs, "whole", codeTree(run.folder, "HEAD"))?.of, "wave 1");
+});
+
+test("the project's own block judges each task, and what the tasks make together", async () => {
+  const run = await landedWave({
+    blocks: (project) => addBlock(project, "pair", "check-task", `
+      const both = ${JSON.stringify([file, second])}
+        .every((path) => asked.input.changedFiles.includes(path));
+      say(both ? { outcome: "failed", findings: [{ says: "They don't fit together." }] } : {});`),
+    named: { "check-task": ["step-checks", "pair"] },
+  });
+  const { problem, executionFailure } = await run.check(["T001", "T002"]);
+  deepEqual(
+    [problem?.source, problem?.text, executionFailure],
+    ["block", "pair:\nThey don't fit together.", false],
+  );
+  equal(run.proof(), null);
 });
 
 test("a screen that the tasks change together refuses the wave", async () => {

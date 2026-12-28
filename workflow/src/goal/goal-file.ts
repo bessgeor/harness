@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { GoalBlocksSchema } from "../blocks/goal-blocks.js";
 import { CoverageMeasureSchema } from "../coverage/coverage-measure.js";
 import { SetupError } from "../host/setup-error.js";
 import { ReviewRuleSchema } from "../repair/review-rules.js";
@@ -89,6 +90,8 @@ export const SourceGoalSchema = z
     }),
     /** The folders a step may change. */
     areas: z.array(folder).min(1),
+    /** The blocks for the goal's places; without them, the standard ones. */
+    blocks: GoalBlocksSchema.optional(),
   })
   .refine(
     ({ after, statements }) =>

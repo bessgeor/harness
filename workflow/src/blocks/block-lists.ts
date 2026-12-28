@@ -50,15 +50,30 @@ export type ProgramBlock = Readonly<z.infer<typeof ProgramBlockSchema>> & {
 
 export type Block = CoreBlock | ProgramBlock;
 
-/** The core's list. The review is kept: nothing a project brings can stand in for it. */
+const kept = (name: string, place: BlockPlace): CoreBlock => ({
+  home: "core", name, places: [place], isKept: true,
+});
+
+/**
+ * The core's list: what every goal has at each of its places. All are kept: nothing a project
+ * brings can stand in for the review, the checks or the proof.
+ */
 export const coreBlocks: readonly CoreBlock[] = [
-  { home: "core", name: "develop-review", places: ["build-task"], isKept: true },
+  /** A developer writes the change and another agent reviews it. */
+  kept("develop-review", "build-task"),
+  /** The rules for a change, the build, the goal's measure, the met goals and the quick tests. */
+  kept("step-checks", "check-task"),
+  /** The tests with windows, the saved characters and the comparison with the original. */
+  kept("whole-checks", "close-wave"),
+  /** The measure shows nothing left, and an audit finds nothing behind it. */
+  kept("goal-audit", "finish"),
 ];
 
 export const packFolder = (harness: string, pack: string) =>
   join(harness, "workflow", "packs", pack);
 
-/** Beside the adapter. */
+/** The folder of a project's own blocks, beside its adapter. */
+export const blocksFolder = "workflow/blocks/";
 export const projectBlocksFolder = (project: string) => join(project, "workflow", "blocks");
 
 type BlockList = z.infer<typeof BlockListSchema>;
@@ -78,6 +93,16 @@ function programs(list: BlockList, home: ProgramBlock["home"], folder: string): 
   });
 }
 
+function packBlocks(harness: string, pack: string, namedIn: string): ProgramBlock[] {
+  const folder = packFolder(harness, pack);
+  const listed = join(folder, "blocks.json");
+  if (!existsSync(listed))
+    throw new SetupError(`${namedIn} names the pack '${pack}', but there is no ${listed}.`);
+  const list = readDocument(listed, BlockListSchema);
+  if (list.packs !== undefined) throw new SetupError(`${listed} is a pack and names packs.`);
+  return programs(list, "pack", folder);
+}
+
 /**
  * The blocks a project can name: the core's, over them those of its packs, and over all its own.
  * A project without a list has the core's.
@@ -89,13 +114,7 @@ export function readBlocks(harness: string, project: string): ReadonlyMap<string
   if (!existsSync(path)) return blocks;
   const own = readDocument(path, BlockListSchema);
   for (const pack of new Set(own.packs ?? [])) {
-    const from = packFolder(harness, pack);
-    const listed = join(from, "blocks.json");
-    if (!existsSync(listed))
-      throw new SetupError(`${path} names the pack '${pack}', but there is no ${listed}.`);
-    const list = readDocument(listed, BlockListSchema);
-    if (list.packs !== undefined) throw new SetupError(`${listed} is a pack and names packs.`);
-    for (const block of programs(list, "pack", from)) {
+    for (const block of packBlocks(harness, pack, path)) {
       if (blocks.get(block.name)?.home === "pack")
         throw new SetupError(`${path}: two of its packs have a block '${block.name}'.`);
       blocks.set(block.name, block);
@@ -120,6 +139,20 @@ export function blockFor(
     const own = block.places.join(", ");
     throw new SetupError(`'${wanted}' is a block for ${own}, not for ${place}.`);
   }
+  return block;
+}
+
+/**
+ * The block that a goal's measure names as its tool. A project that names no pack with one has that
+ * of the pack `dotnet`, where the only measure of the harness's own lies.
+ */
+export function measureBlock(harness: string, project: string, tool: string): ProgramBlock {
+  const named = readBlocks(harness, project);
+  const blocks = named.has(tool)
+    ? named
+    : new Map(packBlocks(harness, "dotnet", "The harness").map((block) => [block.name, block]));
+  const block = blockFor(blocks, tool, "measure");
+  if (block.home === "core") throw new SetupError(`'${tool}' is no program that measures.`);
   return block;
 }
 
@@ -151,7 +184,7 @@ export function projectBlockFiles(harness: string, project: string) {
     (block): block is ProgramBlock => block.home === "project",
   );
   const filesOf = (blocks: readonly ProgramBlock[]) =>
-    new Set(blocks.flatMap(({ files }) => files.map((file) => `workflow/blocks/${file}`)));
+    new Set(blocks.flatMap(({ files }) => files.map((file) => `${blocksFolder}${file}`)));
   const judging = filesOf(own.filter(isJudging));
   return { judging: [...judging], others: [...filesOf(own)].filter((file) => !judging.has(file)) };
 }
