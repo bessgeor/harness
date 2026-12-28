@@ -44,6 +44,7 @@ export function taskBuilder(dependencies: EngineWorkDependencies, wave: Wave): B
   const { threadId, options, fingerprints, accepted, widenings } = wave;
   const graph = stepGraph(dependencies, { threadId, options, fingerprints }, taskPhases);
 
+  /** All tests run once, on what the wave makes together (`askedTests`). */
   const fresh = ({ task, base }: TaskRequest): GoalState => {
     const plan = planOf(task);
     const step = newStep({
@@ -54,7 +55,7 @@ export function taskBuilder(dependencies: EngineWorkDependencies, wave: Wave): B
       keptTests: wave.goal.plannedTests ?? [],
       start: base,
     });
-    return { ...wave.goal, step: { ...step, plan, onlyFiles: plan.files }, next: "develop" };
+    return { ...wave.goal, step: { ...step, plan, onlyFiles: plan.files, askedTests: [] }, next: "develop" };
   };
 
   /** What a stopped task had done, on the commit it now starts from; null when that clashes. */

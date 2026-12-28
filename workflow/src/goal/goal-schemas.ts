@@ -49,21 +49,35 @@ export type GoalChange = z.infer<typeof GoalChangeSchema>;
 
 export const maximumTitleLength = 72;
 export const maximumPlannedTests = 5;
+export const maximumAskedTests = 5;
+
+/** The developer's answer to a task whose tests all run only where it lands. */
+export const TaskChangeSchema = GoalChangeSchema.extend({
+  /** Tests to run before that, besides those the task names. */
+  askedTests: z.array(PlannedTestSchema).max(maximumAskedTests),
+});
+export type TaskChange = GoalChange & { readonly askedTests?: readonly PlannedTest[] };
 
 const testName = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+(?:\+[A-Za-z_]\w*)*\.[A-Za-z_]\w*$/;
 
-function testErrors(tests: readonly PlannedTest[], goal: SourceGoal): string[] {
+/** The errors of tests that the answer names in `field`. */
+function nameErrors(field: string, tests: readonly PlannedTest[], goal: SourceGoal): string[] {
   const projects = goal.acceptance.tests.map((test) => test.project);
   const errors: string[] = [];
-  if (tests.length === 0 && projects.length > 0) errors.push("tests is empty");
-  if (tests.length > maximumPlannedTests)
-    errors.push(`tests has ${tests.length} tests, more than ${maximumPlannedTests}`);
   for (const { project, name } of tests) {
     if (!projects.includes(project))
-      errors.push(`tests: '${project}' is none of ${projects.join(", ")}`);
-    if (!testName.test(name)) errors.push(`tests: '${name}' is no Namespace.Class.Method`);
+      errors.push(`${field}: '${project}' is none of ${projects.join(", ")}`);
+    if (!testName.test(name)) errors.push(`${field}: '${name}' is no Namespace.Class.Method`);
   }
   return errors;
+}
+
+function testErrors(tests: readonly PlannedTest[], goal: SourceGoal): string[] {
+  const errors: string[] = [];
+  if (tests.length === 0 && goal.acceptance.tests.length > 0) errors.push("tests is empty");
+  if (tests.length > maximumPlannedTests)
+    errors.push(`tests has ${tests.length} tests, more than ${maximumPlannedTests}`);
+  return [...errors, ...nameErrors("tests", tests, goal)];
 }
 
 /** The errors of a task, whoever planned it; `criteria` are the names it may serve. */
@@ -129,3 +143,8 @@ export function validateChange(change: GoalChange): string[] {
     errors.push("summary is empty");
   return errors;
 }
+
+export const validateTaskChange = (change: TaskChange, goal: SourceGoal): string[] => [
+  ...validateChange(change),
+  ...nameErrors("askedTests", change.askedTests ?? [], goal),
+];

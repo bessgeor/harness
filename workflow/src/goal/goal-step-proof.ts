@@ -162,15 +162,22 @@ export class GoalStepProof extends GoalStepBase {
     return broken;
   }
 
-  /** The goal's test projects that need the desktop, or those that do not, on the step's source. */
+  /**
+   * The goal's test projects that need the desktop, or those that do not, on the step's source; of
+   * a task that is tested where it lands, only the tests that it or its developer names.
+   */
   private tests(input: GoalInput, step: GoalStep, desktop: boolean) {
+    const { askedTests, keptTests = [] } = step;
+    const planned = wholePlan(step.plan!).tests;
+    const isPartial = askedTests !== undefined;
     return runGoalTests(this.dependencies, input, {
       label: `goal ${step.id} ${desktop ? "window tests" : "tests"}`,
       source: join(step.folder, "source"),
       folder: join(step.folder, "tests"),
       desktop,
-      before: input.goal.testBaseline ?? {},
-      required: [...(step.keptTests ?? []), ...wholePlan(step.plan!).tests],
+      before: isPartial ? {} : (input.goal.testBaseline ?? {}),
+      required: isPartial ? [...planned, ...askedTests] : [...keptTests, ...planned],
+      onlyRequired: isPartial,
     });
   }
 

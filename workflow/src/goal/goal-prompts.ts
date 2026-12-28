@@ -3,7 +3,7 @@ import { authorRules, reviewerRules, type ReviewRule } from "../repair/review-ru
 import type { SourceGoal } from "./goal-file.js";
 import { sizeTolerance } from "./goal-guard.js";
 import type { GoalHistoryEntry } from "./goal-history.js";
-import { maximumPlannedTests, type GoalPlan } from "./goal-schemas.js";
+import { maximumAskedTests, maximumPlannedTests, type GoalPlan } from "./goal-schemas.js";
 import type { GoalStep } from "./goal-state.js";
 import { sentenceId, taskFile } from "./goal-task.js";
 import { describeAssessment, type ModelAssessment } from "./model-assessment.js";
@@ -261,6 +261,15 @@ export function developPrompt(
       "Verify, with exactly these names, where they are not there yet: the change is refused " +
       "while one is missing or fails.",
     ...keptTestLines(step.keptTests?.map((test) => test.name)),
+    ...(step.askedTests === undefined
+      ? []
+      : [
+          "- After your round only the tests under Verify run, as far as they open no window. All " +
+            "others run once the change is put together with those of other tasks.",
+          `  Name up to ${maximumAskedTests} further tests in askedTests that your change could ` +
+            "break; they run after your round, too, and have to pass. Leave it empty when " +
+            "there is none.",
+        ]),
     "- Do not get around the measure: no XML behind interfaces, delegates, reflection or " +
       "strings the model uses.",
     ...authorRules(rules),
@@ -295,6 +304,12 @@ export type ReviewBrief = {
   readonly rules?: readonly ReviewRule[];
 };
 
+/** What the reviewer may take as tested. */
+const passedTests = ({ askedTests }: GoalStep): string =>
+  askedTests === undefined
+    ? "the tests pass"
+    : "the tests it names pass that open no window, while all others run later";
+
 export function goalReviewPrompt(brief: ReviewBrief, paths: GoalJobPaths): string {
   const { goal, before, step, diff } = brief;
   const shown =
@@ -305,7 +320,7 @@ export function goalReviewPrompt(brief: ReviewBrief, paths: GoalJobPaths): strin
   return [
     ...situation(goal),
     "",
-    "Another agent wrote the change of a step. It builds and the tests pass; you decide " +
+    `Another agent wrote the change of a step. It builds and ${passedTests(step)}; you decide ` +
       "whether it goes on to the comparison with the",
     `released app. Read the changed source in ${paths.source} (read only), not only the ` +
       "diff, and check:",
@@ -315,7 +330,8 @@ export function goalReviewPrompt(brief: ReviewBrief, paths: GoalJobPaths): strin
     "- Can it change what is loaded, saved, calculated or shown, in any case the test " +
       "characters may not have?",
     "- Is every point under Acceptance criteria true in the code, and do the tests under " +
-      "Verify show it? They passed, but a test that checks nothing passes, too.",
+      `Verify show it? ${step.askedTests === undefined ? "They" : "Those without a window"} ` +
+      "passed, but a test that checks nothing passes, too.",
     "- Are tests dropped or weakened, or is new logic without a test?",
     ...((step.changedTests ?? []).length === 0
       ? []

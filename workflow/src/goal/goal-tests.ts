@@ -3,6 +3,7 @@ import { acceptedCommit } from "../widening/widening-service.js";
 import type { GoalDependencies, GoalInput } from "./goal-service.js";
 import type { PlannedTest } from "./goal-schemas.js";
 import type { GoalFeedback, GoalState } from "./goal-state.js";
+import { testFilter } from "./goal-task.js";
 
 /** How many tests of each test project ran, by the project's path. */
 export type TestCounts = Readonly<Record<string, number>>;
@@ -18,6 +19,8 @@ type TestedSource = {
   readonly before: TestCounts;
   /** The tests that have to be among those that passed. */
   readonly required: readonly PlannedTest[];
+  /** Whether nothing but the required tests runs. */
+  readonly onlyRequired?: boolean;
 };
 
 /** A nested class is written with + by .NET, and with a dot by people. */
@@ -48,7 +51,7 @@ type TestedProjects = {
 export async function runGoalTests(
   { host, worktrees }: Pick<GoalDependencies, "host" | "worktrees">,
   input: Pick<GoalInput, "goal" | "signal">,
-  { label, source, folder, desktop, before, required }: TestedSource,
+  { label, source, folder, desktop, before, required, onlyRequired = false }: TestedSource,
 ): Promise<TestedProjects | { readonly failed: GoalFeedback }> {
   const names: Record<string, readonly string[]> = {};
   const counts: Record<string, number> = {};
@@ -56,12 +59,15 @@ export async function runGoalTests(
     failed: { source: "tests" as const, text: lines.join("\n"), folders: [] },
   });
   for (const { project } of input.goal.goal.acceptance.tests.filter((item) => item.desktop === desktop)) {
+    const wanted = required.filter((test) => test.project === project).map((test) => test.name);
+    if (onlyRequired && wanted.length === 0) continue;
     const outcome = await host.test({
       label,
       source,
       project,
       desktop,
       folder,
+      ...(onlyRequired ? { filter: testFilter([...new Set(wanted)]) } : {}),
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     });
     const changed = worktrees.unstaged(source);
