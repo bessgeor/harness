@@ -17,4 +17,4 @@
 - **Web access** is a field of a job (`web`), off unless set. The Claude CLI gets `WebSearch` and `WebFetch`, Codex its
   search. The adapter for the Claude API has no such tools and leaves the job to the CLI. What a job looks up leaves the
   machine, so the prompt forbids code and names of the project in it. That is an instruction, not a lock.
-- **Models:** Sonnet inspects, Fable defines and decides, Opus researches. A profile can change each.
+- **Models:** Sonnet inspects, the model of the hypotheses defines and decides, Opus researches. A profile can change each.

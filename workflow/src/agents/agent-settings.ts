@@ -61,7 +61,7 @@ export const roleModels = { hypothesis: "claude-fable-5-2", repair: "claude-sonn
  * otherwise; repairs on Claude Sonnet, with more effort, and their reviews on Claude Opus; grades, the discovery jobs
  * and tuning proposals on Claude's default model. The jobs of a goal have the same roles: Fable plans, Sonnet writes, Opus
  * challenges, reviews and audits; so have the jobs that repair the workflow's own code.
- * Before the plan Sonnet reads the project, Fable defines and decides, and Opus researches.
+ * Before the plan Sonnet reads the project, the model of the hypotheses defines and decides, and Opus researches.
  * Retros run on Opus: in a trial it found what Fable found, faster and for less.
  */
 const defaultChoices: Readonly<Record<JobKind, AgentChoice>> = {
