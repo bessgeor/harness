@@ -9,7 +9,13 @@ import type { GoalState } from "../goal/goal-state.js";
 import { acceptedCommit } from "../widening/widening-service.js";
 import { runBuild, type BuildEnd, type BuildInput } from "./build-loop.js";
 import { openProject, openSlice } from "./engine-project.js";
-import { approvalGap, engineProject } from "./goal-approval.js";
+import {
+  approvalGap,
+  engineProject,
+  personWish,
+  refuseWish,
+  type PersonWish,
+} from "./goal-approval.js";
 import type { GsdPath, GsdPathFolders } from "./gsd-path.js";
 import { defineGoal } from "./intent-loop.js";
 import type { PhaseDependencies } from "./phase-graph.js";
@@ -83,22 +89,31 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
 
     const whole = await open(records);
     const project = await openProject(whole.dependencies, engineProject(records), signal);
-    const defined = await defineGoal(
-      whole.dependencies,
-      // The goal's own phases outlast the thread that started them.
-      {
-        threadId: `engine-${name}`,
-        options,
-        goal: given.goal,
-        assessment,
-        report,
-        project,
-        records,
-      },
-      signal,
-    );
+    const define = (wish: PersonWish | null) =>
+      defineGoal(
+        whole.dependencies,
+        // The goal's own phases outlast the thread that started them.
+        {
+          threadId: `engine-${name}`,
+          options,
+          goal: given.goal,
+          assessment,
+          report,
+          project,
+          records,
+        },
+        signal,
+        wish,
+      );
+    const defined = await define(null);
     if (defined.questions.length > 0) return waitForPerson(defined.reason!);
     if (defined.reason !== null) return leave(defined.reason);
+    const wish = personWish(records);
+    if (wish !== null) {
+      const changed = await define(wish);
+      if (changed.questions.length > 0) return waitForPerson(changed.reason!);
+      if (changed.reason !== null) refuseWish({ project, records }, changed.reason);
+    }
     const askPerson = () => approvalGap({ repositoryRoot, project, records, name });
     const gap = askPerson();
     if (gap !== null) return waitForPerson(gap);

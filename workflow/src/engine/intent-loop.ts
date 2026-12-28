@@ -11,6 +11,7 @@ import {
 } from "../goal/intent-schemas.js";
 import type { ModelAssessment } from "../goal/model-assessment.js";
 import { SetupError } from "../host/setup-error.js";
+import type { PersonWish } from "./goal-approval.js";
 import { readRecords, writeRecord, type EngineRecords } from "./engine-records.js";
 import { askQuestions, personAnswers } from "./person-questions.js";
 import { PhaseDriver } from "./phase-driver.js";
@@ -38,6 +39,8 @@ export type IntentInput = PhaseWork & {
   readonly assessment: ModelAssessment;
 };
 
+const decisionFiles = [decisionsFile, intentFile];
+
 export type IntentEnd = {
   /** Why the goal is not ready for a person's approval; null when it is. */
   readonly reason: string | null;
@@ -56,12 +59,14 @@ type Node = (typeof nodes)[number];
  * research and decide, each done by jobs with GSD Path's own instructions and closed by its gate.
  * What only a person can say is laid into the records as a question (`person-questions.ts`). It ends
  * where the person has to approve the goal, and never goes on by itself. Each phase is a checkpoint,
- * and each may run twice.
+ * and each may run twice. With a person's `wish` it changes the intent and the decisions of a goal
+ * that went through them, and nothing else.
  */
 export async function defineGoal(
   dependencies: PhaseDependencies,
   input: IntentInput,
   signal: AbortSignal,
+  wish: PersonWish | null = null,
 ): Promise<IntentEnd> {
   const { engine, now, log } = dependencies;
   const { goal, assessment, project, records } = input;
@@ -167,15 +172,16 @@ export async function defineGoal(
 
   /** Runs the one job of a phase that may ask; `check` is what its files have to pass. */
   const write = async (
-    node: "define" | "decide",
+    node: "define" | "decide" | "change",
+    asked: IntentQuestion,
     position: Position,
     paths: readonly string[],
     check: (output: Asking) => Promise<string[]>,
   ): Promise<Change> => {
     const head = await driver.head();
     const job = {
-      ...request({ kind: node }, node, head, position.findings),
-      kind: `goal-${node}` as const,
+      ...request(asked, wish === null ? node : `change-${wish.id}`, head, position.findings),
+      kind: node === "define" ? ("goal-define" as const) : ("goal-decide" as const),
       schema: AskingSchema,
       validate: validateAsking,
     };
@@ -217,18 +223,24 @@ export async function defineGoal(
   const define = async (position: Position): Promise<Change> => {
     requireAnswers(position);
     if ((await enter("define", "inspect")) === "done") return passed("research");
-    const change = await write("define", position, [intentFile], async ({ research }) => {
-      const questions = researchQuestions(readRecords(project)[intentFile]!);
-      if (questions.length !== research.length)
-        return [
-          `the intent has ${questions.length} questions tagged [RESEARCH], and research names ` +
-            `the dimensions of ${research.length}`,
-        ];
-      if (new Set(questions).size < questions.length)
-        return ["the intent asks the same [RESEARCH] question twice"];
-      writeRecord(project, handoffFile, researchHandoff(questions, research));
-      return gapOf("intent");
-    });
+    const change = await write(
+      "define",
+      { kind: "define" },
+      position,
+      [intentFile],
+      async ({ research }) => {
+        const questions = researchQuestions(readRecords(project)[intentFile]!);
+        if (questions.length !== research.length)
+          return [
+            `the intent has ${questions.length} questions tagged [RESEARCH], and research names ` +
+              `the dimensions of ${research.length}`,
+          ];
+        if (new Set(questions).size < questions.length)
+          return ["the intent asks the same [RESEARCH] question twice"];
+        writeRecord(project, handoffFile, researchHandoff(questions, research));
+        return gapOf("intent");
+      },
+    );
     if (!isDone(change)) return change;
     // GSD Path takes a milestone's name with no other event. Its approval comes after the decisions.
     await driver.move("milestone intent approved", "define", "done", signal, {
@@ -286,7 +298,7 @@ export async function defineGoal(
   const decide = async (position: Position): Promise<Change> => {
     requireAnswers(position);
     if ((await enter("decide", "research")) === "done") return passed("over");
-    const change = await write("decide", position, [decisionsFile, intentFile], () =>
+    const change = await write("decide", { kind: "decide" }, position, decisionFiles, () =>
       gapOf("intent", "decide"),
     );
     if (!isDone(change)) return change;
@@ -295,12 +307,28 @@ export async function defineGoal(
     return { ...change, ...passed("over") };
   };
 
-  const { position, missing } = await start("intent", "inspect", {
-    inspect,
-    define,
-    research,
-    decide,
-  });
+  const change = async (position: Position): Promise<Change> => {
+    requireAnswers(position);
+    const { said: words, intent, decisions } = wish!;
+    const asked = { kind: "change", said: words } as const;
+    const changed = await write("change", asked, position, decisionFiles, async () => {
+      const files = readRecords(project);
+      const isSame = (path: string, shown: string) =>
+        files[path]!.replaceAll("\r\n", "\n") === shown;
+      if (isSame(intentFile, intent) && isSame(decisionsFile, decisions))
+        return ["neither file differs from what the person saw"];
+      const gap = await driver.changedGap(signal);
+      return gap === null ? [] : [`GSD Path's check failed: ${gap}`];
+    });
+    if (!isDone(changed)) return changed;
+    log(`The goal ${goal.name} was changed and waits for a person's approval.`);
+    return { ...changed, ...passed("over") };
+  };
+
+  const { position, missing } =
+    wish === null
+      ? await start("intent", "inspect", { inspect, define, research, decide })
+      : await start(`change-${wish.id}`, "change", { change });
   const { spentMs, jobs, questions, reason } = position;
   const open = missing === null ? [] : questions.filter(({ question }) => !said.has(question));
   askQuestions(records, open);
