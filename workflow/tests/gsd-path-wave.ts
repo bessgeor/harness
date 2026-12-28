@@ -151,6 +151,8 @@ export async function wave(replies: GoalReplies = {}, scripts: WaveScripts = {})
     git("commit", "-q", "-m", `changes ${path}`);
   };
   return {
+    /** What a build of the whole plan is given, but for the engine's own. */
+    dependencies, shared, root,
     agents, lines, waits, host, widened, request, land, commit, git,
     folder: sources,
     proofs: join(root, "proofs"),
@@ -159,9 +161,9 @@ export async function wave(replies: GoalReplies = {}, scripts: WaveScripts = {})
     build: (given: TaskRequest, signal = new AbortController().signal) =>
       taskBuilder(dependencies, shared)(given, signal),
     /** Checks what the tasks make together, with a new checker. */
-    check: (tasks: readonly string[], number = 1) =>
+    check: (tasks: readonly string[], number = 1, isReviewed = false) =>
       waveChecker(dependencies, shared)(
-        { wave: number, folder: sources, commit: git("rev-parse", "HEAD"), tasks },
+        { wave: number, folder: sources, commit: git("rev-parse", "HEAD"), tasks, isReviewed },
         new AbortController().signal,
       ),
   };
