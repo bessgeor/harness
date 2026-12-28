@@ -8,7 +8,13 @@ import {
   type CoverageGoal,
   type SourceGoal,
 } from "../src/goal/goal-file.js";
-import type { ClosureRequest, GoalHost, TestOutcome, TestRequest } from "../src/goal/goal-host.js";
+import type {
+  ClosureRequest,
+  GoalHost,
+  StepPlace,
+  TestOutcome,
+  TestRequest,
+} from "../src/goal/goal-host.js";
 import type { GoalPlan } from "../src/goal/goal-schemas.js";
 import type { ClosureReport } from "../src/goal/model-assessment.js";
 import type { GoalSteps } from "../src/graph/workflow-graph.js";
@@ -136,6 +142,8 @@ export type GoalScript = {
   readonly savesStatus?: (n: number) => 0 | 1 | 2 | undefined;
   /** The app that failed in a run with status 2; the desktop when absent. */
   readonly lostSide?: "candidate";
+  /** Where the `n`-th desktop work goes that asks for a place, from 1; here when absent. */
+  readonly place?: (n: number) => StepPlace;
 };
 
 /** The coverage of a case whose app on one side did not start. */
@@ -172,6 +180,8 @@ export class FakeGoalHost implements GoalHost {
   readonly saves: string[] = [];
   readonly stopped: string[] = [];
   readonly closures: string[] = [];
+  /** The commits whose desktop work asked for a place. */
+  readonly places: string[] = [];
   prepared = 0;
 
   constructor(
@@ -182,6 +192,11 @@ export class FakeGoalHost implements GoalHost {
 
   async prepare(): Promise<void> {
     this.prepared++;
+  }
+
+  async place(commit: string): Promise<StepPlace> {
+    this.places.push(commit);
+    return this.script.place?.(this.places.length) ?? "here";
   }
 
   async closure(request: ClosureRequest): Promise<ClosureReport | string> {

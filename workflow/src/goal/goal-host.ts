@@ -8,7 +8,9 @@ import type { WorkflowPaths } from "../paths.js";
 import type { AttemptBuild } from "../repair/attempt-host.js";
 import { fingerprintFiles } from "../steps/fingerprint.js";
 import { readDocument } from "../steps/read-document.js";
-import type { LevelCapture } from "../widening/level-capture.js";
+import { remotelyOrHere } from "../remote-desktop/remote-desktop.js";
+import type { RunOptions } from "../options/run-options.js";
+import type { LevelCapture, RemoteWork } from "../widening/level-capture.js";
 import type { SourceGoal } from "./goal-file.js";
 import { closureArguments, ClosureReportSchema, type ClosureReport } from "./model-assessment.js";
 
@@ -29,6 +31,8 @@ export type TestRequest = {
   readonly desktop: boolean;
   /** Which of its tests run, as `dotnet test --filter` takes it; all without one. */
   readonly filter?: string;
+  /** The commit of the source, for a run on a remote machine. */
+  readonly remoteCommit?: string;
   /** Where logs and results go; the desktop lanes must see it at the same path. */
   readonly folder: string;
   readonly signal?: AbortSignal;
@@ -50,8 +54,13 @@ export type TestOutcome =
       readonly names?: readonly string[];
     };
 
+/** The machine that does a step's desktop work, all of it. */
+export type StepPlace = "here" | "remote";
+
 /** The host work of a goal's steps. */
 export interface GoalHost {
+  /** Where desktop work with the app of `commit` goes: here while a desktop is free, else elsewhere. */
+  place(commit: string, options: RunOptions, signal?: AbortSignal): Promise<StepPlace>;
   /** Builds the tool that reads the compiled model. */
   prepare(signal?: AbortSignal): Promise<void>;
   /**
@@ -159,6 +168,11 @@ export function buildErrors(log: string): string {
   return text.length <= shownLog ? text : `${text.slice(0, shownLog)}\n[cut]`;
 }
 
+/** Remote machines for the desktop work of a step, and whether this one's desktop is free. */
+export type GoalElsewhere = RemoteWork & {
+  readonly isFree: (signal?: AbortSignal) => Promise<boolean>;
+};
+
 /** The goal's work on this machine: the dotnet tools in the CPU pool, windows on a desktop lane. */
 export class ProcessGoalHost implements GoalHost {
   constructor(
@@ -167,7 +181,17 @@ export class ProcessGoalHost implements GoalHost {
     readonly build: AttemptBuild,
     readonly capture: LevelCapture,
     private readonly stopStrayApps: (folder: string) => void = stopAppsUnder,
+    private readonly elsewhere: GoalElsewhere | null = null,
   ) {}
+
+  async place(commit: string, options: RunOptions, signal?: AbortSignal): Promise<StepPlace> {
+    if (this.elsewhere === null || (await this.elsewhere.isFree(signal))) return "here";
+    const { desktop, log } = this.elsewhere;
+    const blocker = desktop.blocker(commit, options);
+    if (blocker === null) return "remote";
+    log(`The desktop is taken, and no remote machine can do the work: ${blocker}.`);
+    return "here";
+  }
 
   private tool(name: string): string {
     return join(this.paths.harnessRoot, "parity", "src", name);
@@ -239,7 +263,19 @@ export class ProcessGoalHost implements GoalHost {
     this.stopStrayApps(source);
   }
 
-  async test(request: TestRequest): Promise<TestOutcome> {
+  test(request: TestRequest): Promise<TestOutcome> {
+    const { remoteCommit } = request;
+    if (this.elsewhere === null || remoteCommit === undefined) return this.testHere(request);
+    const { desktop, log } = this.elsewhere;
+    return remotelyOrHere(
+      request.label,
+      () => desktop.test(request, remoteCommit),
+      () => this.testHere(request),
+      log,
+    );
+  }
+
+  private async testHere(request: TestRequest): Promise<TestOutcome> {
     const { label, folder, signal } = request;
     const name = basename(request.project, ".csproj");
     const project = join(request.source, request.project);

@@ -19,6 +19,7 @@ import { SetupError } from "../host/setup-error.js";
 import { usesFixChanges, type RunOptions } from "../options/run-options.js";
 import { judgeNarrowCheck, type AttemptBuild } from "../repair/attempt-host.js";
 import type { CheckExecution, ClusterRepair } from "../repair/cluster-repair.js";
+import { machineOf } from "../remote-desktop/remote-request.js";
 import { requireCoveredCases } from "../steps/capture-step.js";
 import type { InputFingerprints } from "../steps/input-fingerprints.js";
 import { readDocument } from "../steps/read-document.js";
@@ -27,7 +28,7 @@ import { AcceptedBranch, promote } from "./accepted-branch.js";
 import { afterRetake, attribute, BaselineIndex, blocks, key, readResults, type Finding } from "./attribution.js";
 import type { AcceptedState, ClusterWidening, LevelResult, WideningStage, WideningUpdate } from "./cluster-widening.js";
 import { levelSelection, nextLevel, type LevelName } from "./ladder.js";
-import type { LevelCapture } from "./level-capture.js";
+import type { LevelCapture, LevelCaptureRequest } from "./level-capture.js";
 import { describeWidening, wideningDocument, writeJson } from "./widening-report.js";
 import { adapter } from "../adapter.js";
 
@@ -75,6 +76,8 @@ export type WideningInput = {
   readonly fingerprints: InputFingerprints;
   readonly widening: ClusterWidening;
   readonly accepted: AcceptedState;
+  /** Whether a remote machine captures; every picture is then taken there, and compared only with others of its environment. */
+  readonly isRemote?: boolean;
   readonly signal?: AbortSignal;
 };
 
@@ -89,6 +92,12 @@ export const maximumLevelRetake = 20;
 
 /** At most this many times: a text cursor or a clock differs in one capture of two or three, a difference the patch brings in every one. */
 export const maximumLevelRetakes = 3;
+
+/**
+ * How often the baseline of a level run is captured until its machine has the level run's environment: while GitHub brings
+ * out an update of Windows, its machines differ.
+ */
+export const maximumBaselineTries = 3;
 
 const executable = (build: string) => join(build, "bin", adapter.executable);
 
@@ -229,10 +238,26 @@ export class WideningService {
   }
 
   /** Fails when an input the pixels depend on is not the one the thread started with: its level runs would differ from the baselines for that reason. */
-  private async requireSameInputs(input: WideningInput, label: string): Promise<void> {
+  private async requireSameInputs(input: WideningInput, label: string, isHere = input.isRemote !== true): Promise<void> {
     const changed = [...await this.dependencies.inputs.changed(input.options, input.fingerprints)];
-    if (await this.dependencies.inputs.environment(input.signal) !== input.fingerprints.environment) changed.push("environment");
+    // A remote machine names its environment with each run.
+    if (isHere && await this.dependencies.inputs.environment(input.signal) !== input.fingerprints.environment) changed.push("environment");
     if (changed.length > 0) throw new SetupError(`${label}: inputs changed since the thread started (${changed.join(", ")}); start a new thread.`);
+  }
+
+  /**
+   * A capture with the build of `commit`, on a remote machine when the widening is remote. When none answered, this
+   * machine took it, whose environment is then looked at too.
+   */
+  private async captured(input: WideningInput, commit: string | undefined, request: LevelCaptureRequest) {
+    const isRemote = input.isRemote === true && commit !== undefined;
+    await this.requireSameInputs(input, request.label, !isRemote);
+    const signal = input.signal === undefined ? {} : { signal: input.signal };
+    const ran = await this.dependencies.capture({ ...request, ...signal, ...(isRemote ? { remoteCommit: commit } : {}) });
+    const machine = machineOf(ran.runFolder);
+    if (isRemote && machine === null) await this.requireSameInputs(input, request.label, true);
+    requireCoveredCases(request.label, ran.runFolder, request.cases);
+    return { ...judgeNarrowCheck(ran.status, ran.runFolder).execution, machine };
   }
 
   /** The next step of a widening that is not verified or failed: the widened candidate first, then one level. */
@@ -302,12 +327,8 @@ export class WideningService {
       this.dependencies.log(`${label}: nothing new to capture.`);
       result = { level, ...selection, run: null, baseline: null, findings: [], outcome: "nothing-new", reason: null, executionFailure: false };
     } else {
-      const signal = input.signal === undefined ? {} : { signal: input.signal };
-      await this.requireSameInputs(input, label);
-      const ran = await this.dependencies.capture({ label, ...selection, candidateExecutable: executable(join(widening.folder, "build")), options, ...signal });
-      requireCoveredCases(label, ran.runFolder, selection.cases);
-      const run = judgeNarrowCheck(ran.status, ran.runFolder).execution;
-      const judged = await this.judge(input, label, level, run, accepted);
+      const { machine, ...run } = await this.captured(input, widening.goal?.commit, { label, ...selection, candidateExecutable: executable(join(widening.folder, "build")), options });
+      const judged = await this.judge(input, label, level, run, accepted, machine);
       accepted = judged.accepted;
       result = { level, ...selection, run, ...judged.result };
     }
@@ -323,7 +344,7 @@ export class WideningService {
    * Attributes a level run's failing rows, capturing the accepted build first for rows without a baseline. Rows that
    * would fail the level are captured again, both sides live, up to `maximumLevelRetakes` times before they do.
    */
-  private async judge(input: WideningInput, label: string, level: LevelName, run: CheckExecution, start: AcceptedState): Promise<{ result: Omit<LevelResult, "level" | "cases" | "captures" | "run">; accepted: AcceptedState }> {
+  private async judge(input: WideningInput, label: string, level: LevelName, run: CheckExecution, start: AcceptedState, machine: string | null): Promise<{ result: Omit<LevelResult, "level" | "cases" | "captures" | "run">; accepted: AcceptedState }> {
     let accepted = start;
     const lost = (execution: CheckExecution, what: string) => ({
       result: { baseline: what === "baseline capture" ? execution : null, findings: [], outcome: "failed" as const, executionFailure: true,
@@ -333,36 +354,54 @@ export class WideningService {
     if (run.status === 2 || !run.coverageValid) return lost(run, "level run");
     const failing = readResults(run.runFolder).results.filter((row) => !row.passed).map((row) => ({ runFolder: run.runFolder, row }));
     const targets = new Set(input.widening.targets);
-    const index = new BaselineIndex(accepted.baselineRuns, accepted.clearedRows);
+    const isAlike = (runFolder: string) => machineOf(runFolder) === machine;
+    const index = new BaselineIndex(accepted.baselineRuns.filter(isAlike), accepted.clearedRows?.filter((row) => isAlike(row.runFolder)));
     const missing = failing.filter((found) => !targets.has(key(found.row.case, found.row.capture)) && index.find(found.row.case, found.row.capture) === null);
     let baseline: CheckExecution | null = null;
     if (missing.length > 0) {
       accepted = await this.acceptedBuild(`widen ${input.widening.clusterId}`, input.threadId, accepted, input.signal);
       const cases = [...new Set(missing.map((found) => found.row.case))];
-      await this.requireSameInputs(input, `${label} baseline`);
-      const ran = await this.dependencies.capture({
-        label: `${label} baseline`, cases, captures: [...new Set(missing.map((found) => found.row.capture))],
-        candidateExecutable: executable(accepted.build!), options: input.options, ...(input.signal === undefined ? {} : { signal: input.signal }),
-      });
-      requireCoveredCases(`${label} baseline`, ran.runFolder, cases);
-      baseline = judgeNarrowCheck(ran.status, ran.runFolder).execution;
-      if (baseline.status === 2 || !baseline.coverageValid) return lost(baseline, "baseline capture");
-      accepted = { ...accepted, baselineRuns: [...accepted.baselineRuns, ran.runFolder] };
-      index.add(ran.runFolder);
+      for (let attempt = 1; ; attempt++) {
+        const ran = await this.captured({ ...input, isRemote: machine !== null }, acceptedCommit(accepted), {
+          label: `${label} baseline`, cases, captures: [...new Set(missing.map((found) => found.row.capture))],
+          candidateExecutable: executable(accepted.build!), options: input.options,
+        });
+        const { machine: other, ...execution } = ran;
+        baseline = execution;
+        if (baseline.status === 2 || !baseline.coverageValid) return lost(baseline, "baseline capture");
+        if (other === machine) break;
+        this.dependencies.log(`${label} baseline: ${ran.runFolder} was taken in another environment than ${run.runFolder}.`);
+        if (attempt === maximumBaselineTries) {
+          const reason = `execution failure in the baseline capture: no machine with the environment of the level run took it in ${attempt} tries`;
+          return { result: { baseline, findings: [], outcome: "failed", executionFailure: true, reason }, accepted };
+        }
+      }
+      accepted = { ...accepted, baselineRuns: [...accepted.baselineRuns, baseline.runFolder] };
+      index.add(baseline.runFolder);
     }
     const threshold = readResults(run.runFolder).threshold;
     let findings: Finding[] = failing.map((found) => attribute(found, targets, index.find(found.row.case, found.row.capture), threshold));
     const retakes: CheckExecution[] = [];
-    while (retakes.length < maximumLevelRetakes) {
-      const retake = await this.retakeOf(input, `${label} retake ${retakes.length + 1}`, findings);
+    let foreign = 0;
+    while (retakes.length - foreign < maximumLevelRetakes && foreign < maximumLevelRetakes) {
+      const retake = await this.retakeOf(input, `${label} retake ${retakes.length + 1}`, findings, machine);
       if (retake === null) break;
       retakes.push(retake);
       // A retake with execution failures shows nothing: it is reported, and the rows stay as they are.
+      // One in another environment says nothing about the level run, and another one is taken for it.
+      if (!isAlike(retake.runFolder)) {
+        foreign++;
+        continue;
+      }
       if (retake.status === 2 || !retake.coverageValid) continue;
       const rows = new Map(readResults(retake.runFolder).results.map((row) => [key(row.case, row.capture), { runFolder: retake.runFolder, row }]));
       findings = findings.map((finding) => afterRetake(finding, rows.get(key(finding.case, finding.capture)) ?? null, index.find(finding.case, finding.capture), threshold));
     }
     const blocking = findings.filter(blocks);
+    if (blocking.length > 0 && foreign > 0 && foreign === retakes.length) {
+      const reason = `execution failure in the retakes: no machine with the environment of the level run took one in ${foreign} tries`;
+      return { result: { baseline, retakes, findings, outcome: "failed", executionFailure: true, reason }, accepted };
+    }
     return {
       result: {
         baseline, retakes, findings, outcome: blocking.length === 0 ? "passed" : "failed", executionFailure: false,
@@ -373,18 +412,16 @@ export class WideningService {
   }
 
   /** Captures the findings that would fail the level again; null when none would, or they are too many to be one-offs. */
-  private async retakeOf(input: WideningInput, label: string, findings: readonly Finding[]): Promise<CheckExecution | null> {
+  private async retakeOf(input: WideningInput, label: string, findings: readonly Finding[], machine: string | null): Promise<CheckExecution | null> {
     const blocking = findings.filter(blocks);
     if (blocking.length === 0 || blocking.length > maximumLevelRetake) return null;
     const cases = [...new Set(blocking.map((finding) => finding.case))];
-    await this.requireSameInputs(input, label);
-    const ran = await this.dependencies.capture({
+    const { machine: _, ...execution } = await this.captured({ ...input, isRemote: machine !== null }, input.widening.goal?.commit, {
       label, cases, captures: [...new Set(blocking.map((finding) => finding.capture))], candidateExecutable: executable(join(input.widening.folder, "build")),
       // A cached canonical capture may itself be the odd one out.
-      options: { ...input.options, canonicalCache: null }, ...(input.signal === undefined ? {} : { signal: input.signal }),
+      options: { ...input.options, canonicalCache: null },
     });
-    requireCoveredCases(label, ran.runFolder, cases);
-    return judgeNarrowCheck(ran.status, ran.runFolder).execution;
+    return execution;
   }
 
   /** The accepted build: the promoted attempt's, or the snapshot built once into `widening/accepted/`. */

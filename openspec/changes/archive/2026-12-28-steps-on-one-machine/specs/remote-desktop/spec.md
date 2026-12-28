@@ -1,0 +1,41 @@
+## ADDED Requirements
+
+### Requirement: A step's desktop work goes to one place
+With `remoteDesktop` in the local profile, a goal step SHALL choose where its desktop work is done each time a change of it is to be proved: on this machine while one of its desktop lanes is neither paused nor held, else on remote machines. The window tests, the saved characters and every level, baseline and retake of its comparison SHALL then be done there. The tests before a goal's first step SHALL choose in the same way. At most `atOnce` pieces of work of this machine SHALL be remote at a time. Without the entry all desktop work SHALL stay on this machine. The work SHALL also stay here, and the log say why, when the step's commit has no workflow for it, when GitHub lacks the harness's commit or it was edited here, or when the project's committed settings overlay says otherwise than this machine's.
+
+#### Scenario: The desktop is free
+- **WHEN** a step's change is reviewed and the desktop lane is free
+- **THEN** the step is proved on this machine
+
+#### Scenario: A person uses the PC
+- **WHEN** the desktop lane is paused
+- **THEN** the step's window tests, saves and comparison run on remote machines, one after another
+
+#### Scenario: Other settings
+- **WHEN** the desktop is taken and the local overlay enables another sourcebook than the committed one
+- **THEN** the step waits for the desktop, and the log names the settings file
+
+### Requirement: A piece of remote work is whole and leaves nothing behind
+Each piece SHALL run on one machine, from one pushed commit that holds the source, the request and the case file, with the harness at the commit that runs here. Its answer SHALL name the request and the machine's environment, which SHALL be the same before and after the work. The pushed branch SHALL be deleted when the piece ended, and a run still going SHALL be cancelled when the work is stopped. A failed run, a missing or incomplete answer, or one of another request SHALL count as no result: never as a passed or failed check. The piece SHALL then be started once more, and after that be done on this machine.
+
+#### Scenario: GitHub loses a run
+- **WHEN** the run of a level ends as failed twice
+- **THEN** the log names both, and the level is captured on this machine
+
+#### Scenario: The app differs
+- **WHEN** a remote level shows a new difference
+- **THEN** the run's folder is brought here, and the step goes back to its developer with the pictures
+
+### Requirement: Pictures of different environments are not compared
+A run of a remote machine SHALL carry its environment. A level's rows SHALL be judged only against baselines and retakes of the same environment. A baseline taken in another one SHALL be taken again, at most three times in all; without one the step SHALL end as an execution failure that does not count against its change.
+
+#### Scenario: Windows is updated between two runs
+- **WHEN** a level ran before an update and three baseline runs after it
+- **THEN** the step ends as an execution failure, and no attribution is made
+
+### Requirement: Stored pictures of the original are proven
+Remote machines SHALL get stored pictures of the original only from a job on the project's default branch. It SHALL take every case that has none twice with the released executable, whose hash is the same before and after, and SHALL store a case only when both takes ran to their end and no pixel differs. A case without stored pictures SHALL be named, and SHALL run the original live in a step.
+
+#### Scenario: A picture varies
+- **WHEN** two takes of a case differ in one pixel
+- **THEN** the case is not stored, and the job names it

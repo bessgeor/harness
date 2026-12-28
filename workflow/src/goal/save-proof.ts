@@ -46,6 +46,8 @@ export type SavesRequest = {
   readonly suite: readonly PlannedCase[];
   readonly executable: string;
   readonly options: RunOptions;
+  /** The commit the executable was built from, for a run on a remote machine. */
+  readonly remoteCommit?: string;
   readonly signal?: AbortSignal;
 };
 
@@ -76,6 +78,7 @@ export async function runSaves(
     captures: null,
     candidateExecutable: request.executable,
     options: { ...options, caseFile, canonicalCache: null },
+    ...(request.remoteCommit === undefined ? {} : { remoteCommit: request.remoteCommit }),
     ...(request.signal === undefined ? {} : { signal: request.signal }),
   });
   const coverage = readDocument(join(runFolder, "coverage.json"), ExecutionCoverageSchema);

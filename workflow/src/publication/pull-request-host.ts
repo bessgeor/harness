@@ -48,7 +48,7 @@ export interface PullRequestHost {
 const remote = "origin";
 const commandTimeoutMilliseconds = 120_000;
 /** Git and the credential manager fail instead of waiting for an answer nobody gives, and a stalled transfer ends. */
-const unattendedGit = { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GIT_HTTP_LOW_SPEED_LIMIT: "1", GIT_HTTP_LOW_SPEED_TIME: "60" };
+export const unattendedGit = { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GIT_HTTP_LOW_SPEED_LIMIT: "1", GIT_HTTP_LOW_SPEED_TIME: "60" };
 
 const PullRequestSchema = z.object({
   number: z.number().int(), url: z.string(), state: z.enum(["OPEN", "MERGED", "CLOSED"]), headRefName: z.string(), headRefOid: z.string(), baseRefName: z.string(), body: z.string(),

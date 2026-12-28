@@ -2,8 +2,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
+import { noteMachine } from "../src/remote-desktop/remote-request.js";
 import type { AttemptBuild, AttemptBuildRequest } from "../src/repair/attempt-host.js";
 import type { LevelCapture, LevelCaptureRequest } from "../src/widening/level-capture.js";
+
+/** A made-up environment fingerprint. */
+export const environmentOf = (letter: string) => letter.repeat(64);
 
 const examples = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "contracts", "examples");
 
@@ -24,6 +28,8 @@ export type WideningScript = {
   readonly solvesOthers?: boolean;
   /** The exit status of a capture, or "hang" to run until its signal stops it; by default 1 with a failing row, else 0. */
   readonly status?: (request: LevelCaptureRequest, baseline: boolean) => 0 | 1 | 2 | "hang" | undefined;
+  /** The environment of the remote machine that takes the `n`-th capture, from 1, or null when none answers; by default always the same. */
+  readonly machine?: (request: LevelCaptureRequest, n: number) => string | null;
   /** Cases a run covers besides the requested ones, as the runner does when a case name matches another fixture's file name. */
   readonly alsoCovered?: (request: LevelCaptureRequest, baseline: boolean) => readonly string[];
 };
@@ -74,6 +80,10 @@ export class FakeWideningHost {
     coverage.invalidReasons = exit === 2 ? ["failure:build-alpha/candidate"] : [];
     coverage.cases = [...request.cases, ...(this.script.alsoCovered?.(request, baseline) ?? [])].map((name) => ({ ...coverage.cases[0]!, case: name }));
     writeFileSync(join(runFolder, "coverage.json"), JSON.stringify(coverage));
+    if (request.remoteCommit !== undefined) {
+      const machine = this.script.machine === undefined ? environmentOf("a") : this.script.machine(request, this.captures.length);
+      if (machine !== null) noteMachine(runFolder, machine);
+    }
     return { status: exit, runFolder };
   };
 
