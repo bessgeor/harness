@@ -37,6 +37,7 @@ import { controlFilePauses, hostLanePool } from "./lanes/host-lanes.js";
 import { laneDefinitions } from "./lanes/lane-settings.js";
 import { startAgentWithRider } from "./lanes/rider-dispatch.js";
 import { delay } from "./host/desktop-lane.js";
+import { readControl } from "./loop/loop-control.js";
 import { stopAppsUnder } from "./host/stray-apps.js";
 import { gitHubDesktop } from "./remote-desktop/host-remote-desktop.js";
 import { RoundDesktop } from "./remote-desktop/round-desktop.js";
@@ -111,8 +112,16 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
     : new ProjectGoalHost(paths, host, adapter.commands!, levelCapture);
   const casePlan = (caseFile: string, cases: readonly string[], captures: readonly string[]) =>
     (hasOriginal(adapter) ? planCases(caseFile, cases, captures) : { cases: [], excluded: [] });
-  const steps = new HostSteps(paths, host,
-    new CaptureStep({ paths, host, store: stepStore, log, now, createScratchFolder, changedInputs, ...(round === null ? {} : { round }) }),
+  const { loopFolder } = composition;
+  const batches = profile.remoteDesktop?.batchesPerRound ?? 1;
+  const sideBySide = round === null || batches === 1 ? {} : {
+    sideBySide: {
+      batches, delay, furtherPlace: () => round.furtherPlace(), isFree: (stop?: AbortSignal) => lanes.isFree(stop, 1),
+      isPaused: () => loopFolder !== undefined && readControl(loopFolder).paused,
+    },
+  };
+  const captureStep = new CaptureStep({ paths, host, store: stepStore, log, now, createScratchFolder, changedInputs, ...(round === null ? {} : { round }), ...sideBySide });
+  const steps = new HostSteps(paths, host, captureStep,
     new CompareStep({ paths, compare: pooledPictures(paths, host), store: stepStore, log, now, changedInputs }), stepStore, now, createScratchFolder, goalHost, round);
 
   // Diagnosis and repair share the model pools and the count of quota waits.
@@ -203,7 +212,8 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
       now,
       ...(signal === undefined ? {} : { signal }),
     };
-    return { run: (command, request = {}) => runWorkflow(command, dependencies, request), progress: (threadId) => threadProgress(graph, threadId, dependencies.threadTraces), close };
+    const run: ComposedWorkflow["run"] = (command, request = {}) => runWorkflow(command, dependencies, request).finally(() => captureStep.stop());
+    return { run, progress: (threadId) => threadProgress(graph, threadId, dependencies.threadTraces), close };
   } catch (error) {
     close();
     throw error;

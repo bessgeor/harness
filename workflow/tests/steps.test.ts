@@ -11,11 +11,13 @@ import { fixtureAgents } from "./agent-fixtures.js";
 import { fixtureCaseFile, planCases, type PlannedCase } from "../src/cases/case-plan.js";
 import { startOptions, suiteFileName } from "../src/cases/suite.js";
 import { parseArguments } from "../src/options/arguments.js";
+import { delay } from "../src/host/desktop-lane.js";
 import type { HostCommand, HostRunner } from "../src/host/host-runner.js";
 import { SetupError } from "../src/host/setup-error.js";
 import type { RunOptions } from "../src/options/run-options.js";
 import { workflowPaths } from "../src/paths.js";
-import { CaptureStep, remoteBatch, type CaptureDependencies } from "../src/steps/capture-step.js";
+import { CaptureStep, type CaptureDependencies } from "../src/steps/capture-step.js";
+import { remoteBatch } from "../src/steps/side-by-side.js";
 import type { ComparePicturesRequest, PicturesStatus } from "../src/blocks/compare-pictures.js";
 import { CompareStep, requireCurrentReport, type CompareDependencies } from "../src/steps/compare-step.js";
 import { sha256File } from "../src/steps/fingerprint.js";
@@ -117,7 +119,7 @@ class FakeHost implements HostRunner {
   };
 }
 
-function setup(root = scratch(), round?: CaptureDependencies["round"]) {
+function setup(root = scratch(), round?: CaptureDependencies["round"], sideBySide?: CaptureDependencies["sideBySide"]) {
   const host = new FakeHost(root);
   const lines: string[] = [];
   const dependencies = {
@@ -127,7 +129,7 @@ function setup(root = scratch(), round?: CaptureDependencies["round"]) {
   let apps = { ...fingerprints };
   const changedInputs = async (_paths: unknown, _options: unknown, expected: InputFingerprints, names: readonly ChangeableInput[]) =>
     names.filter((name) => apps[name] !== expected[name]);
-  const capture = new CaptureStep({ ...dependencies, createScratchFolder, changedInputs, ...(round === undefined ? {} : { round }) });
+  const capture = new CaptureStep({ ...dependencies, createScratchFolder, changedInputs, ...(round === undefined ? {} : { round }), ...(sideBySide === undefined ? {} : { sideBySide }) });
   const compare = new CompareStep({ ...dependencies, compare: host.compare, changedInputs });
   const context = (mode: StepMode = "run", threadId = "t1", runOptions: RunOptions = options): StepContext =>
     ({ threadId, options: runOptions, fingerprints, mode });
@@ -427,7 +429,7 @@ test("captures that run together share one reading of the environment, and the n
   equal(host.environmentReads, 2);
 });
 /** A thread that only covers, with `count` cases, whose desktop a person uses; `status` is what each remote run ends with. */
-function covering(count: number, status: (name: string) => 0 | 1 | 2 | null) {
+function covering(count: number, status: (name: string) => 0 | 1 | 2 | null, sideBySide?: CaptureDependencies["sideBySide"]) {
   const root = scratch();
   const covers = { ...options, goal: { coverage: fixtureCoverageGoal } } as RunOptions;
   const batches: (readonly string[])[] = [];
@@ -459,7 +461,7 @@ function covering(count: number, status: (name: string) => 0 | 1 | 2 | null) {
       return { environment, app: "a".repeat(64), runs };
     },
   };
-  const run = setup(root, round);
+  const run = setup(root, round, sideBySide);
   const items = Array.from({ length: count }, (_, index) => ({ ...plannedCase(root), name: `case-${index}` }));
   const captureAll = async (thread: string, from: CaptureStep = run.capture) => {
     const outcomes = [];
@@ -499,6 +501,26 @@ test("two lanes share one remote run, and a case that no remote machine took is 
   const [outcome] = await silent.captureAll("t1");
   equal(outcome!.status, 1);
   equal(silent.host.commands.length, 1);
+});
+
+test("several batches and this machine capture a covering thread side by side, with a record of each case", async () => {
+  let isFree = true;
+  const run = covering(30, () => 0, {
+    batches: 2, isPaused: () => false, furtherPlace: () => () => undefined, delay: (_milliseconds, signal) => delay(5, signal),
+    isFree: async () => { const was = isFree; isFree = false; return was; },
+  });
+  const outcomes = await run.captureAll("t1");
+  deepStrictEqual(outcomes.map((outcome) => outcome.case), run.items.map((item) => item.name));
+  deepStrictEqual(run.batches.map((cases) => cases[0]), ["case-1", "case-11", "case-21"]);
+  equal(run.host.commands.length, 1);
+  deepStrictEqual(outcomes.map((outcome) => outcome.reusedFrom).filter((thread) => thread !== null), []);
+  const again = await run.captureAll("t2");
+  deepStrictEqual([run.batches.length, run.host.commands.length, new Set(again.map((outcome) => outcome.reusedFrom))], [3, 1, new Set(["t1"])]);
+  // A thread that repairs stays in its one place.
+  await run.capture.run(run.context("run", "t3"), { ...run.items[0]!, name: "other" }, []);
+  deepStrictEqual([run.batches.length, run.host.commands.length], [3, 2]);
+  run.setApps({ ...fingerprints, candidate: "other" });
+  await rejects(run.capture.run(run.context("run", "t4", run.covers), run.items[0]!), /Inputs changed/);
 });
 
 test("a thread that repairs in a remote place captures there with its own app, and never here", async () => {

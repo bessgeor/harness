@@ -151,6 +151,16 @@ test("without a profile, hypotheses, grades, repairs and reviews run on the Clau
   deepStrictEqual([configured.modelPool, configured.runBudgetMinutes, configured.executables], [3, 10, { claude: "c.exe", codex: null }]);
 });
 
+test("the profile says how much work remote machines get, in whole numbers", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "workflow-agents-")), "profile.json");
+  const read = (remoteDesktop: unknown) => {
+    writeFileSync(path, JSON.stringify({ remoteDesktop }));
+    return loadProfile({ PARITY_WORKFLOW_PROFILE: path }).remoteDesktop;
+  };
+  for (const part of [{ atOnce: 4 }, { atOnce: 5, batchesPerRound: 4 }]) deepStrictEqual(read(part), part);
+  for (const batchesPerRound of [0, 1.5, 17]) throws(() => read({ atOnce: 4, batchesPerRound }), SetupError);
+});
+
 test("the profile's agents part is validated strictly", () => {
   const path = join(mkdtempSync(join(tmpdir(), "workflow-agents-")), "profile.json");
   writeFileSync(path, JSON.stringify({ agents: { jobs: { hypothesis: { provider: "codex", effort: "high" } }, modelPool: 1 } }));
