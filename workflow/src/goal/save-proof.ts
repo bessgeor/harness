@@ -1,8 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { CaptureResultsSchema } from "../../../contracts/generated/typescript/parity-capture-results.js";
 import { ExecutionCoverageSchema } from "../../../contracts/generated/typescript/parity-execution-coverage.js";
 import { adapter } from "../adapter.js";
+import type { FileDifference, FilesComparer } from "../blocks/compare-files.js";
 import type { PlannedCase } from "../cases/case-plan.js";
 import { writeScenarioCaseFile, type ScenarioEntry } from "../discovery/scenario-cases.js";
 import { SetupError } from "../host/setup-error.js";
@@ -106,69 +107,67 @@ export async function runSaves(
 /** A path segment as the capture runner writes a case's folder. */
 const segment = (name: string) => name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_");
 
+/** Where one side saved a character, or null when it did not. */
 function saved(run: SavesRun, item: SavesRun["cases"][number], side: SavedSide): string | null {
   const path = join(run.runFolder, "characters", segment(item.name), side, item.file);
-  if (!existsSync(path)) return null;
-  const bytes = readFileSync(path);
-  const wide = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] !== 0 && bytes[1] === 0);
-  return normalSave(bytes.toString(wide ? "utf16le" : "utf8"));
+  return existsSync(path) ? path : null;
 }
 
-/**
- * A saved character with its generated IDs numbered in the order they appear, so two saves
- * compare.
- */
-export function normalSave(text: string): string {
-  const ids = new Map<string, string>();
-  return text
-    .replace(/^\ufeff/, "")
-    .replace(/\r\n/g, "\n")
-    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, (id) => {
-      const known = ids.get(id.toLowerCase()) ?? `id-${ids.size + 1}`;
-      ids.set(id.toLowerCase(), known);
-      return known;
-    });
-}
-
-/** The first lines two saves differ in, to show the developer. */
-function difference(expected: string, actual: string): string {
-  const [left, right] = [expected.split("\n"), actual.split("\n")];
-  let at = 0;
-  while (at < left.length && left[at] === right[at]) at++;
-  const show = (lines: string[]) =>
-    lines
-      .slice(Math.max(0, at - 1), at + 4)
-      .join("\n")
-      .slice(0, 600);
-  return `line ${at + 1}, expected:\n${show(left)}\nbut saved:\n${show(right)}`;
-}
+/** How saved files are compared, and where the runs of the comparison are kept. */
+export type SavesComparison = {
+  readonly compare: FilesComparer;
+  readonly folder: string;
+  readonly signal?: AbortSignal;
+};
 
 /**
  * The characters the build saved otherwise than the released app did; a file that is missing
  * differs.
  */
-export function differingSaves(run: SavesRun): { readonly name: string; readonly text: string }[] {
-  return run.cases.flatMap((item) => {
+export async function differingSaves(
+  run: SavesRun,
+  { compare, ...kept }: SavesComparison,
+): Promise<readonly FileDifference[]> {
+  const files = run.cases.map((item) => {
     const expected = saved(run, item, "canonical");
-    const actual = saved(run, item, "candidate");
     if (expected === null)
       throw new SetupError(`The released app saved no ${item.file} in ${run.runFolder}.`);
-    if (actual === null) return [{ name: item.name, text: "the build saved no file" }];
-    return expected === actual ? [] : [{ name: item.name, text: difference(expected, actual) }];
+    return { name: item.name, expected, actual: saved(run, item, "candidate") };
+  });
+  const pairs = files.flatMap(({ actual, ...file }) =>
+    actual === null ? [] : [{ ...file, actual }],
+  );
+  const texts = new Map(
+    (await compare({ ...kept, pairs })).map(({ name, text }) => [name, text]),
+  );
+  return files.flatMap(({ name, actual }) => {
+    const text = actual === null ? "the build saved no file" : texts.get(name);
+    return text === undefined ? [] : [{ name, text }];
   });
 }
 
 /** Of the characters named, those the build saved otherwise than the accepted build did. */
-export function changedSaves(
+export async function changedSaves(
   run: SavesRun,
   accepted: SavesRun,
   names: readonly string[],
-): string[] {
-  return run.cases
-    .filter(
-      (item) =>
-        names.includes(item.name) &&
-        saved(run, item, "candidate") !== saved(accepted, item, "candidate"),
+  { compare, ...kept }: SavesComparison,
+): Promise<readonly string[]> {
+  const files = run.cases
+    .filter(({ name }) => names.includes(name))
+    .map((item) => ({
+      name: item.name,
+      expected: saved(accepted, item, "candidate"),
+      actual: saved(run, item, "candidate"),
+    }));
+  const pairs = files.flatMap(({ name, expected, actual }) =>
+    expected === null || actual === null ? [] : [{ name, expected, actual }],
+  );
+  const changed = new Set((await compare({ ...kept, pairs })).map(({ name }) => name));
+  // A file that only one of the two builds saved is a change, one that neither saved is none.
+  return files
+    .filter(({ name, expected, actual }) =>
+      expected === null || actual === null ? expected !== actual : changed.has(name),
     )
-    .map((item) => item.name);
+    .map(({ name }) => name);
 }

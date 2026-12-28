@@ -265,7 +265,12 @@ export class GoalStepProof extends GoalStepBase {
         feedback: { source: "saves", text, folders: [run.runFolder] },
       };
     }
-    let differing = differingSaves(run);
+    const comparison = {
+      compare: this.dependencies.host.compareFiles,
+      folder: `${step.folder}-saves`,
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
+    };
+    let differing = await differingSaves(run, comparison);
     if (differing.length > 0) {
       // What the accepted build saves otherwise than the released app too is not this step's doing.
       const before = await this.savesBaseline(input, step, run.runFolder);
@@ -276,10 +281,11 @@ export class GoalStepProof extends GoalStepBase {
           reason: `the accepted build saved no baseline: ${before.reasons.join("; ").slice(0, 2000)}`,
         };
       baseline = before;
-      const changed = changedSaves(
+      const changed = await changedSaves(
         run,
         { runFolder: baseline.run, cases: run.cases },
         differing.map((item) => item.name),
+        comparison,
       );
       differing = differing.filter((item) => changed.includes(item.name));
     }
