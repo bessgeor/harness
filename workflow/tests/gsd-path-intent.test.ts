@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { QuotaWaiter } from "../src/diagnosis/quota-waiter.js";
 import type { PersonWish } from "../src/engine/goal-approval.js";
+import { DecidedSchema, validateDecided } from "../src/goal/intent-schemas.js";
 import { defineGoal } from "../src/engine/intent-loop.js";
 import { answerQuestions, askedQuestions } from "../src/engine/person-questions.js";
 import { assignments, researchHandoff, researchQuestions } from "../src/engine/research-handoff.js";
@@ -15,6 +16,7 @@ import {
   audit,
   auditFile,
   decisionsFile,
+  decided,
   evidence,
   intent,
   intentFile,
@@ -22,13 +24,16 @@ import {
   leaves,
   mapFile,
   plain,
+  shown,
+  usual,
+  usualResearch,
   wrote,
 } from "./gsd-path-intent-replies.js";
-import { newBeside } from "./gsd-path-project.js";
+import { decidedFiles, newBeside } from "./gsd-path-project.js";
 import { wave } from "./gsd-path-wave.js";
 
 const question = { question: "Keep old files?", why: "It adds a reader.", options: ["yes", "no"] };
-const asks: Reply = {
+const asks = {
   answer: { outcome: "ask", summary: "One is open.", questions: [question], research: [] },
 };
 
@@ -94,7 +99,7 @@ test("a new goal is inspected, defined, researched and decided, and stops for th
   const end = await run.define();
   equal(end.reason, null);
   deepEqual(end.questions, []);
-  equal(end.jobs.length, 6);
+  equal(end.jobs.length, 7);
   deepEqual(run.phase(), ["decide", "done"]);
   match(run.read(".project/STATE.md"), /^milestone: plain-model$/m);
   // The records name the project, not the copy that a job worked in.
@@ -103,17 +108,17 @@ test("a new goal is inspected, defined, researched and decided, and stops for th
   equal(run.read(intentFile).includes("[RESEARCH]"), false);
   deepEqual(
     run.calls.filter((call) => call.web).map((call) => call.kind),
-    ["goal-research", "goal-research"],
+    ["goal-research", "goal-research", "goal-research"],
   );
   // Run again, it does nothing.
   equal((await run.define()).reason, null);
-  equal(run.calls.length, 6);
+  equal(run.calls.length, 7);
 });
 
 test("a question waits for a person's answer, which the next job gets", async () => {
   const run = await goal({
     "goal-define": (call, attempt) =>
-      attempt === 1 ? asks : leaves(call, { [intentFile]: plain }, wrote()),
+      attempt === 1 ? asks : leaves(call, { [intentFile]: usual }, wrote(usualResearch)),
   });
   const first = await run.define();
   deepEqual(first.questions, [question]);
@@ -126,12 +131,14 @@ test("a question waits for a person's answer, which the next job gets", async ()
   run.say("No, never.");
   equal((await run.define()).reason, null);
   match(run.calls[3]!.prompt, /No, never\./);
-  // Nothing was left open, so nothing was researched.
+  // Nothing else was open, so only what every goal asks was researched.
   deepEqual(run.kinds(), [
     "goal-inspect",
     "goal-inspect",
     "goal-define",
     "goal-define",
+    "goal-research",
+    "goal-research",
     "goal-decide",
   ]);
 });
@@ -152,13 +159,13 @@ test("what a gate refuses is done again, and only that", async () => {
   equal((await run.define()).reason, null);
   deepEqual(run.kinds(), [
     ...["goal-inspect", "goal-inspect", "goal-inspect", "goal-inspect", "goal-define"],
-    ...["goal-research", "goal-research", "goal-research", "goal-decide"],
+    ...["goal-research", "goal-research", "goal-research", "goal-research", "goal-decide"],
   ]);
   equal(
     run.calls.slice(2, 4).some(({ prompt }) => /not audited: README\.md/.test(prompt)),
     true,
   );
-  match(run.calls[7]!.prompt, /this goal: pitfalls/);
+  match(run.calls[8]!.prompt, /this goal: pitfalls/);
 });
 
 test("an intent that stays wrong ends the work, as does an answered question asked again", async () => {
@@ -166,16 +173,47 @@ test("an intent that stays wrong ends the work, as does an answered question ask
     "goal-define": (call, attempt) =>
       attempt === 1
         ? leaves(call, { [intentFile]: intent }, wrote())
-        : leaves(call, { [intentFile]: plain.replace(/\| N1 .*\n/, "") }, wrote()),
+        : leaves(call, { [intentFile]: usual.replace(/\| N1 .*\n/, "") }, wrote(usualResearch)),
   });
   const end = await wrong.define();
   match(end.reason!, /define was refused 3 times: GSD Path's check failed/);
-  match(wrong.calls[3]!.prompt, /1 questions tagged \[RESEARCH\]/);
+  match(wrong.calls[3]!.prompt, /3 questions tagged \[RESEARCH\]/);
   deepEqual(wrong.phase(), ["define", "active"]);
   const again = await goal({ "goal-define": () => asks });
   equal((await again.define()).questions.length, 1);
   again.say("No.");
   match((await again.define()).reason!, /every question you asked has its answer/);
+});
+
+test("every goal asks for what lies outside the project, and its proof covers each criterion", async () => {
+  const run = await goal({
+    "goal-define": (call, attempt) =>
+      attempt === 1
+        ? leaves(call, { [intentFile]: plain }, wrote())
+        : intentReplies["goal-define"]!(call, attempt),
+    "goal-decide": (call, attempt) =>
+      attempt === 1
+        ? leaves(
+            call,
+            { [decisionsFile]: decidedFiles[decisionsFile]!, [intentFile]: plain },
+            { ...decided, shown: { ...shown, proof: [...shown.proof, shown.proof[0]] } },
+          )
+        : intentReplies["goal-decide"]!(call, attempt),
+  });
+  equal((await run.define()).reason, null);
+  const [, , , define, , , , , decide] = run.calls;
+  match(define!.prompt, /the intent does not ask: \[RESEARCH\] Which tools, libraries/);
+  match(decide!.prompt, /shown\.proof has \d items for \d success criteria/);
+  equal(run.kinds().filter((kind) => kind === "goal-research").length, 3);
+});
+
+test("decisions without an option from outside are refused, as is an answer without them", () => {
+  const written = { outcome: "written", summary: "Done.", ...decided } as const;
+  const valid = DecidedSchema.parse(written);
+  deepEqual(validateDecided(valid), []);
+  const decisions = valid.shown!.decisions.map((item) => ({ ...item, outside: false }));
+  match(validateDecided({ ...valid, shown: { ...valid.shown!, decisions } })[0]!, /from outside/);
+  match(validateDecided({ ...valid, shown: null })[0]!, /shown belongs/);
 });
 
 test("a usage limit keeps the finished work of the other jobs", async () => {
@@ -189,7 +227,7 @@ test("a usage limit keeps the finished work of the other jobs", async () => {
   });
   equal((await run.define()).reason, null);
   equal(run.waits.length, 1);
-  equal(run.kinds().filter((kind) => kind === "goal-research").length, 3);
+  equal(run.kinds().filter((kind) => kind === "goal-research").length, 4);
   equal(existsSync(join(run.project, evidence("stack"))), true);
 });
 
@@ -208,10 +246,10 @@ test("a person's wish may bring a question, and has to change something", async 
     "goal-decide": (call, attempt) => {
       if (!isWish(call)) return intentReplies["goal-decide"]!(call, attempt);
       wishes++;
-      if (wishes === 1) return asks;
+      if (wishes === 1) return { answer: { ...asks.answer, shown: null } };
       const read = (path: string) => readFileSync(join(call.workspace.folder, path), "utf8");
       const more = wishes === 2 ? "" : "\nWithout the options.\n";
-      return leaves(call, { [decisionsFile]: read(decisionsFile) + more }, wrote());
+      return leaves(call, { [decisionsFile]: read(decisionsFile) + more }, decided);
     },
   });
   await run.define();

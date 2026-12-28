@@ -19,6 +19,7 @@ import {
 import { after, first, second, third, writes } from "./gsd-path-build.js";
 import {
   decisionsFile,
+  decided,
   intentFile,
   guardsFor,
   harm,
@@ -216,9 +217,11 @@ test("what a person wants changed is worked in, and they are asked again", async
       const said = wants(call);
       if (said === undefined) return intentReplies["goal-decide"]!(call, attempt);
       if (said.includes("two goals"))
-        return { answer: { outcome: "stuck", summary: "SC1 is the goal's.", ...wrote() } };
+        return {
+          answer: { outcome: "stuck", summary: "SC1 is the goal's.", ...wrote(), shown: null },
+        };
       const read = (path: string) => readFileSync(join(call.workspace.folder, path), "utf8");
-      return leaves(call, { [decisionsFile]: `${read(decisionsFile)}\n${said}\n` }, wrote());
+      return leaves(call, { [decisionsFile]: `${read(decisionsFile)}\n${said}\n` }, decided);
     },
   });
   await run.thread();

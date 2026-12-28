@@ -124,7 +124,7 @@ test("a slice starts from the accepted source with the goal's decisions, ready t
   await run.open();
   // The decisions took the question that research answered out of the intent.
   const handoff = { ".project/research/RESEARCH.md": researchHandoff([open], [["stack"]]) };
-  const answered = found("stack").replace("Repo root: /copy", `Repo root: ${run.project}`);
+  const answered = found("stack", [open]).replace("Repo root: /copy", `Repo root: ${run.project}`);
   lay(run.project, { ...decidedFiles, ...handoff, [evidence("stack")]: answered });
   // What was accepted so far is not published yet.
   run.commit("Accepted.cs");
