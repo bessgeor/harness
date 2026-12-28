@@ -4,13 +4,14 @@
     ".claude/",
     ".github/",
     ".gitignore",
+    ".openspec-store/",
     ".run/",
     "AGENTS.md",
     "ci/",
     "contracts/",
     "docs/",
-    "openspec/config.yaml",
     "openspec/changes/",
+    "openspec/config.yaml",
     "openspec/specs/",
     "package-lock.json",
     "package.json",
@@ -52,6 +53,7 @@
     "tests/",
     "workflow/adapter.json",
     "workflow/evals/",
-    "workflow/goals/"
+    "workflow/goals/",
+    "workflow/harness-version.json"
   ]
 }
