@@ -9,7 +9,7 @@ An empty database that a test had written, `workflow/tests/sample-project/out/wo
 ## What Changes
 
 - The database is gone, and git ignores the sample project's `out/`.
-- The CI job `chummer` also runs the planner's tests that read the project, so the next such difference fails here and not in the project.
+- `AGENTS.md` says in which order the sample's copy of Chummer's adapter and Chummer's own are changed: here first, since this repository's CI does not compare them and Chummer's does.
 
 ## Capabilities
 
@@ -17,4 +17,4 @@ No requirement changes.
 
 ## Impact
 
-`.gitignore` and CI only. The harness runs as before.
+`.gitignore` and documentation only. The harness runs as before.
