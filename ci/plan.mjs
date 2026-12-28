@@ -52,7 +52,7 @@ const appSource = ["Chummer/", "Core/", "bin/lang/", "parity/cases/", "parity/in
 export const CHECKOUT_READS = {
   "workflow/src/harness-root.ts": ["workflow/adapter.json"], // adapter.ts finds the file through it; other readers name theirs
   "workflow/src/harness-settings.ts": [], // names workflow/harness.yaml itself
-  "workflow/src/self/self-scope.ts": [], // only names both among what a change may not hold
+  "workflow/src/self/self-scope.ts": [], // names both among what a change may not hold; project-characters.test.ts covers the blocks it reads
   "workflow/src/engine/proof-command.ts": [], // its folder is the worktree that GSD Path checks
   "workflow/src/engine/proofs.ts": [], // names the file it starts
   "workflow/src/engine/task-command.ts": [], // its folder is the task that GSD Path started it in
@@ -80,7 +80,7 @@ export const CHECKOUT_READS = {
   "workflow/tests/lane-agent.test.ts": [],
   "workflow/tests/lock-holder.ts": [],
   "workflow/tests/loop-dashboard.test.ts": [],
-  "workflow/tests/project-characters.test.ts": ["parity/fixtures/characters/", "parity/fixtures/settings/"],
+  "workflow/tests/project-characters.test.ts": ["workflow/blocks/", "parity/fixtures/characters/", "parity/fixtures/settings/"],
   "workflow/tests/project-goals.test.ts": [
     ...appSource, "workflow/goals/",
     "workflow/src/cases/", "workflow/src/coverage/", "parity/src/", "contracts/schemas/", // the coverage goal's rule names files there
