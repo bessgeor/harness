@@ -21,6 +21,8 @@ import { brokenWaysHere, guardedHere } from "./goal/goals-here.js";
 import { metGoalsFolder, recordMet } from "./goal/met-goal.js";
 import { coverageFolder, readCoverageGoal } from "./coverage/coverage-goal.js";
 import { CoverageService } from "./coverage/coverage-service.js";
+import { goalEngine } from "./engine/goal-engine.js";
+import { openGsdPath } from "./engine/gsd-path.js";
 import { ProcessGoalHost } from "./goal/goal-host.js";
 import { rulesInForce } from "./goal/rules-in-force.js";
 import { GoalService } from "./goal/goal-service.js";
@@ -32,6 +34,8 @@ import { ProcessHostRunner } from "./host/host-runner.js";
 import { controlFilePauses, hostLanePool } from "./lanes/host-lanes.js";
 import { laneDefinitions } from "./lanes/lane-settings.js";
 import { startAgentWithRider } from "./lanes/rider-dispatch.js";
+import { stopAppsUnder } from "./host/stray-apps.js";
+import { gitHubDesktop } from "./remote-desktop/host-remote-desktop.js";
 import { createScratchFolder } from "./host/scratch-folder.js";
 import { processBranchGit } from "./git/branch-git.js";
 import { headBranch, integrate } from "./git/integration.js";
@@ -89,7 +93,10 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
   const host = new ProcessHostRunner(repositoryRoot, lanes, machineCpuPool(profile, memory, process.env),
     (text) => process.stdout.write(text));
   const stepStore = new StepStore(paths.steps);
-  const goalHost = new ProcessGoalHost(paths, host, hostAttemptBuild(paths, host), hostLevelCapture(paths, host, createScratchFolder));
+  const elsewhere = profile.remoteDesktop === undefined ? null
+    : { desktop: gitHubDesktop(paths, profile.remoteDesktop.atOnce, now, log), log, isFree: (stop?: AbortSignal) => lanes.isFree(stop) };
+  const levelCapture = hostLevelCapture(paths, host, createScratchFolder, elsewhere);
+  const goalHost = new ProcessGoalHost(paths, host, hostAttemptBuild(paths, host), levelCapture, stopAppsUnder, elsewhere);
   const steps = new HostSteps(paths, host,
     new CaptureStep({ paths, host, store: stepStore, log, now, createScratchFolder, changedInputs }),
     new CompareStep({ paths, host, store: stepStore, log, now, changedInputs }), stepStore, now, createScratchFolder, goalHost);
@@ -112,7 +119,7 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
   });
 
   const widening = new WideningService({
-    threadFolder: paths.threadFolder, build: hostAttemptBuild(paths, host), capture: hostLevelCapture(paths, host, createScratchFolder),
+    threadFolder: paths.threadFolder, build: hostAttemptBuild(paths, host), capture: levelCapture,
     allCases: (caseFile) => planCases(caseFile, [], []).cases, git: branchGit, worktrees, now, log,
     fixes: { root: fixesRootOf(repositoryRoot), archive: openSpecArchiver(processOpenSpecCli(paths.harnessRoot)) },
     inputs: {
@@ -127,10 +134,12 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
   const folders = discoveryPaths(repositoryRoot);
   let store: SqliteStore | undefined;
   let discoveryCheckpointer: SqliteSaver | undefined;
+  let engineCheckpointer: SqliteSaver | undefined;
   const close = () => {
     store?.close();
     checkpointer.db.close();
     discoveryCheckpointer?.db.close();
+    engineCheckpointer?.db.close();
   };
   try {
     store = new SqliteStore(paths.store);
@@ -146,7 +155,14 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
       recordMet: (goal, threadId) => recordMet(metGoalsFolder(paths.workflowFolder), goal, threadId, now()),
     });
     const allCases = (caseFile: string) => planCases(caseFile, [], []).cases;
-    const goal = new GoalService({
+    mkdirSync(paths.engine, { recursive: true });
+    engineCheckpointer = openCheckpointSaver(join(paths.engine, "checkpoints.sqlite"));
+    const engineCheckpoints = engineCheckpointer;
+    const goal: GoalService = new GoalService({
+      engine: (input, jobs) => goalEngine({
+        repositoryRoot, goals: paths.engineGoals, home: join(paths.engine, "home"), threadFolder: paths.threadFolder, openEngine: openGsdPath, goal, agents, quota, worktrees,
+        git: branchGit, checkpointer: engineCheckpoints, caseNames: (caseFile) => allCases(caseFile).map((item) => item.name), createScratchFolder, now, log,
+      })(input, jobs),
       repositoryRoot, threadFolder: paths.threadFolder, agents, quota, widening, worktrees,
       host: goalHost, capturedApp: paths.candidateApp, coverage: new CoverageService({ host: goalHost, folder: coverageFolder(paths.workflowFolder), readGoal: (name) => readCoverageGoal(repositoryRoot, name), allCases, now, log }),
       git: branchGit, reviewRules, sourceGit: processGit(repositoryRoot), allCases, createScratchFolder, now, log, blocks: () => readBlocks(paths.harnessRoot, repositoryRoot), guarded: () => guardedHere(paths), brokenWays: (source, suite) => brokenWaysHere(paths, source, suite),

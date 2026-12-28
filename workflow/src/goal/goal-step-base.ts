@@ -82,6 +82,7 @@ export abstract class GoalStepBase {
       fingerprints,
       widening,
       accepted,
+      isRemote: step.place === "remote",
       ...(signal === undefined ? {} : { signal }),
     };
   }

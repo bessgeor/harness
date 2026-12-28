@@ -4,9 +4,11 @@ import { join } from "node:path";
 import { threadBranches } from "../git/thread-source.js";
 import { commitPatch } from "../repair/patch.js";
 import type { ClusterWidening } from "../widening/cluster-widening.js";
+import { machineOf } from "../remote-desktop/remote-request.js";
 import { readResults } from "../widening/attribution.js";
 import { stepBlocks } from "./goal-block-runs.js";
-import { buildErrors } from "./goal-host.js";
+import { maximumBaselineTries } from "../widening/widening-service.js";
+import { buildErrors, type StepPlace } from "./goal-host.js";
 import { changedTests, countTests, guardStep, privateLines, testSources } from "./goal-guard.js";
 import { brokenGoal } from "./guarded-goals.js";
 import type { GoalInput, GoalUpdate } from "./goal-service.js";
@@ -165,7 +167,7 @@ export class GoalStepProof extends GoalStepBase {
   }
 
   /** The goal's test projects that need the desktop, or those that do not, on the step's source. */
-  private tests(input: GoalInput, step: GoalStep, desktop: boolean) {
+  private tests(input: GoalInput, step: GoalStep, desktop: boolean, place: StepPlace = "here") {
     return runGoalTests(this.dependencies, input, {
       label: `goal ${step.id} ${desktop ? "window tests" : "tests"}`,
       source: join(step.folder, "source"),
@@ -173,19 +175,25 @@ export class GoalStepProof extends GoalStepBase {
       desktop,
       before: input.goal.testBaseline ?? {},
       required: [...(step.keptTests ?? []), ...wholePlan(step.plan!).tests],
+      ...(place === "remote" ? { remoteCommit: step.tip! } : {}),
     });
   }
 
   /**
    * Runs the goal's own blocks for the whole, then what needs the desktop before the long
-   * comparison: the tests with real windows and the saved characters.
+   * comparison: the tests with real windows and the saved characters. The machine chosen here does all desktop work of the round.
    */
   async prove(input: GoalInput): Promise<GoalUpdate> {
-    const work = this.work(input);
-    const { step, goal } = work;
-    const found = await stepBlocks(this.dependencies, input, step, "close-wave");
-    if (found !== null) return { goal: this.back(work, found) };
-    const tested = await this.tests(input, step, true);
+    const given = this.work(input);
+    const { goal } = given;
+    const found = await stepBlocks(this.dependencies, input, given.step, "close-wave");
+    if (found !== null) return { goal: this.back(given, found) };
+    const { host, log } = this.dependencies;
+    const place = await host.place(given.step.tip!, input.options, input.signal);
+    const step: GoalStep = { ...given.step, place };
+    const work = { ...given, step };
+    log(`Goal step ${step.id}: proved ${place === "here" ? "on this machine" : "on GitHub"}.`);
+    const tested = await this.tests(input, step, true, place);
     if ("failed" in tested) return { goal: this.back(work, tested.failed) };
     const testCounts = { ...step.testCounts, ...tested.counts };
     const compared = await this.saves(input, step);
@@ -236,6 +244,7 @@ export class GoalStepProof extends GoalStepBase {
       `goal ${step.id} saves`,
       step.folder,
       join(step.folder, "build", "bin"),
+      step.place === "remote" ? step.tip : null,
     );
     if (isLost(run)) {
       const text =
@@ -248,7 +257,7 @@ export class GoalStepProof extends GoalStepBase {
       };
       if (!run.candidateOnly) return lost;
       // An accepted build that fails too says that it is not this step's doing.
-      const before = await this.savesBaseline(input, step);
+      const before = await this.savesBaseline(input, step, run.runFolder);
       if (isLost(before)) return lost;
       return {
         baseline: before,
@@ -259,7 +268,7 @@ export class GoalStepProof extends GoalStepBase {
     let differing = differingSaves(run);
     if (differing.length > 0) {
       // What the accepted build saves otherwise than the released app too is not this step's doing.
-      const before = await this.savesBaseline(input, step);
+      const before = await this.savesBaseline(input, step, run.runFolder);
       if (isLost(before))
         return {
           baseline,
@@ -286,20 +295,34 @@ export class GoalStepProof extends GoalStepBase {
     };
   }
 
-  /** The run in which the accepted build saved the characters, made when there is none yet. */
+  /**
+   * The run in which the accepted build saved the characters, made when there is none yet. It is
+   * one of the environment that made the step's own run, which it is compared with.
+   */
   private async savesBaseline(
     input: GoalInput,
     step: GoalStep,
+    ownRun: string,
   ): Promise<{ readonly commit: string; readonly run: string } | LostSaves> {
     const known = input.goal.savesBaseline;
-    if (known?.commit === step.start) return known;
-    const before = await this.savesRun(
-      input,
-      `goal ${step.id} saves baseline`,
-      `${step.folder}-baseline`,
-      join(input.accepted.build!, "bin"),
-    );
-    return isLost(before) ? before : { commit: step.start, run: before.runFolder };
+    const machine = machineOf(ownRun);
+    if (known?.commit === step.start && machineOf(known.run) === machine) return known;
+    for (let attempt = 1; ; attempt++) {
+      const before = await this.savesRun(
+        input,
+        `goal ${step.id} saves baseline`,
+        `${step.folder}-baseline`,
+        join(input.accepted.build!, "bin"),
+        machine === null ? null : step.start,
+      );
+      if (isLost(before)) return before;
+      const { runFolder } = before;
+      if (machineOf(runFolder) === machine) return { commit: step.start, run: runFolder };
+      if (attempt === maximumBaselineTries) {
+        const reasons = ["no machine had the environment of the step's run"];
+        return { runFolder, reasons, candidateOnly: false };
+      }
+    }
   }
 
   /**
@@ -311,6 +334,7 @@ export class GoalStepProof extends GoalStepBase {
     label: string,
     folder: string,
     app: string,
+    remoteCommit: string | null,
   ): Promise<SavesRun | LostSaves> {
     const request = {
       label,
@@ -318,6 +342,7 @@ export class GoalStepProof extends GoalStepBase {
       suite: this.dependencies.allCases(input.options.caseFile),
       executable: join(app, adapter.executable),
       options: input.options,
+      ...(remoteCommit === null ? {} : { remoteCommit }),
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     };
     const first = await runSaves(this.dependencies.host.capture, request);
