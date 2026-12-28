@@ -3,6 +3,7 @@ import { hostname, userInfo } from "node:os";
 import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 import type { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite";
 import { openCheckpointSaver } from "../graph/checkpoint-database.js";
+import { adapter, hasOriginal } from "../adapter.js";
 import type { ComposedWorkflow } from "../compose-workflow.js";
 import type { EvalContext } from "../evals/eval-context.js";
 import { processBranchGit } from "../git/branch-git.js";
@@ -98,6 +99,7 @@ export function hostLoopSteps(loopId: string, host: LoopHost): LoopSteps {
       sleep: (milliseconds) => delay(milliseconds, undefined, evalContext.signal === undefined ? {} : { signal: evalContext.signal }),
     }),
     readyGoals: () => goalsForLoop(evalContext.paths),
+    isGoalOnly: !hasOriginal(adapter),
     blockGoal: (blocked) => blockGoal(evalContext.paths, blocked, loopId, now()),
     threadSummary: (threadId) => readThreadSummary(threadId, host.threadFolder(threadId), treeOf),
     tuningStarted: (tuningId) => startedAutoTuning(evalContext.paths.evalsFolder, tuningId),

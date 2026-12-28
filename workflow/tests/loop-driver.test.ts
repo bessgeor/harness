@@ -1,4 +1,4 @@
-import { deepStrictEqual, equal, ok, throws } from "node:assert/strict";
+import { deepStrictEqual, equal, match, ok, throws } from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -69,7 +69,7 @@ type ThreadRun = { threadId: string; kind: "start" | "resume"; args: Arguments |
  * a resume in a new process finds them. `compositions` counts the runs that composed what a loop runs on and those that
  * closed it.
  */
-function fakeLoop(threads: readonly ThreadScript[], tunings: readonly TuneScript[], hooks: { firstWrite?: () => void; readyGoals?: () => readonly string[]; blockGoal?: LoopSteps["blockGoal"]; handOver?: LoopSteps["handOver"]; publications?: (Publication | "setup-error")[] } = {}) {
+function fakeLoop(threads: readonly ThreadScript[], tunings: readonly TuneScript[], hooks: { firstWrite?: () => void; readyGoals?: () => readonly string[]; isGoalOnly?: boolean; blockGoal?: LoopSteps["blockGoal"]; handOver?: LoopSteps["handOver"]; publications?: (Publication | "setup-error")[] } = {}) {
   const root = scratch("workflow-loop-");
   const paths = loopPaths(root);
   const lines: string[] = [];
@@ -123,6 +123,7 @@ function fakeLoop(threads: readonly ThreadScript[], tunings: readonly TuneScript
         return thread.script.resumed;
       },
       readyGoals: hooks.readyGoals ?? (() => []),
+      isGoalOnly: hooks.isGoalOnly ?? false,
       blockGoal: hooks.blockGoal ?? (() => {}),
       publish: async () => {
         published.push(`after ${runs.at(-1)!.threadId}`);
@@ -914,6 +915,21 @@ test("with --goals each thread gets the goal that is ready first, and a goal tha
   deepStrictEqual(loop.runs.map(({ args }) => args?.goal), ["coverage", "character-model", "character-model", "character-model"]);
   deepStrictEqual(document.iterations.map((iteration) => iteration.goal), loop.runs.map(({ args }) => args?.goal));
   deepStrictEqual([document.status, document.iterations.at(-1)!.decision?.left], ["converged", "character-model"]);
+});
+
+test("without an original, a loop with --goals ends when no goal is ready, and starts no thread without one", async () => {
+  const ready = ["first"];
+  const goal: NonNullable<ThreadSummary["goal"]> = { name: "first", status: "met", reason: "", leftBefore: 1, leftAfter: 0, promoted: ["goal-1"], unmerged: {}, rejected: [] };
+  const merged = { status: 0, summary: { sourceChanged: true, merged: ["goal-1"], goal }, during: () => void ready.pop() };
+  const hooks = { readyGoals: () => ready, isGoalOnly: true };
+  const loop = fakeLoop([merged], [notDue], hooks);
+  equal(await loop.run(["--goals"]), 0, loop.lines.join("\n"));
+  deepStrictEqual(decisions(loop.document()), ["converged"]);
+  match(loop.document().iterations[0]!.decision!.reasons.join("; "), /merged goal-1; no goal is ready/);
+
+  const idle = fakeLoop([], [], hooks);
+  equal(await idle.run(["--goals"]), 3);
+  match(idle.lines.join("\n"), /No goal is ready to work on/);
 });
 
 test("a loop keeps that a goal is blocked, and goes on with the next", async () => {

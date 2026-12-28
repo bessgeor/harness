@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { SourceGoal } from "./goal-file.js";
-import { measured, situation, untrusted, type GoalJobPaths } from "./goal-prompts.js";
+import { measured, situation, testNames, untrusted, type GoalJobPaths } from "./goal-prompts.js";
 import { guardErrors, GuardSchema, type Guard } from "./guards.js";
 import type { ModelAssessment } from "./model-assessment.js";
 
@@ -142,8 +142,8 @@ export function guardPrompt(
     "  measure is what the block is asked, as JSON, and number the place of the number in its " +
       "output, with dots between names; of a list the length counts. The programs of the blocks " +
       "in the context folder show both. Name no number that differs between two runs, such as a time.",
-    "- test: a test that is there now and passes, by its project and its full name, " +
-      "Namespace.Class.Method. Read it: it has to fail when what you protect is harmed. The projects: " +
+    "- test: a test that is there now and passes, by its project and " +
+      `${testNames(goal)}. Read it: it has to fail when what you protect is harmed. The projects: ` +
       goal.acceptance.tests
         .filter(({ desktop }) => !desktop)
         .map(({ project }) => project)

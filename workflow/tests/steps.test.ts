@@ -433,6 +433,8 @@ function covering(count: number, status: (name: string) => 0 | 1 | 2 | null) {
   const batches: (readonly string[])[] = [];
   let environment: string | null = null;
   const apps: (string | undefined)[] = [];
+  let begin = () => {};
+  const begun = new Promise<void>((resolve) => { begin = resolve; });
   const round: NonNullable<CaptureDependencies["round"]> = {
     environment: () => environment,
     async captureThere(request) {
@@ -444,6 +446,7 @@ function covering(count: number, status: (name: string) => 0 | 1 | 2 | null) {
       apps.push(countedLibrary);
       deepStrictEqual([isSplit, hasTrees], [true, true]);
       batches.push(cases);
+      begin();
       if (cases.some((name) => status(name) === null)) return null;
       environment = "f".repeat(64);
       const runs = cases.map((name) => {
@@ -463,7 +466,7 @@ function covering(count: number, status: (name: string) => 0 | 1 | 2 | null) {
     for (const [index, item] of items.entries()) outcomes.push(await from.run(run.context("run", thread, covers), item, items.slice(index + 1)));
     return outcomes;
   };
-  return { ...run, items, batches, apps, covers, captureAll, round };
+  return { ...run, items, batches, apps, begun, covers, captureAll, round };
 }
 
 test("a thread that only covers has its cases captured remotely, in batches, and a later one reuses them", async () => {
@@ -486,21 +489,9 @@ test("two lanes share one remote run, and a case that no remote machine took is 
   const run = covering(3, () => 0);
   const [first, second, third] = run.items as [PlannedCase, PlannedCase, PlannedCase];
   const context = run.context("run", "t1", run.covers);
-  // The second lane comes while the first one's run is under way: which of two asks first is not fixed.
-  const { capture } = run.round;
-  let release = () => {};
-  const isHeld = new Promise<void>((resolve) => { release = resolve; });
-  const outcomes = await new Promise<StepOutcome[]>((resolve, reject) => {
-    run.round.capture = async (request) => {
-      run.round.capture = capture;
-      const other = run.capture.run(context, second, [third]);
-      Promise.all([lane, other]).then(resolve, reject);
-      setTimeout(release, 50);
-      await isHeld;
-      return capture(request);
-    };
-    const lane = run.capture.run(context, first, [second, third]);
-  });
+  // The second lane asks while the first one's run is under way; the other way round there would be two runs.
+  const later = run.begun.then(() => run.capture.run(context, second, [third]));
+  const outcomes = await Promise.all([run.capture.run(context, first, [second, third]), later]);
   deepStrictEqual(outcomes.map((outcome) => outcome.case), ["case-0", "case-1"]);
   deepStrictEqual(run.batches, [["case-0", "case-1", "case-2"]]);
 

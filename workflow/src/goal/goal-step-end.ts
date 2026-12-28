@@ -37,7 +37,8 @@ export class GoalStepEnd extends GoalStepBase {
         audit: null,
         assessment: after,
         steps: [...goal.steps, summaryOf(work, "promoted", commit, models)],
-        savesBaseline: { commit, run: step.savesRun! },
+        // A project without an original saves nothing to compare.
+        savesBaseline: step.savesRun === null ? null : { commit, run: step.savesRun },
         testBaseline: step.testCounts,
         plannedTests: [...(goal.plannedTests ?? []), ...wholePlan(step.plan!).tests],
       },

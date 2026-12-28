@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BaseStore } from "@langchain/langgraph-checkpoint";
 import type { ProgramBlock } from "../blocks/block-lists.js";
-import type { SourceGoal } from "../goal/goal-file.js";
+import { isCompared, type SourceGoal } from "../goal/goal-file.js";
 import { goalHistory, type GoalHistoryEntry } from "../goal/goal-history.js";
 import type { GoalDependencies, GoalInput } from "../goal/goal-service.js";
 import {
@@ -75,7 +75,12 @@ export function guardAreas(goal: SourceGoal, history: readonly GoalHistoryEntry[
 
 /** What the harness checks of every change, whatever the goal. */
 const checkedAlways = (goal: SourceGoal, met: readonly SourceGoal[]): string[] => [
-  `The comparison with the released app, in screens and saved characters: ${goal.acceptance.comparison}`,
+  ...(isCompared(goal)
+    ? [
+        "The comparison with the released app, in screens and saved characters: " +
+          goal.acceptance.comparison,
+      ]
+    : []),
   `Every test of ${goal.acceptance.tests.map(({ project }) => project).join(", ")} still runs and passes.`,
   ...met
     .filter(({ name }) => name !== goal.name)

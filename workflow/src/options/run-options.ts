@@ -1,4 +1,5 @@
 import { join, resolve } from "node:path";
+import { adapter, hasOriginal, type Adapter } from "../adapter.js";
 import { resolveAgentSettings, type AgentSettings } from "../agents/agent-settings.js";
 import { readBlocks } from "../blocks/block-lists.js";
 import { requireGoalBlocks } from "../blocks/goal-blocks.js";
@@ -60,6 +61,11 @@ export type RunOptions = {
   readonly discovery?: DiscoverySettings | null;
   /** The goal the thread works toward (--goal), as its file was when the thread started; absent in a thread stored before goals existed. */
   readonly goal?: GoalOptions | null;
+  /**
+   * Whether the thread does nothing but its goal's steps: in a project without an original there is
+   * nothing to capture, to compare or to repair. Absent where there is one.
+   */
+  readonly isGoalOnly?: boolean;
 };
 
 export type GoalOptions = {
@@ -157,10 +163,10 @@ function approved<Goal extends GoalFile>(goal: Goal): Goal {
  * What a goal waits for: the coverage goal it names, then a build like the original in the cases of that goal. A thread
  * covers for the goal that waits, but no thread takes the steps of another goal: that one has to be met before.
  */
-function due(goal: GoalFile, repositoryRoot: string): Pick<GoalOptions, "coverage" | "comparison"> {
+function due(goal: GoalFile, repositoryRoot: string, project: Adapter): Pick<GoalOptions, "coverage" | "comparison"> {
   const own = { coverage: goal.step === "discover" ? goal : null, comparison: null };
   if (goal.after === undefined) return own;
-  const named = approved(readGoalFile(repositoryRoot, goal.after, GoalFileSchema));
+  const named = approved(readGoalFile(repositoryRoot, goal.after, GoalFileSchema, project));
   if (named.step === "develop" || goal.step === "discover") {
     if (wasGoalMet(workflowPaths(repositoryRoot), named)) return own;
     throw new SetupError(`The goal ${goal.name} waits for the goal ${named.name}, which no thread met yet: work toward that one first.`);
@@ -179,14 +185,31 @@ function requireWholeSuite(args: Arguments): void {
 }
 
 /** Fills in defaults from the profile and the environment and makes every path absolute. */
-export function resolveRunOptions(args: Arguments, profile: Profile, env: Environment, repositoryRoot: string): RunOptions {
+export function resolveRunOptions(args: Arguments, profile: Profile, env: Environment, repositoryRoot: string, project: Adapter = adapter): RunOptions {
+  const given = withoutOriginal(args, project);
+  const options = resolved(given ?? args, profile, env, repositoryRoot, project);
+  if (given === null) return options;
+  return { ...options, isGoalOnly: true, canonicalCache: null, canonicalCacheSource: "off", settingsOverlay: null, tessdata: null };
+}
+
+/** What a thread of a project without an original is asked for: its goal, and none of what needs captures; null in any other project. */
+function withoutOriginal(args: Arguments, project: Adapter): Arguments | null {
+  if (hasOriginal(project)) return null;
+  const refuse = (why: string) => new SetupError(`The project ${project.name} declares no original app to compare with: ${why}.`);
+  if (args.goal === null) throw refuse("a thread can only work toward a goal, so name one with --goal");
+  const about = [...partialSuite({ ...args, noDiscovery: false }), ...(args.only === null ? [] : ["--only"]), ...(args.fixChanges ? ["--fix-changes"] : [])];
+  if (about.length > 0) throw refuse(`leave out ${about.join(", ")}`);
+  return { ...args, noDiagnosis: true, noDiscovery: true, noRepair: true, noWidening: true };
+}
+
+function resolved(args: Arguments, profile: Profile, env: Environment, repositoryRoot: string, project: Adapter): RunOptions {
   const absolute = (path: string | null): string | null => (path === null ? null : resolve(repositoryRoot, path));
   const cache = cacheFolder(args, profile, env);
   const caseFile = args.caseFile === null ? fixtureCaseFile(repositoryRoot) : resolve(repositoryRoot, args.caseFile);
-  const goal = args.goal === null ? null : approved(readGoalFile(repositoryRoot, args.goal, GoalFileSchema));
+  const goal = args.goal === null ? null : approved(readGoalFile(repositoryRoot, args.goal, GoalFileSchema, project));
   // Before anything is built: one that names a block wrongly could not be judged.
   if (goal?.step === "develop") requireGoalBlocks(goal, () => readBlocks(harnessRoot, repositoryRoot));
-  const { coverage = null, comparison = null } = goal === null ? {} : due(goal, repositoryRoot);
+  const { coverage = null, comparison = null } = goal === null ? {} : due(goal, repositoryRoot, project);
   // A comparison alone finds no new cases.
   if (coverage !== null || comparison !== null) requireWholeSuite(coverage === null ? { ...args, noDiscovery: false } : args);
   const discovery = args.noDiscovery || args.noDiagnosis || args.only !== null || isRegistryCaseFile(caseFile, registryPaths(repositoryRoot)) ? null

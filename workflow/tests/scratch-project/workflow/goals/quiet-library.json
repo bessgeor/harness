@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 2,
+  "name": "quiet-library",
+  "title": "Only the command line prints",
+  "statements": [
+    { "says": "No file of src/ but main.mjs prints anything.", "proof": "measure", "kept": "measure" }
+  ],
+  "step": "develop",
+  "measure": {
+    "tool": "printing-lines",
+    "use": "a line of src/ that calls the console, outside main.mjs",
+    "values": { "folder": "src", "except": ["main.mjs"] }
+  },
+  "acceptance": { "tests": [{ "project": "all", "desktop": false }] },
+  "preferences": { "maximumFileLines": 100, "maximumLineWidth": 100, "wholeTypes": true },
+  "areas": ["src/", "test/"],
+  "notes": [],
+  "approved": { "date": "2026-12-28", "pullRequest": 1 }
+}

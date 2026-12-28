@@ -118,6 +118,13 @@ export async function fingerprintInputs(
   };
 }
 
+/** The fingerprints of a thread that captures nothing: only its source is an input. */
+export function fingerprintsWithout(candidateSource: string): InputFingerprints {
+  const inputs = Object.keys(changeable) as ChangeableInput[];
+  const none = Object.fromEntries(inputs.map((name) => [name, "none"]));
+  return { ...(none as { readonly [N in ChangeableInput]: string }), environment: "none", canonicalSupport: "none", candidateSource };
+}
+
 /** What changed since the thread started, among the inputs a step checks; empty when nothing did. */
 export async function changedInputs(
   paths: WorkflowPaths, options: Pick<RunOptions, "settingsOverlay" | "tessdata">, expected: InputFingerprints, names: readonly ChangeableInput[],

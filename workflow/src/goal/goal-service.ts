@@ -31,6 +31,7 @@ import { acceptedCommit } from "../widening/widening-service.js";
 import {
   currentGoal,
   GoalFileSchema,
+  isCompared,
   isModelMeasure,
   type CoverageGoal,
   type GoalFile,
@@ -206,13 +207,33 @@ export class GoalService {
       return { accepted: first, goal: { ...start, status: "unmet", reason } };
     }
     // The shared candidate folder may hold another thread's build when this one is resumed.
-    const accepted = await this.dependencies.widening.acceptedBuild(
-      "goal",
-      threadId,
-      first,
-      signal,
-    );
+    const accepted = isCompared(file)
+      ? await this.dependencies.widening.acceptedBuild("goal", threadId, first, signal)
+      : await this.buildCheckout(threadId, first, signal);
     return { accepted, goal: start };
+  }
+
+  /**
+   * The accepted build of a project's own command, which may need any file of the repository: the
+   * thread's snapshot holds only the folders that the app is compiled from.
+   */
+  private async buildCheckout(
+    threadId: string,
+    accepted: AcceptedState,
+    signal: AbortSignal | undefined,
+  ): Promise<AcceptedState> {
+    if (accepted.build !== null) return accepted;
+    const { widening, worktrees } = this.dependencies;
+    const source = join(this.folder(threadId), "accepted-source");
+    // A run that was killed left it behind.
+    worktrees.remove(source);
+    try {
+      worktrees.addDetached(source, acceptedCommit(accepted));
+      const built = await widening.acceptedBuild("goal", threadId, { ...accepted, source }, signal);
+      return { ...built, source: accepted.source };
+    } finally {
+      worktrees.remove(source);
+    }
   }
 
   private async firstAccepted(input: GoalPrepareInput): Promise<AcceptedState> {

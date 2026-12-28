@@ -28,6 +28,8 @@ export interface LoopSteps {
   publish(): Promise<Publication>;
   /** The goals of the repository that work may start on, in their order. */
   readyGoals(): readonly string[];
+  /** Whether a thread can only work toward a goal, since the project declares no original to compare with. */
+  readonly isGoalOnly?: boolean;
   /** Keeps that met goals stand in the way of a goal, which is then not ready until a person decided. */
   blockGoal(blocked: NonNullable<Decision["blocked"]>): void;
   /** What the finished thread changed, from its `outcome.json` and the commits of its merges. */
@@ -217,9 +219,10 @@ export function goalWork(document: LoopProgress): { readonly goOn: boolean; read
  * After the tuning: `failed` when the tuning's job failed (exit status 2), whatever the thread changed; else the next
  * thread when the iteration changed something, or its discovery left feasible untried targets before saturation (see
  * `saturation`), or its goal is not met (see `goalWork`), and the limit is not reached; else `converged`. A loop with
- * `--goals` leaves an unmet goal then and goes on while another of the `ready` ones is left.
+ * `--goals` leaves an unmet goal then and goes on while another of the `ready` ones is left. Where a thread can only work
+ * toward a goal (`isGoalOnly`), it ends when none is.
  */
-export function decide(document: LoopProgress, ready: readonly string[] = []): Decision {
+export function decide(document: LoopProgress, ready: readonly string[] = [], isGoalOnly = false): Decision {
   const iteration = current(document);
   const tuning = iteration.tuning;
   if (tuning?.kind === "tuning" && tuning.outcome === "failed") {
@@ -245,6 +248,9 @@ export function decide(document: LoopProgress, ready: readonly string[] = []): D
     } else {
       reasons = goal?.goOn === true ? [goal.reason] : [discovery.reason];
     }
+  }
+  if (isGoalOnly && document.options.goals === true && nextGoal(document, ready) === null) {
+    return { next: "converged", reasons: [...reasons, "no goal is ready to work on"], ...left };
   }
   const runs = document.options.maxRuns;
   if (runs !== null && document.iterations.length >= runs) return { next: "limit", reasons: [...reasons, `${runs} of --max-runs ${runs} threads ran`], ...left };
@@ -281,6 +287,9 @@ export function buildLoopGraph(steps: LoopGraphSteps) {
       const why = last === undefined ? null : steps.handOver?.(last) ?? null;
       if (why !== null) throw new HandOver(why);
       const chosen = state.document.options.goals === true ? { goal: nextGoal(state.document, steps.readyGoals()) } : {};
+      if (steps.isGoalOnly === true && chosen.goal === null) {
+        throw new SetupError("No goal is ready to work on, and without an original app the loop has no other work.");
+      }
       const iteration: Iteration = {
         thread: steps.newThreadId(), ...chosen, startedUtc: steps.now().toISOString(), endedUtc: null, exitStatus: null, summary: null, tuning: null, decision: null,
       };
@@ -358,7 +367,7 @@ export function buildLoopGraph(steps: LoopGraphSteps) {
       return { document: recordIteration(steps, state.document, { tuning }) };
     }))
     .addNode("decide", pausable(async (state: LoopStateValue) => {
-      const decided = decide(state.document, state.document.options.goals === true ? steps.readyGoals() : []);
+      const decided = decide(state.document, state.document.options.goals === true ? steps.readyGoals() : [], steps.isGoalOnly);
       const decision: Decision = decided.next === "thread" && steps.stopRequested()
         ? { ...decided, next: "stopped", reasons: [...decided.reasons, stopReason("next thread")] }
         : decided;

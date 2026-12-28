@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "blocks": [
+    {
+      "name": "printing-lines",
+      "does": "Lists the lines that call the console in files that should not.",
+      "places": ["measure"],
+      "command": ["node", "printing-lines.mjs"],
+      "files": ["printing-lines.mjs"],
+      "minutes": 1
+    }
+  ]
+}

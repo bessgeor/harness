@@ -9,10 +9,11 @@ import { WorkflowState, type WorkflowStateValue } from "../workflow-state.js";
 export function buildConcludeStage(loop: LoopSteps) {
   return new StateGraph(WorkflowState)
     .addNode("conclude", pausable(async (state: WorkflowStateValue, config: LangGraphRunnableConfig) => {
-      if (state.triageSummary === null) throw new Error("The thread concluded before triage.");
+      const triage = state.triageSummary;
+      if (triage === null && state.options.isGoalOnly !== true) throw new Error("The thread concluded before triage.");
       const { document, path } = loop.conclude({
         threadId: state.threadId, options: state.options, plan: state.plan, captures: state.captures, compares: state.compares,
-        triagePath: state.triageSummary.path, otherFindings: state.triageSummary.otherFindings, clusters: state.clusters ?? {}, check: state.diagnosisCheck ?? null,
+        triagePath: triage?.path ?? null, otherFindings: triage?.otherFindings ?? 0, clusters: state.clusters ?? {}, check: state.diagnosisCheck ?? null,
         repairs: state.repairs ?? {}, widenings: state.widenings ?? {}, accepted: state.accepted ?? null, base: state.base ?? null, agentMilliseconds: state.agentMilliseconds ?? 0,
         startedUtc: state.startedUtc ?? null, discovery: state.threadDiscovery ?? null, inventory: state.inventorySummary ?? null, retakePath: state.retakeSummary?.path ?? null,
         goal: state.goalWork ?? null,

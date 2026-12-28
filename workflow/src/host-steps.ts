@@ -17,7 +17,7 @@ import { candidateBuildArguments } from "./steps/candidate-build.js";
 import { readEnvironmentFingerprint, type CaptureStep } from "./steps/capture-step.js";
 import { requireCurrentReport, type CompareStep } from "./steps/compare-step.js";
 import { sha256File } from "./steps/fingerprint.js";
-import { captureInputs, changedInputs, fingerprintInputs, type InputFingerprints } from "./steps/input-fingerprints.js";
+import { captureInputs, changedInputs, fingerprintInputs, fingerprintsWithout, type InputFingerprints } from "./steps/input-fingerprints.js";
 import type { StepContext, StepOutcome } from "./steps/step-outcome.js";
 import type { StepStore } from "./steps/step-store.js";
 import { runRetake, type RetakeInput, type RetakeSummary } from "./triage/retake.js";
@@ -49,6 +49,7 @@ export class HostSteps implements WorkflowSteps {
   }
 
   async build(options: RunOptions, buildCandidate: boolean, signal?: AbortSignal): Promise<InputFingerprints> {
+    if (options.isGoalOnly === true) return this.sourceAlone();
     // The candidate and the tools share no project, so they build side by side in the CPU pool.
     const candidate = !buildCandidate ? Promise.resolve()
       : options.goal?.coverage == null ? this.buildCandidate(signal) : this.placeOriginal(options.goal.coverage, signal);
@@ -62,6 +63,12 @@ export class HostSteps implements WorkflowSteps {
     // A thread that repairs compares its runs with each other, so it has one place, chosen now.
     const remoteEnvironment = this.round === null ? null : await this.round.chooseEnvironment(options, signal);
     return remoteEnvironment === null ? fingerprints : { ...fingerprints, remoteEnvironment };
+  }
+
+  /** What a thread without captures starts from: the source, whose accepted build the goal makes itself. */
+  private async sourceAlone(): Promise<InputFingerprints> {
+    const root = this.paths.repositoryRoot;
+    return fingerprintsWithout(await compiledSourceIdentity(root, processGit(root)));
   }
 
   /**

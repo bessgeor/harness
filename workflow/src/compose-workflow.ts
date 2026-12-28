@@ -56,6 +56,8 @@ import { workflowPaths } from "./paths.js";
 import { hostAttemptBuild, hostNarrowCheck } from "./repair/attempt-host.js";
 import { RepairService } from "./repair/repair-service.js";
 import { CaptureStep, readEnvironmentFingerprint } from "./steps/capture-step.js";
+import { adapter, hasOriginal } from "./adapter.js";
+import { ProjectGoalHost } from "./goal/project-commands.js";
 import { pooledPictures } from "./steps/pooled-pictures.js";
 import { CompareStep, reportPath } from "./steps/compare-step.js";
 import { readCaseDetails } from "./steps/case-details.js";
@@ -103,7 +105,11 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
   const round = elsewhere === null ? null
     : new RoundDesktop({ paths, desktop: elsewhere.desktop, isFree: (stop) => lanes.isFree(stop, 1), delay, git: processBranchGit(repositoryRoot), now, log });
   const levelCapture = hostLevelCapture(paths, host, createScratchFolder, elsewhere, round);
-  const goalHost = new ProcessGoalHost(paths, host, hostAttemptBuild(paths, host), levelCapture, stopAppsUnder, elsewhere);
+  // A project without an original names its own commands, and has no case.
+  const goalHost = hasOriginal(adapter) ? new ProcessGoalHost(paths, host, hostAttemptBuild(paths, host), levelCapture, stopAppsUnder, elsewhere)
+    : new ProjectGoalHost(paths, host, adapter.commands!, levelCapture);
+  const casePlan = (caseFile: string, cases: readonly string[], captures: readonly string[]) =>
+    (hasOriginal(adapter) ? planCases(caseFile, cases, captures) : { cases: [], excluded: [] });
   const steps = new HostSteps(paths, host,
     new CaptureStep({ paths, host, store: stepStore, log, now, createScratchFolder, changedInputs, ...(round === null ? {} : { round }) }),
     new CompareStep({ paths, compare: pooledPictures(paths, host), store: stepStore, log, now, changedInputs }), stepStore, now, createScratchFolder, goalHost, round);
@@ -126,8 +132,8 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
   });
 
   const widening = new WideningService({
-    threadFolder: paths.threadFolder, build: hostAttemptBuild(paths, host), capture: levelCapture,
-    allCases: (caseFile) => planCases(caseFile, [], []).cases, git: branchGit, worktrees, now, log,
+    threadFolder: paths.threadFolder, build: goalHost.build, capture: levelCapture,
+    allCases: (caseFile) => casePlan(caseFile, [], []).cases, git: branchGit, worktrees, now, log,
     fixes: { root: fixesRootOf(repositoryRoot), archive: openSpecArchiver(processOpenSpecCli(paths.harnessRoot)) },
     inputs: {
       environment: (environmentSignal) => readEnvironmentFingerprint(paths, host, createScratchFolder, "environment widening", environmentSignal),
@@ -161,7 +167,7 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
       removeWorktree: (folder) => worktrees.remove(folder), now,
       recordMet: (goal, threadId) => recordMet(metGoalsFolder(paths.workflowFolder), goal, threadId, now()),
     });
-    const allCases = (caseFile: string) => planCases(caseFile, [], []).cases;
+    const allCases = (caseFile: string) => casePlan(caseFile, [], []).cases;
     mkdirSync(paths.engine, { recursive: true });
     engineCheckpointer = openCheckpointSaver(join(paths.engine, "checkpoints.sqlite"));
     const engineCheckpoints = engineCheckpointer;
@@ -179,7 +185,7 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
       graph,
       resolveOptions: (start) => resolveRunOptions(start.arguments, profile, process.env, repositoryRoot),
       prepareThread: (start, options, threadId) => threadSuite(start.arguments, options, repositoryRoot, paths.threadFolder(threadId)),
-      planCases: (options) => planCases(options.caseFile, options.cases, options.captures),
+      planCases: (options) => casePlan(options.caseFile, options.cases, options.captures),
       readCase: readCaseDetails,
       certificateProblems: unattendedProblems,
       head: () => headBranch(branchGit),

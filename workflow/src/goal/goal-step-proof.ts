@@ -28,7 +28,8 @@ import {
   type SavesRun,
 } from "./save-proof.js";
 import { styleOf } from "./style-report.js";
-import { GoalStepBase } from "./goal-step-base.js";
+import { isCompared } from "./goal-file.js";
+import { GoalStepBase, type StepWork } from "./goal-step-base.js";
 import { originalApp } from "../adapter.js";
 
 /** Whether a path is one of `entries` or lies in a folder among them. */
@@ -220,6 +221,7 @@ export class GoalStepProof extends GoalStepBase {
     if (found !== null) return { goal: this.back(given, found) };
     const harm = await harmDone(this.dependencies, input, given.step, "wave");
     if (harm !== null) return { goal: this.back(given, harm) };
+    if (!isCompared(goal.goal)) return this.provedByTests(input, given);
     const { host, log } = this.dependencies;
     const place = await host.place(given.step.tip!, input.options, input.signal);
     const step: GoalStep = { ...given.step, place };
@@ -234,7 +236,31 @@ export class GoalStepProof extends GoalStepBase {
     if (compared.kind === "lost")
       return { goal: this.reject(withBaseline, "saves", compared.reason, {}, true) };
     if (compared.kind === "differ") return { goal: this.back(withBaseline, compared.feedback) };
-    const widening: ClusterWidening = {
+    return {
+      goal: this.next(withBaseline, { savesRun: compared.run, testCounts }, "widen"),
+      widenings: { [step.id]: this.wideningOf(work, "widening") },
+    };
+  }
+
+  /**
+   * The end of the proof where no original is there to compare with. All tests ran in the check,
+   * on this very change, and the goal's blocks for the whole have just passed.
+   */
+  private provedByTests(input: GoalInput, work: StepWork): GoalUpdate {
+    const missing = input.goal.goal.acceptance.tests.filter(
+      ({ project }) => work.step.testCounts?.[project] === undefined,
+    );
+    if (missing.length > 0)
+      throw new Error(`No test of ${missing.map(({ project }) => project).join(", ")} was run.`);
+    return {
+      goal: this.next(work, {}, "promote"),
+      widenings: { [work.step.id]: this.wideningOf(work, "verified") },
+    };
+  }
+
+  /** The step as the change that is compared, and then committed on the accepted branch. */
+  private wideningOf({ step, goal }: StepWork, status: "widening" | "verified"): ClusterWidening {
+    return {
       clusterId: step.id,
       attempt: 1,
       recordId: step.devRecord!,
@@ -242,7 +268,7 @@ export class GoalStepProof extends GoalStepBase {
       folder: step.folder,
       scope: { cases: step.plan!.cases, captures: [] },
       targets: [],
-      status: "widening",
+      status,
       build: { status: 0, durationMs: 0 },
       levels: [],
       rejection: null,
@@ -253,10 +279,6 @@ export class GoalStepProof extends GoalStepBase {
         summary: step.summary!,
         commit: step.tip!,
       },
-    };
-    return {
-      goal: this.next(withBaseline, { savesRun: compared.run, testCounts }, "widen"),
-      widenings: { [step.id]: widening },
     };
   }
 
