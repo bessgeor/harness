@@ -170,6 +170,8 @@ export type GoalState<Goal extends GoalFile = SourceGoal> = {
    * measured and when nothing is due, absent in a thread stored before it existed.
    */
   readonly coverage?: CoverageOutcome | null;
+  /** Whether nothing goes on before a person said something; absent when that is not so. */
+  readonly needsPerson?: true;
   readonly waiting: QuotaWaitMark | null;
   /** Model time of the goal's jobs, in milliseconds. */
   readonly spentMs: number;

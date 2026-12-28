@@ -9,7 +9,7 @@ import type { GoalState } from "../goal/goal-state.js";
 import { acceptedCommit } from "../widening/widening-service.js";
 import { runBuild, type BuildEnd, type BuildInput } from "./build-loop.js";
 import { openProject, openSlice } from "./engine-project.js";
-import { approvalGap } from "./goal-approval.js";
+import { approvalGap, engineProject } from "./goal-approval.js";
 import type { GsdPath, GsdPathFolders } from "./gsd-path.js";
 import { defineGoal } from "./intent-loop.js";
 import type { PhaseDependencies } from "./phase-graph.js";
@@ -59,10 +59,14 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
     let spentMs = given.spentMs;
     let jobs: readonly string[] = [];
 
-    /** Leaves the goal for a later thread, which goes on when what is missing is there. */
     const leave = (reason: string): GoalUpdate => {
       log(`Goal ${name}: ${reason}.`);
       return { goal: { ...given, step: null, spentMs, status: "unmet", reason } };
+    };
+    /** Leaves the goal for a later thread, once a person said what is missing. */
+    const waitForPerson = (reason: string): GoalUpdate => {
+      const { goal } = leave(reason);
+      return { goal: { ...goal!, needsPerson: true } };
     };
     const giveUp = (stage: GoalStage, reason: string, executionFailure = false): GoalUpdate => {
       log(`Goal step ${step.id}: given up at ${stage}: ${reason}`);
@@ -78,7 +82,7 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
     };
 
     const whole = await open(records);
-    const project = await openProject(whole.dependencies, join(records, "project"), signal);
+    const project = await openProject(whole.dependencies, engineProject(records), signal);
     const defined = await defineGoal(
       whole.dependencies,
       // The goal's own phases outlast the thread that started them.
@@ -93,10 +97,11 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
       },
       signal,
     );
+    if (defined.questions.length > 0) return waitForPerson(defined.reason!);
     if (defined.reason !== null) return leave(defined.reason);
     const askPerson = () => approvalGap({ repositoryRoot, project, records, name });
     const gap = askPerson();
-    if (gap !== null) return leave(gap);
+    if (gap !== null) return waitForPerson(gap);
 
     const folder = join(threadFolder(threadId), "goal", `${step.id}-engine`);
     const slice = await open(folder);
@@ -127,7 +132,7 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
     );
     spentMs += planned.spentMs;
     jobs = planned.jobs;
-    if (planned.needsApproval) return leave(planned.reason!);
+    if (planned.needsApproval) return waitForPerson(planned.reason!);
     if (planned.reason !== null) return giveUp("plan", planned.reason);
 
     const build: BuildInput = {
@@ -148,7 +153,7 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
       log(`Goal step ${step.id}: the build goes on after a disturbed check: ${built.reason}.`);
     }
     spentMs += built.spentMs;
-    if (built.needsApproval) return leave(built.reason!);
+    if (built.needsApproval) return waitForPerson(built.reason!);
     if (built.built === null) return giveUp("build", built.reason!, built.executionFailure);
 
     const { goal: done, ...state } = built.built;

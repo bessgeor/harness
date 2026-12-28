@@ -75,6 +75,8 @@ export const GoalDocumentSchema = z.strictObject({
   modelMilliseconds: z.number(),
   /** What the goal waited for; null when nothing was due, absent in a document written before. */
   coverage: CoverageOutcomeSchema.nullable().optional(),
+  /** Whether nothing goes on before a person said something. */
+  needsPerson: z.literal(true).optional(),
 });
 export type GoalDocument = z.infer<typeof GoalDocumentSchema>;
 
@@ -99,6 +101,7 @@ export function goalDocument(threadId: string, goal: GoalState<GoalFile>): GoalD
     steps: goal.steps,
     modelMilliseconds: goal.spentMs,
     coverage: goal.coverage ?? null,
+    ...(goal.needsPerson === true ? { needsPerson: true } : {}),
   });
 }
 
@@ -163,6 +166,7 @@ export function goalOutcome(goal: GoalState<GoalFile> | null, merges: StepMerges
     unmerged: Object.fromEntries(unmerged),
     rejected: goal.steps.filter((step) => step.outcome === "rejected").map((step) => step.id),
     ...(breaks.length === 0 ? {} : { breaks }),
+    ...(goal.needsPerson === true ? { needsPerson: true as const } : {}),
   };
   if (unmerged.length === 0)
     return {

@@ -94,8 +94,11 @@ test("a goal goes from its text to the merged change, with one stop for a person
   const waiting = await run.thread();
   equal(waiting.status, "unmet", run.lines.join("\n"));
   match(waiting.reason!, /waits for a person to look at it/);
-  equal(waiting.steps.length, 0);
-  deepEqual(new Set(run.kinds()), new Set(["goal-inspect", "goal-define", "goal-research", "goal-decide"]));
+  deepEqual([waiting.steps.length, waiting.needsPerson], [0, true]);
+  deepEqual(
+    new Set(run.kinds()),
+    new Set(["goal-inspect", "goal-define", "goal-research", "goal-decide"]),
+  );
   // Another thread asks no job and no person again.
   match((await run.thread()).reason!, /waits for a person/);
   deepEqual(run.kinds(), []);
@@ -103,17 +106,17 @@ test("a goal goes from its text to the merged change, with one stop for a person
   run.say(true, "Go on.");
   const before = run.git("rev-parse", "HEAD");
   const goal = await run.thread();
-  equal(goal.status, "met", run.lines.join("\n"));
+  deepEqual([goal.status, goal.needsPerson], ["met", undefined], run.lines.join("\n"));
   const [step] = goal.steps;
-  deepEqual(
-    [goal.steps.length, step!.outcome, step!.before, step!.after],
-    [1, "promoted", 1, 0],
-  );
+  deepEqual([goal.steps.length, step!.outcome, step!.before, step!.after], [1, "promoted", 1, 0]);
   deepEqual(run.kinds().slice(0, 2), ["goal-plan", "goal-challenge"]);
   // Both tasks are in the repository, as one step and without the engine's records.
   const files = run.git("diff", "--name-only", before, "HEAD").split("\n");
   deepEqual([files.includes(first.files![0]!), files.includes(third)], [true, true]);
-  equal(files.some((path) => path.startsWith(".project")), false);
+  equal(
+    files.some((path) => path.startsWith(".project")),
+    false,
+  );
   equal(existsSync(join(run.sourceRepository, second)), false);
 });
 
@@ -129,7 +132,7 @@ test("a goal without a plan ends the thread, and what a person wants changed kee
   const goal = await run.thread();
   match(goal.reason!, /no next step was found: .*Nothing is small enough\./);
   const [step] = goal.steps;
-  deepEqual([step!.outcome, step!.stage], ["rejected", "plan"]);
+  deepEqual([step!.outcome, step!.stage, goal.needsPerson], ["rejected", "plan", undefined]);
   // The next thread plans again, and defines nothing again.
   await run.thread();
   deepEqual(run.kinds(), ["goal-plan", "goal-plan"]);

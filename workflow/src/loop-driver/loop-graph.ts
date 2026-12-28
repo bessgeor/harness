@@ -176,7 +176,7 @@ export const goalPatience = 3;
  * too, since the next one would end the same way; one that changed something else is passed over. The next thread plans anew and is told what was
  * rejected. A goal held until its cases cover enough leaves nothing for the next thread but the discovery's work, which
  * `saturation` judges, and fewer than `goalPatience` threads in a row that did not discover do not end it; such a thread does not count toward the
- * patience for steps. A goal whose steps broke the same met goal in each of those threads is blocked by that one. In a loop with `--goals` only the threads for the last one's goal count. Null when no thread of the loop worked on a goal.
+ * patience for steps. A goal that needs a person leaves nothing either. A goal whose steps broke the same met goal in each of those threads is blocked by that one. In a loop with `--goals` only the threads for the last one's goal count. Null when no thread of the loop worked on a goal.
  */
 export function goalWork(document: LoopProgress): { readonly goOn: boolean; readonly reason: string; readonly blocked?: Decision["blocked"] } | null {
   const iterations = sameGoal(document);
@@ -184,6 +184,8 @@ export function goalWork(document: LoopProgress): { readonly goOn: boolean; read
   const last = worked.at(-1);
   if (last === undefined) return null;
   if (last.status === "met") return { goOn: false, reason: `the goal ${last.name} is met` };
+  // Another thread would only find that nobody answered yet.
+  if (last.needsPerson === true) return { goOn: false, reason: `the goal ${last.name} needs a person: ${last.reason ?? "no reason"} (npm run person -- list)` };
   if (last.coverage?.met === false) {
     // A thread that promoted a fix does not discover: the next one shows what the fix left to do.
     const newestFirst = [...iterations].reverse();
@@ -228,7 +230,11 @@ export function decide(document: LoopProgress, ready: readonly string[] = []): D
   if (reasons.length === 0) {
     const discovery = saturation(document);
     const goal = goalWork(document);
-    if (!discovery.goOn && goal?.goOn !== true) {
+    // It is ready only when the answer came while the thread ended.
+    const isAnswered = iteration.summary?.goal?.needsPerson === true && iteration.goal != null && ready.includes(iteration.goal);
+    if (isAnswered) {
+      reasons = [`the goal ${iteration.goal} has its answer`];
+    } else if (!discovery.goOn && goal?.goOn !== true) {
       const ended = ["the thread and the tuning after it changed nothing", discovery.reason, ...(goal === null ? [] : [goal.reason])];
       // A goal that was met is ready no more.
       if (iteration.goal != null && ready.includes(iteration.goal)) left = { left: iteration.goal };

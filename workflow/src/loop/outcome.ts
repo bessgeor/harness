@@ -91,6 +91,8 @@ export type GoalOutcome = {
   readonly breaks?: readonly string[];
   /** What the cases compare with the original app, when the goal waited for that. */
   readonly coverage?: CoverageOutcome;
+  /** Whether nothing goes on before a person said something; absent when that is not so. */
+  readonly needsPerson?: true;
 };
 
 /** Verified when every cluster is fixed and the scope had no problem; else out of budget when a cluster stopped for the budget; else findings remain. */
