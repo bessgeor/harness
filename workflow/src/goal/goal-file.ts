@@ -6,6 +6,7 @@ import { CoverageMeasureSchema } from "../coverage/coverage-measure.js";
 import { SetupError } from "../host/setup-error.js";
 import { ReviewRuleSchema } from "../repair/review-rules.js";
 import { readDocument } from "../steps/read-document.js";
+import { GuardSchema, guardErrors } from "./guards.js";
 
 const folder = z
   .string()
@@ -92,12 +93,17 @@ export const SourceGoalSchema = z
     areas: z.array(folder).min(1),
     /** The blocks for the goal's places; without them, the standard ones. */
     blocks: GoalBlocksSchema.optional(),
+    /** What work toward the goal may not make worse, also far from what it is about. */
+    guards: z.array(GuardSchema).min(1).optional(),
   })
   .refine(
     ({ after, statements }) =>
       after !== undefined || statements.every(({ kept }) => kept !== "earlier-goal"),
     "a sentence is kept by an earlier goal, and `after` names none",
-  );
+  )
+  .superRefine((goal, context) => {
+    for (const message of guardErrors(goal)) context.addIssue({ code: "custom", message });
+  });
 export type SourceGoal = z.infer<typeof SourceGoalSchema>;
 
 /**

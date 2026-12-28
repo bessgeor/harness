@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { resolveAgentSettings } from "../src/agents/agent-settings.js";
 import { projectBlocksFolder } from "../src/blocks/block-lists.js";
 import { addBlock } from "./block-fixtures.js";
+import { fixtureCoverageGoal } from "./goal-fixtures.js";
 import { fixtureAgents } from "./agent-fixtures.js";
 import { fixtureCaseFile, planCases, type PlannedCase } from "../src/cases/case-plan.js";
 import { startOptions, suiteFileName } from "../src/cases/suite.js";
@@ -14,7 +15,7 @@ import type { HostCommand, HostRunner } from "../src/host/host-runner.js";
 import { SetupError } from "../src/host/setup-error.js";
 import type { RunOptions } from "../src/options/run-options.js";
 import { workflowPaths } from "../src/paths.js";
-import { CaptureStep } from "../src/steps/capture-step.js";
+import { CaptureStep, remoteBatch, type CaptureDependencies } from "../src/steps/capture-step.js";
 import type { ComparePicturesRequest, PicturesStatus } from "../src/blocks/compare-pictures.js";
 import { CompareStep, requireCurrentReport, type CompareDependencies } from "../src/steps/compare-step.js";
 import { sha256File } from "../src/steps/fingerprint.js";
@@ -116,7 +117,7 @@ class FakeHost implements HostRunner {
   };
 }
 
-function setup(root = scratch()) {
+function setup(root = scratch(), round?: CaptureDependencies["round"]) {
   const host = new FakeHost(root);
   const lines: string[] = [];
   const dependencies = {
@@ -126,7 +127,7 @@ function setup(root = scratch()) {
   let apps = { ...fingerprints };
   const changedInputs = async (_paths: unknown, _options: unknown, expected: InputFingerprints, names: readonly ChangeableInput[]) =>
     names.filter((name) => apps[name] !== expected[name]);
-  const capture = new CaptureStep({ ...dependencies, createScratchFolder, changedInputs });
+  const capture = new CaptureStep({ ...dependencies, createScratchFolder, changedInputs, ...(round === undefined ? {} : { round }) });
   const compare = new CompareStep({ ...dependencies, compare: host.compare, changedInputs });
   const context = (mode: StepMode = "run", threadId = "t1", runOptions: RunOptions = options): StepContext =>
     ({ threadId, options: runOptions, fingerprints, mode });
@@ -424,4 +425,73 @@ test("captures that run together share one reading of the environment, and the n
   equal(host.environmentReads, 1);
   await capture.run(context(), { ...alpha, name: "build-Gamma" });
   equal(host.environmentReads, 2);
+});
+/** A thread that only covers, with `count` cases, whose desktop a person uses; `status` is what each remote run ends with. */
+function covering(count: number, status: (name: string) => 0 | 1 | 2 | null) {
+  const root = scratch();
+  const covers = { ...options, goal: { coverage: fixtureCoverageGoal } } as RunOptions;
+  const batches: (readonly string[])[] = [];
+  let environment: string | null = null;
+  const round: NonNullable<CaptureDependencies["round"]> = {
+    environment: () => environment,
+    async capture({ cases, isSplit, hasTrees }) {
+      deepStrictEqual([isSplit, hasTrees], [true, true]);
+      batches.push(cases);
+      if (cases.some((name) => status(name) === null)) return null;
+      environment = "f".repeat(64);
+      const runs = cases.map((name) => {
+        const runFolder = join(root, "remote", `${batches.length}-${name}`);
+        mkdirSync(runFolder, { recursive: true });
+        for (const file of ["summary.json", "results.json"]) writeFileSync(join(runFolder, file), file);
+        writeFileSync(join(runFolder, "coverage.json"), JSON.stringify({ cases: [{ case: name }] }));
+        return { status: status(name)!, runFolder };
+      });
+      return { environment, app: "a".repeat(64), runs };
+    },
+  };
+  const run = setup(root, round);
+  const items = Array.from({ length: count }, (_, index) => ({ ...plannedCase(root), name: `case-${index}` }));
+  const captureAll = async (thread: string, from: CaptureStep = run.capture) => {
+    const outcomes = [];
+    for (const [index, item] of items.entries()) outcomes.push(await from.run(run.context("run", thread, covers), item, items.slice(index + 1)));
+    return outcomes;
+  };
+  return { ...run, items, batches, covers, captureAll, round };
+}
+
+test("a thread that only covers has its cases captured remotely, in batches, and a later one reuses them", async () => {
+  const run = covering(remoteBatch + 2, (name) => (name === "case-1" ? 2 : 0));
+  const outcomes = await run.captureAll("t1");
+  deepStrictEqual(run.batches.map((cases) => cases.length), [remoteBatch, 2]);
+  deepStrictEqual(outcomes.map((outcome) => outcome.case), run.items.map((item) => item.name));
+  deepStrictEqual(outcomes.map((outcome) => outcome.reusedFrom).filter((thread) => thread !== null), []);
+  equal(outcomes[1]!.status, 2);
+  equal(run.host.commands.length, 0);
+  // What ran to its end is known; the case that failed is taken again, alone.
+  const again = await run.captureAll("t2");
+  deepStrictEqual(run.batches.slice(2), [["case-1"]]);
+  deepStrictEqual([again[0]!.reusedFrom, again[1]!.reusedFrom], ["t1", null]);
+  equal(again[0]!.key, outcomes[0]!.key);
+  notEqual(again[0]!.key, captureKey(run.items[0]!, await sha256File(run.items[0]!.fixturePath), "e".repeat(64), run.covers, fingerprints).key);
+});
+
+test("two lanes share one remote run, and a case that no remote machine took is captured here", async () => {
+  const run = covering(3, () => 0);
+  const [first, second, third] = run.items as [PlannedCase, PlannedCase, PlannedCase];
+  const context = run.context("run", "t1", run.covers);
+  const outcomes = await Promise.all([run.capture.run(context, first, [second, third]), run.capture.run(context, second, [third])]);
+  deepStrictEqual(outcomes.map((outcome) => outcome.case), ["case-0", "case-1"]);
+  deepStrictEqual(run.batches, [["case-0", "case-1", "case-2"]]);
+
+  const silent = covering(1, () => null);
+  const [outcome] = await silent.captureAll("t1");
+  equal(outcome!.status, 1);
+  equal(silent.host.commands.length, 1);
+});
+
+test("a thread that repairs captures here, and so does one whose cases show only some captures", async () => {
+  const run = covering(2, () => 0);
+  await run.capture.run(run.context(), run.items[0]!, [run.items[1]!]);
+  await run.capture.run(run.context("run", "t1", run.covers), { ...run.items[1]!, captureFilter: ["common"] });
+  deepStrictEqual([run.batches.length, run.host.commands.length], [0, 2]);
 });

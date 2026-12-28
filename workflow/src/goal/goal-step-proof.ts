@@ -15,6 +15,8 @@ import type { GoalInput, GoalUpdate } from "./goal-service.js";
 import type { GoalFeedback, GoalState, GoalStep } from "./goal-state.js";
 import { wholePlan } from "./goal-task.js";
 import { runGoalTests } from "./goal-tests.js";
+import { harmDone } from "./guard-runs.js";
+import { guardTests } from "./guards.js";
 import { assessReport, describeAssessment, noProgress } from "./model-assessment.js";
 import {
   changedSaves,
@@ -80,7 +82,9 @@ export class GoalStepProof extends GoalStepBase {
       refused.push(`the change names a folder of this machine: ${machine.slice(0, 5).join(" ")}`);
     const { onlyFiles } = step;
     if (onlyFiles !== undefined) {
-      const others = patch.files.map((file) => file.path).filter((path) => !within(path, onlyFiles));
+      const others = patch.files
+        .map((file) => file.path)
+        .filter((path) => !within(path, onlyFiles));
       if (others.length > 0)
         refused.push(`the task names other files than these, so undo them: ${others.join(", ")}`);
     }
@@ -133,10 +137,23 @@ export class GoalStepProof extends GoalStepBase {
       const breaks = broken.map((item) => item.goal);
       return this.back(work, { source: "guard", text, folders: [] }, { ...measured, breaks });
     }
-    const tested = await this.tests(input, step, false);
+    let tested = await this.tests(input, step, false);
+    // A developer may want to see a test with a window now, which others see where it lands.
+    const windowed = goal.goal.acceptance.tests.filter((item) => item.desktop);
+    const isAsked = step.askedTests?.some(({ project }) =>
+      windowed.some((item) => item.project === project),
+    );
+    if (!("failed" in tested) && isAsked === true) {
+      const { counts } = tested;
+      const place = await host.place(step.tip!, input.options, input.signal);
+      tested = await this.tests(input, step, true, place);
+      if (!("failed" in tested)) tested = { ...tested, counts: { ...counts, ...tested.counts } };
+    }
     if ("failed" in tested) return this.back(work, tested.failed, measured);
     const found = await stepBlocks(this.dependencies, input, step, "check-task");
     if (found !== null) return this.back(work, found, measured);
+    const harm = await harmDone(this.dependencies, input, step, "task");
+    if (harm !== null) return this.back(work, harm, measured);
     return this.next(work, { ...measured, feedback: null, testCounts: tested.counts }, "review");
   }
 
@@ -166,15 +183,25 @@ export class GoalStepProof extends GoalStepBase {
     return broken;
   }
 
-  /** The goal's test projects that need the desktop, or those that do not, on the step's source. */
+  /**
+   * The goal's test projects that need the desktop, or those that do not, on the step's source; of
+   * a task that is tested where it lands, only the tests that it, its developer or a guard for every
+   * task names, and with the desktop only its developer's.
+   */
   private tests(input: GoalInput, step: GoalStep, desktop: boolean, place: StepPlace = "here") {
+    const { askedTests, keptTests = [] } = step;
+    const planned = wholePlan(step.plan!).tests;
+    const isPartial = askedTests !== undefined;
+    const guarded = guardTests(input.goal.goal.guards, "task");
+    const named = desktop ? [] : [...planned, ...guarded];
     return runGoalTests(this.dependencies, input, {
       label: `goal ${step.id} ${desktop ? "window tests" : "tests"}`,
       source: join(step.folder, "source"),
       folder: join(step.folder, "tests"),
       desktop,
-      before: input.goal.testBaseline ?? {},
-      required: [...(step.keptTests ?? []), ...wholePlan(step.plan!).tests],
+      before: isPartial ? {} : (input.goal.testBaseline ?? {}),
+      required: isPartial ? [...named, ...askedTests] : [...keptTests, ...planned],
+      onlyRequired: isPartial,
       ...(place === "remote" ? { remoteCommit: step.tip! } : {}),
     });
   }
@@ -188,6 +215,8 @@ export class GoalStepProof extends GoalStepBase {
     const { goal } = given;
     const found = await stepBlocks(this.dependencies, input, given.step, "close-wave");
     if (found !== null) return { goal: this.back(given, found) };
+    const harm = await harmDone(this.dependencies, input, given.step, "wave");
+    if (harm !== null) return { goal: this.back(given, harm) };
     const { host, log } = this.dependencies;
     const place = await host.place(given.step.tip!, input.options, input.signal);
     const step: GoalStep = { ...given.step, place };

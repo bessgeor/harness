@@ -280,6 +280,25 @@ The harness SHALL work on a goal in a folder made from the default branch of ori
 - **WHEN** the folder has no records and its branch has commits that origin lacks
 - **THEN** nothing is removed and the harness stops with the reason
 
+### Requirement: All tests run once, where tasks land
+Before its review a task of the engine SHALL run the tests without windows that its plan names and every test that its developer asks for, with or without windows and in any number, and SHALL go back when one of them is missing or fails. All tests SHALL run on what the tasks of a wave make together. The developer SHALL be told that a full run is triggered later, so that they need not ask for all tests. The reviewer SHALL be told which tests ran.
+
+#### Scenario: A task with a named test
+- **WHEN** the developer finished a round and asked for one more test
+- **THEN** the named and the asked test run, no other does, and the review follows
+
+#### Scenario: Many tests, or one with a window
+- **WHEN** the developer asks for many tests or for one that opens a window
+- **THEN** all of them run before the review
+
+#### Scenario: An asked test fails
+- **WHEN** a test the developer asked for fails or does not exist
+- **THEN** the change goes back with that test named, and is not reviewed
+
+#### Scenario: A test that nobody named
+- **WHEN** a task breaks a test that neither its plan nor its developer named
+- **THEN** the wave's check finds it, and the engine's repair task gets the failure
+
 ### Requirement: A command shows a person's part and takes the answers
 `npm run person` SHALL list the goals that wait for a person and for what, SHALL show the open questions of a goal and its open request whole, and SHALL take the person's answers to either from a file. It SHALL run no model. An answer to something that is not open SHALL be refused, and SHALL change nothing.
 
@@ -332,7 +351,7 @@ A slice that gets no plan or cannot be built SHALL be recorded as a rejected ste
 - **THEN** the step is rejected with that reason, and the next thread plans again without defining the goal again
 
 ### Requirement: A goal that needs a person takes no threads
-While a person has to answer a question about a goal or has not agreed to what they were asked about, the loop SHALL start no thread for that goal and SHALL NOT give it up. With `--goals` it SHALL go on with the next ready goal. The goal SHALL be ready again once the person answered or once its file, its intent or its decisions changed. Where the goals stand SHALL be told with the command that shows the question.
+While a person has to answer a question about a goal or has said nothing yet about what they were asked, the loop SHALL start no thread for that goal and SHALL NOT give it up. With `--goals` it SHALL go on with the next ready goal. The goal SHALL be ready again once the person answered, also when they want it changed, or once its file, its intent or its decisions changed. Where the goals stand SHALL be told with the command that shows the question.
 
 #### Scenario: The only goal waits
 - **WHEN** a thread ended because a person has to answer, and nothing else is left to do
@@ -348,3 +367,18 @@ A goal that names the engine SHALL NOT be worked on in a folder of its own besid
 #### Scenario: Goals are worked on beside the loop
 - **WHEN** the loop works on another goal and a goal of the engine is ready
 - **THEN** no loop is started beside it for the engine's goal
+
+### Requirement: A person's change goes into the decisions
+When a person who was asked about a goal wants it changed, the harness SHALL have a job change the intent and the decisions as they said, SHALL have the result checked by the engine, and SHALL ask them again about the changed goal. No phase SHALL be done again. A result that changes neither file SHALL be sent back. The job SHALL NOT change the goal's own sentences, folders or measure. When the change cannot be made, both files SHALL be as the person saw them, and the person SHALL be asked again with their words and the reason. Until they consent, nothing SHALL be planned or built.
+
+#### Scenario: A change is made
+- **WHEN** a person answers that something should be left out
+- **THEN** one job changes the decisions, and a new request shows the changed goal
+
+#### Scenario: A change that only the goal's file can make
+- **WHEN** a person wants one of the goal's own sentences to be different
+- **THEN** intent and decisions stay as they were, and the request opens again with the reason
+
+#### Scenario: The change needs an answer
+- **WHEN** the job asks the person something
+- **THEN** no job runs until it is answered, and the same change goes on after that

@@ -1,7 +1,7 @@
 import { join, resolve } from "node:path";
 import { resolveAgentSettings, type AgentSettings } from "../agents/agent-settings.js";
 import { readBlocks } from "../blocks/block-lists.js";
-import { goalPrograms } from "../blocks/goal-blocks.js";
+import { requireGoalBlocks } from "../blocks/goal-blocks.js";
 import { fixtureCaseFile } from "../cases/case-plan.js";
 import { isRegistryCaseFile, registryPaths } from "../discovery/registry.js";
 import { harnessRoot } from "../harness-root.js";
@@ -185,7 +185,7 @@ export function resolveRunOptions(args: Arguments, profile: Profile, env: Enviro
   const caseFile = args.caseFile === null ? fixtureCaseFile(repositoryRoot) : resolve(repositoryRoot, args.caseFile);
   const goal = args.goal === null ? null : approved(readGoalFile(repositoryRoot, args.goal, GoalFileSchema));
   // Before anything is built: one that names a block wrongly could not be judged.
-  if (goal?.step === "develop") goalPrograms(goal, () => readBlocks(harnessRoot, repositoryRoot));
+  if (goal?.step === "develop") requireGoalBlocks(goal, () => readBlocks(harnessRoot, repositoryRoot));
   const { coverage = null, comparison = null } = goal === null ? {} : due(goal, repositoryRoot);
   // A comparison alone finds no new cases.
   if (coverage !== null || comparison !== null) requireWholeSuite(coverage === null ? { ...args, noDiscovery: false } : args);
