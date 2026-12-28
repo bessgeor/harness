@@ -45,6 +45,8 @@ import { noDiscovery } from "./thread-discovery-fixtures.js";
 import { readCoverageGoal } from "../src/coverage/coverage-goal.js";
 import { goalsFolder } from "../src/goal/goal-file.js";
 import { CoverageService } from "../src/coverage/coverage-service.js";
+import { goalEngine } from "../src/engine/goal-engine.js";
+import { openGsdPath } from "../src/engine/gsd-path.js";
 import { GoalService, type GoalDependencies } from "../src/goal/goal-service.js";
 import type { GoalOptions } from "../src/options/run-options.js";
 import { noGoal, type FakeGoalHost } from "./goal-fixtures.js";
@@ -327,7 +329,13 @@ export function diagnosisHarness(options: HarnessOptions) {
     mkdirSync(join(root, "candidate"), { recursive: true });
     writeFileSync(join(root, "candidate", "ChummerGenSR4.exe"), "candidate");
   }
-  const goal = goalHost === null ? null : new GoalService({
+  const engineCheckpointer = new MemorySaver();
+  const goal: GoalService | null = goalHost === null ? null : new GoalService({
+    engine: (input, jobs) => goalEngine({
+      repositoryRoot: sourceRepository, goals: join(root, "engine-goals"), home: join(root, "engine-home"), threadFolder: (threadId) => join(root, "threads", threadId), openEngine: openGsdPath,
+      goal: goal!, agents: () => agents, quota, worktrees, git: branchGit, checkpointer: engineCheckpointer, caseNames: () => allCases.map((item) => item.name),
+      createScratchFolder: options.createScratchFolder ?? createScratchFolder, now: () => new Date("2026-10-01T13:30:00Z"), log,
+    })(input, jobs),
     repositoryRoot: sourceRepository, threadFolder: (threadId) => join(root, "threads", threadId), host: goalHost, capturedApp: join(root, "candidate"),
     coverage: options.goal?.coverage ?? new CoverageService({ host: goalHost, folder: join(root, "coverage"), readGoal: (name) => readCoverageGoal(sourceRepository, name), allCases: () => allCases, now: () => new Date("2026-10-01T13:30:00Z"), log }),
     reviewRules: () => fixtureRules, guarded: () => options.goal?.guarded ?? [], brokenWays: options.goal?.brokenWays ?? (() => []), agents: () => agents, worktrees, git: branchGit, sourceGit: processGit(sourceRepository), quota, widening, allCases: () => allCases,

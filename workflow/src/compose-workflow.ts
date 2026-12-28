@@ -20,6 +20,8 @@ import { brokenWaysHere, guardedHere } from "./goal/goals-here.js";
 import { metGoalsFolder, recordMet } from "./goal/met-goal.js";
 import { coverageFolder, readCoverageGoal } from "./coverage/coverage-goal.js";
 import { CoverageService } from "./coverage/coverage-service.js";
+import { goalEngine } from "./engine/goal-engine.js";
+import { openGsdPath } from "./engine/gsd-path.js";
 import { ProcessGoalHost } from "./goal/goal-host.js";
 import { rulesInForce } from "./goal/rules-in-force.js";
 import { GoalService } from "./goal/goal-service.js";
@@ -126,10 +128,12 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
   const folders = discoveryPaths(repositoryRoot);
   let store: SqliteStore | undefined;
   let discoveryCheckpointer: SqliteSaver | undefined;
+  let engineCheckpointer: SqliteSaver | undefined;
   const close = () => {
     store?.close();
     checkpointer.db.close();
     discoveryCheckpointer?.db.close();
+    engineCheckpointer?.db.close();
   };
   try {
     store = new SqliteStore(paths.store);
@@ -145,7 +149,14 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
       recordMet: (goal, threadId) => recordMet(metGoalsFolder(paths.workflowFolder), goal, threadId, now()),
     });
     const allCases = (caseFile: string) => planCases(caseFile, [], []).cases;
-    const goal = new GoalService({
+    mkdirSync(paths.engine, { recursive: true });
+    engineCheckpointer = openCheckpointSaver(join(paths.engine, "checkpoints.sqlite"));
+    const engineCheckpoints = engineCheckpointer;
+    const goal: GoalService = new GoalService({
+      engine: (input, jobs) => goalEngine({
+        repositoryRoot, goals: paths.engineGoals, home: join(paths.engine, "home"), threadFolder: paths.threadFolder, openEngine: openGsdPath, goal, agents, quota, worktrees,
+        git: branchGit, checkpointer: engineCheckpoints, caseNames: (caseFile) => allCases(caseFile).map((item) => item.name), createScratchFolder, now, log,
+      })(input, jobs),
       repositoryRoot, threadFolder: paths.threadFolder, agents, quota, widening, worktrees,
       host: goalHost, capturedApp: paths.candidateApp, coverage: new CoverageService({ host: goalHost, folder: coverageFolder(paths.workflowFolder), readGoal: (name) => readCoverageGoal(repositoryRoot, name), allCases, now, log }),
       git: branchGit, reviewRules, sourceGit: processGit(repositoryRoot), allCases, createScratchFolder, now, log, guarded: () => guardedHere(paths), brokenWays: (source, suite) => brokenWaysHere(paths, source, suite),

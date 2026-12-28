@@ -14,6 +14,8 @@ export type WorkflowPaths = {
   readonly steps: string;
   /** A folder of the harness's records for each goal that the engine works on. */
   readonly engineGoals: string;
+  /** What the engine has for all goals: its home folder and its checkpoints. */
+  readonly engine: string;
   /** Hand-over files of desktop commands, inside the repository so that every lane sees them at the same path. */
   readonly laneScratch: string;
   readonly canonicalApp: string;
@@ -44,6 +46,7 @@ export function workflowPaths(repositoryRoot: string, harness = harnessRoot): Wo
     store: join(workflowFolder, "store.sqlite"),
     steps: join(workflowFolder, "steps"),
     engineGoals: join(workflowFolder, "engine-goals"),
+    engine: join(workflowFolder, "engine"),
     laneScratch: join(workflowFolder, "lane-scratch"),
     canonicalApp: join(repositoryRoot, ...adapter.originalFolder.split("/")),
     candidateApp: join(repositoryRoot, "out", "candidate", "bin"),

@@ -103,6 +103,7 @@ export async function wave(replies: GoalReplies = {}, scripts: WaveScripts = {})
   const assessment = assessReport(fixtureGoal, start, report, output);
   const shared = {
     threadId: "wf-1",
+    step: "goal-1",
     options: {
       goal: goalOptions,
       agents: resolveAgentSettings(fixtureAgents),

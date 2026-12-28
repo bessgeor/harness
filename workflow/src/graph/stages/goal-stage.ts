@@ -45,6 +45,9 @@ export function goalRoute(
  *
  * plan_step ⇄ challenge → develop → check → review → prove → widen → promote → assess
  *
+ * For a goal that names an engine `slice` stands in the place of everything from `plan_step` to
+ * `widen`: the engine plans and builds several tasks, and the harness checks them as one step.
+ *
  * Before the thread's first step `test_baseline` runs the app's tests on the accepted source.
  * A phase that finds something wrong goes back to `develop` with what it found, and a step that
  * ran out of rounds or time goes to `roll_back`, then `assess`. When the compiled code reaches the
@@ -96,6 +99,7 @@ export function buildGoalStage(goal: GoalSteps) {
     .addNode("assess", phase("assess"))
     .addNode("audit", phase("audit"))
     .addNode("test_baseline", phase("test_baseline"))
+    .addNode("slice", phase("slice"))
     .addNode("plan_step", phase("plan_step"))
     .addNode("challenge", phase("challenge"))
     .addNode("develop", phase("develop"))
@@ -130,6 +134,7 @@ export function buildGoalStage(goal: GoalSteps) {
       "assess",
       "audit",
       "test_baseline",
+      "slice",
       "plan_step",
       "challenge",
       "develop",
@@ -146,6 +151,7 @@ export function buildGoalStage(goal: GoalSteps) {
     .addEdge("assess", "route_goal")
     .addEdge("audit", "route_goal")
     .addEdge("test_baseline", "route_goal")
+    .addEdge("slice", "route_goal")
     .addEdge("plan_step", "route_goal")
     .addEdge("challenge", "route_goal")
     .addEdge("develop", "route_goal")
