@@ -102,8 +102,7 @@ test("a rank job judges the infeasible targets again, so a wrong verdict can tur
   deepStrictEqual([asked[1], second.targets.selected], [[selection, skills], [selection]]);
 });
 
-// The name is from an earlier revision, which carried such a verdict over once; now none is ever carried over.
-test("with nothing else to judge, an infeasible verdict is carried over once and then judged again", async () => {
+test("with nothing else to judge, infeasible targets are judged again in every discovery", async () => {
   const { harness, asked } = await judging((id, call) => (id === selection && call > 1 ? "feasible" : "infeasible"));
   await discover(harness);
   const second = await discover(harness);

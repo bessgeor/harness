@@ -125,3 +125,6 @@ own, both rankings and both targets listed as infeasible; then the character fil
 another karma value and run 3 is asked both targets again. No path is written out: every path is
 joined from harness.root or harness.out.
 ```
+
+The revision changed one thing of this plan: an `infeasible` verdict is never carried over. Its target gets no scenario, so no
+attempt would change its key, and a wrong verdict would have stayed for good.
