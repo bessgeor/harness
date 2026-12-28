@@ -11,6 +11,8 @@ const taskPhases: readonly GoalPhase[] = ["develop", "check", "review"];
 
 /** What the tasks of a wave have in common: the thread's state, and the source it starts from. */
 export type Wave = Omit<GoalInput, "signal"> & {
+  /** The step of the goal that the plan is, whose name its tasks and waves carry. */
+  readonly step: string;
   /** The most changed lines a task should need. */
   readonly sizeLimit: number;
   readonly planOf: (task: string) => GoalPlan;
@@ -26,13 +28,15 @@ export type EngineWorkDependencies = StepGraphDependencies & {
   readonly log: (line: string) => void;
 };
 
+const taskId = ({ step }: Pick<Wave, "step">, task: string) => `${step}-${task}`;
+
 /** A task's step as it last was; null when its work never started. */
 export const taskStep = async (
   dependencies: StepGraphDependencies,
   wave: Wave,
   task: string,
 ): Promise<GoalStep | null> =>
-  (await stepGraph(dependencies, wave, taskPhases).stateOf(task))?.goal.step ?? null;
+  (await stepGraph(dependencies, wave, taskPhases).stateOf(taskId(wave, task)))?.goal.step ?? null;
 
 /**
  * Builds a task of the engine with the rounds of a goal's step: develop, check and review. Each
@@ -49,7 +53,7 @@ export function taskBuilder(dependencies: EngineWorkDependencies, wave: Wave): B
     const plan = planOf(task);
     const step = newStep({
       number: Number(task.slice(1)),
-      id: `task-${task}`,
+      id: taskId(wave, task),
       folder: folderOf(task),
       sizeLimit,
       keptTests: wave.goal.plannedTests ?? [],
@@ -59,7 +63,11 @@ export function taskBuilder(dependencies: EngineWorkDependencies, wave: Wave): B
   };
 
   /** What a stopped task had done, on the commit it now starts from; null when that clashes. */
-  const moved = (step: GoalStep, next: GoalPhase, { task, base }: TaskRequest): GoalState | null => {
+  const moved = (
+    step: GoalStep,
+    next: GoalPhase,
+    { task, base }: TaskRequest,
+  ): GoalState | null => {
     if (step.tip === null) return null;
     const text = `Task ${task}, what was done before it was stopped\n`;
     const whole = worktrees.commitTree(worktrees.tree(step.tip), step.start, text);
@@ -99,9 +107,10 @@ export function taskBuilder(dependencies: EngineWorkDependencies, wave: Wave): B
   };
 
   return async (request, signal) => {
-    const start = startOf((await graph.stateOf(request.task))?.goal, request);
+    const id = taskId(wave, request.task);
+    const start = startOf((await graph.stateOf(id))?.goal, request);
     const state = start === null ? null : { goal: start, accepted, widenings };
-    const { goal: done } = await graph.run(request.task, state, signal);
+    const { goal: done } = await graph.run(id, state, signal);
     const step = done.step!;
     if (step.rejection === null) return handOver(step, request);
     const { stage, reason } = step.rejection;

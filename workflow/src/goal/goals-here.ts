@@ -9,7 +9,8 @@ import {
   type DeclaredWays,
 } from "../coverage/declared-ways.js";
 import { brokenWaysIn } from "../coverage/source-ways.js";
-import type { WorkflowPaths } from "../paths.js";
+import { needsPerson } from "../engine/goal-approval.js";
+import { engineGoals, type WorkflowPaths } from "../paths.js";
 import { readDocument } from "../steps/read-document.js";
 import type { GoalFile, SourceGoal } from "./goal-file.js";
 import {
@@ -113,7 +114,11 @@ export function brokenWaysHere(
 function standingsHere(paths: Paths, goals: ReadonlyMap<string, GoalFile>) {
   const isMet = (goal: GoalFile) => wasGoalMet(paths, goal);
   const folder = metGoalsFolder(paths.workflowFolder);
-  return goalStandings(goals, isMet, (goal) => blockers(folder, goal, goals, isMet));
+  const isAsked = (goal: GoalFile) =>
+    goal.step === "develop" &&
+    goal.engine !== undefined &&
+    needsPerson(paths.repositoryRoot, engineGoals(paths.workflowFolder), goal.name);
+  return goalStandings(goals, isMet, (goal) => blockers(folder, goal, goals, isMet), isAsked);
 }
 
 /** The goals that work may start on, in their order. */

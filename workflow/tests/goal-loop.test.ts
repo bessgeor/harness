@@ -158,6 +158,23 @@ test("a goal whose steps broke the same met goal in every thread is blocked by i
   deepStrictEqual(decide(loop([broke("a"), broke("a"), broke("a")])).blocked?.by, ["a"]);
 });
 
+test("a goal that needs a person gets no further thread, and is not given up", () => {
+  const reason = "the goal plain-model waits for a person to look at it";
+  const asked = goal({ needsPerson: true, reason });
+  const alone = decide(loop([asked]));
+  deepStrictEqual([alone.next, alone.left], ["converged", undefined]);
+  match(alone.reasons.at(-1)!, /needs a person: .*waits for a person/);
+  // It is ready when the answer came as the thread ended.
+  const answered = decide(loop([asked], null, true), ["plain-model"]);
+  deepStrictEqual(
+    [answered.next, answered.left, answered.reasons],
+    ["thread", undefined, ["the goal plain-model has its answer"]],
+  );
+  // The next goal that is ready takes its place; this one is ready again once it has its answer.
+  const next = decide(loop([asked], null, true), ["other"]);
+  deepStrictEqual([next.next, next.left], ["thread", undefined]);
+});
+
 test("a thread whose goal is held discovers although a difference is left", () => {
   const held = { coverage: { met: false } } as unknown as GoalState;
   const options = { goal: goalOptions, discovery: { caseFile: "c", targets: 10 } } as never;

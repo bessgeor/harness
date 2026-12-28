@@ -1,10 +1,18 @@
-import { deepStrictEqual, equal, ok, throws } from "node:assert/strict";
+import { deepStrictEqual, equal, match, ok, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import {
+  answerRequest,
+  approvalGap,
+  engineProject,
+  personRequest,
+} from "../src/engine/goal-approval.js";
+import { answerQuestions, askQuestions } from "../src/engine/person-questions.js";
 import { processBranchGit } from "../src/git/branch-git.js";
 import type { GoalFile } from "../src/goal/goal-file.js";
+import { standingLines } from "../src/goal/goals-here.js";
 import { goalRecordPath, goalSha256 } from "../src/goal/met-goal.js";
 import * as folders from "../src/loop-driver/goal-folders.js";
 import { loopPaths, writeLoopDocument, type LoopStatus } from "../src/loop-driver/loop-document.js";
@@ -71,6 +79,46 @@ test("the goals beside the loop are those whose files no goal before them may to
   deepStrictEqual(folders.goalsForLoop(paths), ["model", "tool", "deep", "page"]);
 });
 
+test("a goal of the engine stays with the loop, which leaves it out while a person is asked", () => {
+  const areas = { model: ["Core/"], other: ["Core/Data/"], page: ["site/"] };
+  const { root, paths } = project(areas, { model: { engine: "gsd-path" } });
+  deepStrictEqual(folders.goalsForLoop(paths), ["model", "other", "page"]);
+  // It gets no folder of its own, and its files are not given away.
+  deepStrictEqual(folders.goalsBeside(paths, "page"), []);
+
+  const records = join(paths.engineGoals, "model");
+  const question = { question: "Which?", why: "It decides the shape.", options: ["This", "That"] };
+  askQuestions(records, [question]);
+  deepStrictEqual(folders.goalsForLoop(paths), ["other", "page"]);
+  deepStrictEqual(folders.goalsBeside(paths, "page"), ["other"]);
+  match(standingLines(paths)[0]!, /^Goal model: needs a person's answer/);
+  answerQuestions(records, [{ question: "Which?", answer: "This" }], "2026-12-28");
+  equal(folders.goalsForLoop(paths)[0], "model");
+
+  const written = join(engineProject(records), ".project");
+  for (const path of ["intent/INTENT.md", "research/SYNTHESIS.md"]) {
+    mkdirSync(dirname(join(written, path)), { recursive: true });
+    writeFileSync(join(written, path), path);
+  }
+  const place = { repositoryRoot: root, project: engineProject(records), records, name: "model" };
+  approvalGap(place);
+  const said = (goOn: boolean) =>
+    answerRequest(records, personRequest(records)!.key, {
+      goOn,
+      said: "So.",
+      at: "2026-12-28T12:00:00.000Z",
+    });
+  equal(folders.goalsForLoop(paths)[0], "other");
+  said(false);
+  equal(folders.goalsForLoop(paths)[0], "other");
+  said(true);
+  equal(folders.goalsForLoop(paths)[0], "model");
+  // What a person has not seen yet is for the engine to ask about.
+  said(false);
+  writeFileSync(join(written, "intent/INTENT.md"), "Another.");
+  equal(folders.goalsForLoop(paths)[0], "model");
+});
+
 test("a goal gets a folder once the repository says that the one before it was met", () => {
   const { paths, meet } = project(
     { first: ["a/"], tool: ["tools/"], next: ["b/"] },
@@ -84,7 +132,10 @@ test("a goal gets a folder once the repository says that the one before it was m
 });
 
 test("a goal's folder is a clone of its own that takes in what the default branch has", () => {
-  const { folder, plain, onMain } = publishingRepository({ "a.txt": "a\n", "package.json": "{}\n" });
+  const { folder, plain, onMain } = publishingRepository({
+    "a.txt": "a\n",
+    "package.json": "{}\n",
+  });
   const installed: string[] = [];
   const tools = { git: processBranchGit, install: (at: string) => void installed.push(at) };
   const base = () => plain("rev-parse", "main");

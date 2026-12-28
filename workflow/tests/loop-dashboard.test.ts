@@ -26,7 +26,8 @@ function standIn(): { readonly script: string; readonly pids: () => number[] } {
   const folder = scratch("loop-dashboard-");
   const [script, notes] = [join(folder, "dashboard.ts"), join(folder, "pids")];
   writeFileSync(script, `import { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(notes)}, process.pid + "\\n");\nprocess.once("disconnect", () => process.exit(0));\nsetInterval(() => undefined, 1000);\n`);
-  return { script, pids: () => (existsSync(notes) ? readFileSync(notes, "utf8").trim().split("\n").map(Number) : []) };
+  // Only whole lines: the file is there before its first number, and an empty one would name process 0, the test's own.
+  return { script, pids: () => (existsSync(notes) ? readFileSync(notes, "utf8").split("\n").slice(0, -1).map(Number) : []) };
 }
 
 test("a loop's dashboard is started once, ends when it is stopped and is followed by a new one", async () => {

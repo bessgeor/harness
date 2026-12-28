@@ -43,7 +43,7 @@ export const repairableFiles: readonly string[] = [
 export type Reach = "repair" | "proposal" | "ability";
 
 /** The folders of the code that judges the loop's work: a change there can only be a proposal. */
-export const judgingFolders = "cases coverage diagnosis discovery evals fixes goal graph inventory loop repair steps triage tuning widening".split(" ");
+export const judgingFolders = "cases counts coverage diagnosis discovery evals fixes goal graph inventory loop repair steps triage tuning widening".split(" ");
 
 /**
  * What a proposal may change or add besides: the code that judges, and the sources of the parity tools. Not even a proposal

@@ -248,11 +248,11 @@ The harness SHALL have a new goal inspected, defined, researched and decided by 
 - **THEN** only that job runs again, with what the check said
 
 ### Requirement: Only a person's own questions reach a person
-A job that defines or decides SHALL be able to ask a person questions with possible answers, and the work SHALL wait, without running a job, until each has an answer.
+A job that defines or decides SHALL be able to ask a person questions with possible answers. The harness SHALL keep them in the goal's records, and the work SHALL wait, without running a job, until each has an answer there.
 
 #### Scenario: A question is open
 - **WHEN** the work is run again before every question has an answer
-- **THEN** no job runs and the questions are still open
+- **THEN** no job runs, and each question lies in the records once and still open
 
 #### Scenario: Everything is answered
 - **WHEN** the last answer is there
@@ -294,3 +294,72 @@ Before its review a task of the engine SHALL run only the tests without windows 
 #### Scenario: A test that nobody named
 - **WHEN** a task breaks a test that neither its plan nor its developer named
 - **THEN** the wave's check finds it, and the engine's repair task gets the failure
+
+### Requirement: A command shows a person's part and takes the answers
+`npm run person` SHALL list the goals that wait for a person and for what, SHALL show the open questions of a goal and its open request whole, and SHALL take the person's answers to either from a file. It SHALL run no model. An answer to something that is not open SHALL be refused, and SHALL change nothing.
+
+#### Scenario: A goal with open questions
+- **WHEN** a goal has two questions and one of them is answered
+- **THEN** the goal is still listed, and only the other question is shown
+
+#### Scenario: A goal that is ready to be planned
+- **WHEN** a goal's intent and decisions wait for a person and their consent is passed on
+- **THEN** the engine may go on with exactly the goal that was shown
+
+#### Scenario: An answer to no open question
+- **WHEN** a file answers an open question and one that nobody asked
+- **THEN** neither is taken, and the command ends with 3
+
+### Requirement: A slice starts from the accepted source with the goal's decisions
+Each slice of a goal SHALL be planned and built in a folder of its own that starts from the source the harness accepted so far. It SHALL hold the intent, the research and the decisions of the goal's folder, and no job SHALL do those phases again. No slice SHALL start before the goal has its decisions.
+
+#### Scenario: The next slice
+- **WHEN** a goal has its decisions and the harness accepted a change that is not published yet
+- **THEN** the slice starts from that change, holds the goal's intent and decisions, and can be planned
+
+#### Scenario: An interrupted start
+- **WHEN** the start of a slice was interrupted
+- **THEN** it goes on, and a slice that was planned already stays as it is
+
+### Requirement: A goal's file chooses the engine
+A goal whose file names the engine SHALL have its steps planned and built by it. Every other goal SHALL be worked on as before. A step that the engine built SHALL be promoted, recorded and published like any other, and SHALL hold none of the engine's records.
+
+#### Scenario: From the text to the merged change
+- **WHEN** a goal names the engine and a person consents to its intent and decisions
+- **THEN** a slice is planned, built and checked, and its tasks are merged together as one step
+
+#### Scenario: A goal without the field
+- **WHEN** a goal's file names no engine
+- **THEN** no part of the engine is started for it
+
+### Requirement: A goal waits for a person across threads
+While a person's answer is missing, a thread SHALL end its work on the goal with the reason. The next thread SHALL go on from there and SHALL repeat none of the finished phases.
+
+#### Scenario: Nobody answered yet
+- **WHEN** a second thread starts and the person has not answered
+- **THEN** no job runs, and the thread says that the goal waits
+
+### Requirement: A failed slice is a rejected step
+A slice that gets no plan or cannot be built SHALL be recorded as a rejected step with the reason, and nothing of it SHALL be merged. A check that could not run to its end SHALL be tried again before that.
+
+#### Scenario: The planner finds no task
+- **WHEN** the planner says that it knows no task
+- **THEN** the step is rejected with that reason, and the next thread plans again without defining the goal again
+
+### Requirement: A goal that needs a person takes no threads
+While a person has to answer a question about a goal or has not agreed to what they were asked about, the loop SHALL start no thread for that goal and SHALL NOT give it up. With `--goals` it SHALL go on with the next ready goal. The goal SHALL be ready again once the person answered or once its file, its intent or its decisions changed. Where the goals stand SHALL be told with the command that shows the question.
+
+#### Scenario: The only goal waits
+- **WHEN** a thread ended because a person has to answer, and nothing else is left to do
+- **THEN** the loop ends after that one thread and says that the goal needs a person
+
+#### Scenario: Another goal is ready
+- **WHEN** a goal needs a person and the loop runs with `--goals`
+- **THEN** the loop takes the next ready goal, and takes the first one again once it has its answer
+
+### Requirement: The engine's goals are worked on by the loop itself
+A goal that names the engine SHALL NOT be worked on in a folder of its own beside the loop, so that its questions lie where a person is asked.
+
+#### Scenario: Goals are worked on beside the loop
+- **WHEN** the loop works on another goal and a goal of the engine is ready
+- **THEN** no loop is started beside it for the engine's goal

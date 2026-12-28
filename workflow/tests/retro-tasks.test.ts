@@ -141,6 +141,7 @@ const answer: RetroOutput = {
       exit: "tooling-debt",
       proposal: "Compare a repair with the last one.",
       success: {
+        counted: "Work that shows the problem",
         number: "mean",
         field: "jobs",
         test: null,
@@ -149,6 +150,18 @@ const answer: RetroOutput = {
         target: 0.5,
         why: "A second repair is one job more.",
       },
+      guards: [
+        {
+          about: "fix",
+          number: "share",
+          field: "wentWrong",
+          test: "is",
+          value: "true",
+          better: "lower",
+          why: "Work that goes wrong is no gain.",
+        },
+      ],
+      rules: ["It records less of the problem."],
     },
   ],
 };
@@ -236,7 +249,7 @@ test("a retro from before tasks had some is still read", () => {
   };
   writeFileSync(join(folder, "retro.json"), JSON.stringify(old));
   deepStrictEqual(readRetros(host.paths).map((retro) => [retro.schemaVersion, retro.topic]), [
-    [3, "review"],
+    [4, "review"],
   ]);
 });
 

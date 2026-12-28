@@ -123,7 +123,9 @@ function retroLines({ retroId, answer, runs }: RetroDocument): string[] {
       `   Extent: ${finding.extent}`,
       ...finding.runs.map((shown) => `   ${runs[shown.run]}: ${shown.why}`),
       `   Proposal: ${finding.proposal}`,
-      ...(finding.success === null ? [] : [`   Success: ${successText(finding.success)}`]),
+      ...(finding.success === null
+        ? []
+        : [`   Success: ${successText(finding.success, finding.guards)}`]),
     ]),
   ];
 }
@@ -145,10 +147,10 @@ const findings: Command = async (args, context) => {
   for (const { retro, findings: found } of all) {
     context.log(`${retro.topic}, ${retro.retroId}:`);
     for (const finding of found) {
-      const { title, exit, success, now, tools } = finding;
+      const { title, exit, success, guards, now, tools } = finding;
       context.log(`- ${title} (${exit})`);
       if (success === null || now === null) context.log("  no measure");
-      else context.log(`  ${successText(success)}; ${successNowText(now, success)}`);
+      else context.log(`  ${successText(success, guards)}; ${successNowText(now, success)}`);
       for (const tool of tools) context.log(`  ${toolText(tool)}`);
       const why = left.get(finding);
       if (why !== undefined) context.log(`  left to a person: ${why}`);
