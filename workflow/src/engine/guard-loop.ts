@@ -2,11 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BaseStore } from "@langchain/langgraph-checkpoint";
 import type { ProgramBlock } from "../blocks/block-lists.js";
-import { onCheckout } from "../goal/goal-block-runs.js";
 import type { SourceGoal } from "../goal/goal-file.js";
 import { goalHistory, type GoalHistoryEntry } from "../goal/goal-history.js";
 import type { GoalDependencies, GoalInput } from "../goal/goal-service.js";
-import { runGoalTests } from "../goal/goal-tests.js";
 import {
   blockFile,
   GuardAnswerSchema,
@@ -14,12 +12,11 @@ import {
   type GuardArea,
   type GuardBrief,
 } from "../goal/guard-prompts.js";
-import { countNow } from "../goal/guard-runs.js";
-import { countGuards, guardTests, type Guard } from "../goal/guards.js";
 import { sha256Text } from "../steps/fingerprint.js";
 import { acceptedCommit } from "../widening/widening-service.js";
 import { foundGuards, keepFoundGuards, type FoundGuards } from "./found-guards.js";
 import { decided } from "./goal-approval.js";
+import { tryGuards } from "./guard-trial.js";
 import { phaseGraph, type PhaseDependencies, type PhaseWork } from "./phase-graph.js";
 
 export type GuardDependencies = PhaseDependencies &
@@ -85,48 +82,6 @@ const checkedAlways = (goal: SourceGoal, met: readonly SourceGoal[]): string[] =
     .map(({ name, title }) => `The earlier goal ${name}: ${title}`),
 ];
 
-/** What the guards say of the accepted source: today's numbers, and which can protect nothing. */
-async function tryGuards(
-  dependencies: GuardDependencies,
-  { thread, records }: GuardInput,
-  goal: SourceGoal,
-  guards: readonly Guard[],
-) {
-  const { host, worktrees } = dependencies;
-  const input: GoalInput = { ...thread, goal: { ...thread.goal, goal } };
-  const commit = acceptedCommit(thread.accepted);
-  const runs = join(records, "guard-tries");
-  const source = { commit, app: join(thread.accepted.build!, "bin"), runs };
-  const problems: string[] = [];
-  const today: Record<string, number> = {};
-  const counts = countGuards(guards);
-  const first = await countNow(dependencies, input, counts, source);
-  const second = await countNow(dependencies, input, counts, source);
-  first.forEach(({ guard: { name }, now, findings }, at) => {
-    const again = second[at]!.now;
-    if (now === null) problems.push(`${name} cannot be counted: ${findings.join("; ")}`);
-    else if (now !== again)
-      problems.push(`${name} was ${now} and then ${again} on the same source, so it varies`);
-    else today[name] = now;
-  });
-  const required = guardTests(guards);
-  if (required.length > 0) {
-    const tested = await onCheckout(worktrees, runs, commit, (folder) =>
-      runGoalTests({ host, worktrees }, input, {
-        label: "goal guards",
-        source: folder,
-        folder: join(runs, "tests"),
-        desktop: false,
-        before: {},
-        required,
-        onlyRequired: true,
-      }),
-    );
-    if ("failed" in tested) problems.push(tested.failed.text);
-  }
-  return { problems, today };
-}
-
 /** The programs that count, as files of a job's context, and what each block does. */
 function countingBlocks(dependencies: GuardDependencies) {
   const programs = [...dependencies.blocks().values()].filter(
@@ -144,7 +99,7 @@ function countingBlocks(dependencies: GuardDependencies) {
 /**
  * Finds what work toward the goal may not make worse, once its intent and decisions are final: a
  * program lists what could be harmed, a job answers each with a guard or a reason, and the program
- * tries every guard on the accepted source. It is done again when the goal, the intent or the
+ * tries every guard on the accepted source and on a copy that is harmed. It is done again when the goal, the intent or the
  * decisions changed. What it found lies in the goal's records, for the person who looks at the goal.
  */
 export async function findGuards(
@@ -195,9 +150,10 @@ export async function findGuards(
         if (read.problems.length > 0) return sendBack("guards", tries + 1, read.problems);
         const { problems, today } = await tryGuards(
           dependencies,
-          input,
+          thread,
           { ...goal, guards: [...(goal.guards ?? []), ...read.guards] },
-          read.guards,
+          output.guards.map(({ harm }, at) => ({ guard: read.guards[at]!, harm })),
+          join(records, "guard-tries"),
         );
         if (problems.length > 0) return sendBack("guards", tries + 1, problems);
         const aboutOf = (name: string) => brief.areas.find((area) => area.name === name)!.about;
@@ -206,6 +162,7 @@ export async function findGuards(
           of,
           guards: [...read.guards],
           today,
+          noticed: Object.fromEntries(output.guards.map(({ name, harm }) => [name, harm.says])),
           open: output.open.map(({ area, reason }) => ({ about: aboutOf(area), reason })),
           cheats: output.cheats,
         };
