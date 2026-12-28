@@ -21,6 +21,8 @@ export const CaseActionTypeSchema = z.enum([
     "contextMenu",
     "hover",
     "include",
+    "invokeMenu",
+    "openMenu",
     "saveReload",
     "selectItem",
     "selectTab",

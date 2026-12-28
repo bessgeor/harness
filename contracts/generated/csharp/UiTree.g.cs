@@ -26,7 +26,9 @@ namespace Parity.Contracts.UiTree
     /// of the next capture ends with the menu as a node under the root (controlType
     /// ControlType.Menu, as automation ID the WinForms name the menu window answers with, its
     /// class name and bounds) followed by its items as that node's children
-    /// (ControlType.MenuItem, the name without accelerators, enabled, bounds).
+    /// (ControlType.MenuItem, the name without accelerators, enabled, bounds). After an openMenu
+    /// it ends with one such node for each menu the action opened, outermost first, each
+    /// followed by that menu's own items.
     /// </summary>
     public partial class UiTree
     {

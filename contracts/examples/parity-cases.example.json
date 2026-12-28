@@ -53,6 +53,10 @@
         { "type": "contextMenu", "control": "treGear", "item": "Add as Plugin" },
         { "type": "capture", "name": "gear-dialog" },
         { "type": "click", "control": "cmdCancel" },
+        { "type": "openMenu", "control": "menuStrip", "item": "Special" },
+        { "type": "capture", "name": "special-menu" },
+        { "type": "invokeMenu", "control": "menuStrip", "item": "Special > Re-apply Improvements" },
+        { "type": "answerMessageBox", "button": "No" },
         { "type": "saveReload" },
         { "type": "capture", "name": "reloaded" }
       ]

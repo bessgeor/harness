@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace Parity.Capture.Interop;
 
-/// <summary>The MSAA <c>IAccessible</c> COM interface, as exposed by WinForms tab controls.</summary>
+/// <summary>The MSAA <c>IAccessible</c> COM interface, as exposed by WinForms tab controls and menus.</summary>
 [ComImport]
 [Guid("618736E0-3C3D-11CF-810C-00AA00389B71")]
 [InterfaceType(ComInterfaceType.InterfaceIsDual)]
@@ -19,6 +19,7 @@ internal interface IAccessible
     int AccChildCount { get; }
 
     [DispId(-5002)]
+    [return: MarshalAs(UnmanagedType.IDispatch)]
     object GetAccChild([In] object childId);
 
     [DispId(-5003)]

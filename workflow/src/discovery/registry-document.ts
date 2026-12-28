@@ -18,6 +18,8 @@ export const ScenarioActionSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("answerMessageBox"), button: z.enum(messageBoxButtons) }),
   z.strictObject({ type: z.literal("saveReload") }),
   z.strictObject({ type: z.literal("hover"), control: z.string().min(1) }),
+  z.strictObject({ type: z.literal("openMenu"), control: z.string().min(1), item: z.string().min(1) }),
+  z.strictObject({ type: z.literal("invokeMenu"), control: z.string().min(1), item: z.string().min(1) }),
 ]);
 export type ScenarioAction = z.infer<typeof ScenarioActionSchema>;
 

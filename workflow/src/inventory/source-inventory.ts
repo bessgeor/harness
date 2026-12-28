@@ -6,7 +6,7 @@ import { CodeIndex, ownReceivers, partId, type LanguagePart, type ReachedPrompt 
 import { parseCodeFile, type CodeFile } from "./code-parser.js";
 import { parseDesigner, type DesignerClass } from "./designer-parser.js";
 import { languageFile, readLanguageStrings } from "./language-strings.js";
-import type { InventoryClass, InventoryPrompt, SourceInventory } from "./source-inventory-document.js";
+import type { InventoryClass, InventoryControl, InventoryPrompt, SourceInventory } from "./source-inventory-document.js";
 import { tooltipsIn } from "./tooltips.js";
 
 const designerSuffix = ".Designer.cs";
@@ -83,20 +83,41 @@ function promptOf({ parts, ambiguous }: ReachedPrompt, english: EnglishText): In
   return { id: parts.map(partId).join(" + "), text: worded ? text : null, keys, ambiguous };
 }
 
+/** A text as a menu shows it, without its accelerator ampersands. */
+const shownText = (text: string): string => text.replace(/&(&?)/g, "$1");
+
 /**
- * A designer class completed from the code: each control's WinForms type and node menus, each binding's reach, the user
- * controls it hosts, its tooltips.
+ * What a menu item's code and tag say about the text it shows: whether the code file hands the item to a variable,
+ * through which it can write any text, and the English text of its tag's language string where the designer's differs.
+ */
+function menuTextOf(control: DesignerClass["controls"][number], handed: ReadonlySet<string>, tagged: EnglishText): Pick<InventoryControl, "codeText" | "tagText"> {
+  const translated = control.tag === null ? undefined : tagged(control.tag);
+  const differs = translated !== undefined && translated !== "" && shownText(translated) !== shownText(control.text ?? "");
+  return { ...(handed.has(control.name) ? { codeText: true as const } : {}), ...(differs ? { tagText: translated } : {}) };
+}
+
+/**
+ * A designer class completed from the code: each control's WinForms type and node menus, what is known of each menu item's
+ * text, each binding's reach, the user controls it hosts, its tooltips.
  */
 function complete(
-  item: DesignerClass, index: CodeIndex, formClasses: ReadonlySet<string>, userControls: ReadonlySet<string>, english: EnglishText, read: (path: string) => string | null,
+  item: DesignerClass, index: CodeIndex, formClasses: ReadonlySet<string>, userControls: ReadonlySet<string>, english: EnglishText, tagged: EnglishText,
+  read: (path: string) => string | null,
 ): InventoryClass {
   const formsTypes = new Map(item.controls.map((control) => [control.name, index.formsType(control.type)]));
+  // What the code file hands to a variable: `<variable> = <name>;`.
+  const handed = new Set([...(read(item.codeFile) ?? "").matchAll(/(?<![\w.])\w+\s*=\s*(?:this\.)?(\w+)\s*;/g)].map((found) => found[1]!));
   const nodeMenus = nodeMenusOf(item, index);
   const declared = new Set(formsTypes.keys());
   const tooltips = [item.designerFile, item.codeFile].flatMap((path) => tooltipsIn(path, read(path) ?? "", declared));
   return {
     ...item,
-    controls: item.controls.map((control) => ({ ...control, formsType: formsTypes.get(control.name)!, nodeMenus: formsTypes.get(control.name) === "TreeView" ? nodeMenus : [] })),
+    controls: item.controls.map((control) => ({
+      ...control,
+      ...(formsTypes.get(control.name) === "ToolStripMenuItem" ? menuTextOf(control, handed, tagged) : {}),
+      formsType: formsTypes.get(control.name)!,
+      nodeMenus: formsTypes.get(control.name) === "TreeView" ? nodeMenus : [],
+    })),
     interactions: item.interactions.map((interaction) => {
       const reach = index.reach(item.name, interaction.handler, formClasses);
       return { ...interaction, opens: [...reach.opens], prompts: reach.prompts.map((prompt) => promptOf(prompt, english)), effects: [...reach.effects], closes: reach.closes };
@@ -110,7 +131,8 @@ function complete(
  * Parses every C# file among the compiled source's paths (relative to `root`, with / separators): the designer files,
  * each with its code file beside it, give the classes with `InitializeComponent`, and every file's methods give the calls
  * each binding's handler reaches. The English language file under `root` gives the texts of the message boxes those calls
- * show; it is read only when one shows a language string. Two classes with one name fail it.
+ * show and of menu items' tags; it is read only when one shows a language string or a menu item has a tag. Two classes
+ * with one name fail it.
  */
 export function buildSourceInventory(root: string, sourcePaths: readonly string[]): SourceInventory {
   const texts = new Map<string, string | null>();
@@ -151,7 +173,9 @@ export function buildSourceInventory(root: string, sourcePaths: readonly string[
     }
     return strings.get(key);
   };
-  const classes = designers.map((item) => complete(item, index, formClasses, userControls, english, read)).sort((left, right) => ordinal(left.name, right.name));
+  // A menu item's tag only adds to what is known of it, so a source without a language file gives none.
+  const tagged: EnglishText = (key) => existsSync(join(root, languageFile())) ? english(key) : undefined;
+  const classes = designers.map((item) => complete(item, index, formClasses, userControls, english, tagged, read)).sort((left, right) => ordinal(left.name, right.name));
   const hashed = [...texts].filter(([, text]) => text !== null).map(([path, text]) => `${path}\t${sha256Text(text!)}`);
   return {
     schemaVersion: 5,

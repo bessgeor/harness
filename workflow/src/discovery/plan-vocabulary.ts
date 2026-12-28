@@ -3,8 +3,9 @@ import { join } from "node:path";
 import { z } from "zod";
 import { SetupError } from "../host/setup-error.js";
 import type { CoverageManifest } from "../inventory/coverage-manifest-document.js";
+import { formClasses, menuItems, rootMenu, toldItems, type MenuNode } from "../inventory/menu-paths.js";
 import { hoveredTooltip, menusOf, toldMenus } from "../inventory/reach.js";
-import type { InventoryClass, SourceInventory } from "../inventory/source-inventory-document.js";
+import type { InventoryClass, InventoryControl, SourceInventory } from "../inventory/source-inventory-document.js";
 import { sha256FileSync } from "../steps/fingerprint.js";
 import { knownTabTexts, type LanguageString } from "./known-texts.js";
 
@@ -44,6 +45,28 @@ const VocabularyBindingSchema = z.strictObject({
 });
 export type VocabularyBinding = z.infer<typeof VocabularyBindingSchema>;
 
+/** An item of a drop-down that a path of `openMenu` or `invokeMenu` can name, with the class that declares it. */
+const VocabularyMenuItemSchema: z.ZodType<MenuNode> = z.lazy(() => z.strictObject({
+  name: z.string().min(1),
+  class: z.string().min(1),
+  text: z.string().nullable(),
+  /** The English text of its tag's language string where it differs; the item can show either. */
+  tagText: z.string().min(1).optional(),
+  /** Set for an item with a drop-down, which `openMenu` opens when `items` lists what it holds. */
+  dropDown: z.boolean().optional(),
+  items: z.array(VocabularyMenuItemSchema).optional(),
+}));
+
+/** The menu strip over the window of a form, with what WinForms merges into it from the form's own strip. */
+const VocabularyMenuBarSchema = z.strictObject({
+  /** The strip's name, the `control` of a path on it. */
+  control: z.string().min(1),
+  /** Its items with a drop-down a path can go through. */
+  items: z.array(VocabularyMenuItemSchema),
+  /** The bindings of the strip and of the items. */
+  bindings: z.array(VocabularyBindingSchema),
+});
+
 /** The controls of one class a plan may act on, their menus and their bindings. */
 const vocabularyParts = {
   /** Its controls with their WinForms types; `actingTypes` and their menus say which actions each takes. */
@@ -54,7 +77,10 @@ const vocabularyParts = {
    */
   menus: z.array(z.strictObject({
     name: z.string().min(1),
-    items: z.array(z.strictObject({ name: z.string().min(1), text: z.string().nullable() })),
+    items: z.array(z.strictObject({
+      name: z.string().min(1), text: z.string().nullable(),
+      tagText: z.string().min(1).optional(), dropDown: z.boolean().optional(), items: z.array(VocabularyMenuItemSchema).optional(),
+    })),
     capturable: z.literal(true).optional(),
   })),
   /** The bindings of its controls, menus and menu items. */
@@ -75,6 +101,8 @@ const VocabularyClassSchema = z.strictObject({
    * bindings: a plan acts on them in the window of this class.
    */
   hosted: z.array(VocabularyHostedSchema),
+  /** Present for a form a case opens whose window's menu strip offers a drop-down. */
+  menuBar: VocabularyMenuBarSchema.optional(),
 });
 export type VocabularyClass = z.infer<typeof VocabularyClassSchema>;
 
@@ -83,6 +111,57 @@ export const PlanVocabularyDocumentSchema = z.array(VocabularyClassSchema);
 
 function ordinal(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
+}
+
+/** The bindings of a class on its controls themselves, those `keep` chooses. */
+function bindingsOf(item: InventoryClass, unsafe: ReadonlyMap<string, string>, keep: (target: string) => boolean): VocabularyBinding[] {
+  return item.interactions
+    .filter((interaction) => interaction.target !== null && interaction.member === null && keep(interaction.target))
+    .map((interaction): VocabularyBinding => ({
+      id: interaction.id, control: interaction.target!, event: interaction.event, opens: [...interaction.opens], prompts: interaction.prompts.length > 0, closes: interaction.closes,
+      unsafe: unsafe.get(interaction.id) ?? null,
+    }));
+}
+
+/**
+ * The menu bar of the window that shows a form: the one menu strip of an active or reachable class that is no such form,
+ * with what the form's strip adds to it. None for another class, and when no drop-down of it can be told.
+ */
+function menuBarOf(
+  form: InventoryClass, inventory: SourceInventory, unsafe: ReadonlyMap<string, string>, inScope: (name: string) => boolean,
+): z.infer<typeof VocabularyMenuBarSchema> | undefined {
+  if (!inventory.classes.some((item) => item.controls.some((control) => control.dropDown === true))) return undefined;
+  const forms = formClasses(inventory);
+  if (!forms.includes(form)) return undefined;
+  const strips = inventory.classes
+    .filter((owner) => !forms.includes(owner) && inScope(owner.name))
+    .flatMap((owner) => owner.controls.filter((control) => control.formsType === "MenuStrip").map((control) => ({ owner, control })));
+  if (strips.length !== 1) return undefined;
+  const { owner, control } = strips[0]!;
+  const items = toldItems(rootMenu(owner, control, form)).filter((item) => item.items !== undefined);
+  if (items.length === 0) return undefined;
+  const offered = new Set([`${owner.name}.${control.name}`]);
+  const collect = (level: readonly MenuNode[]): void => {
+    for (const item of level) {
+      offered.add(`${item.class}.${item.name}`);
+      collect(item.items ?? []);
+    }
+  };
+  collect(items);
+  const bindings = [owner, form].flatMap((item) => bindingsOf(item, unsafe, (target) => offered.has(`${item.name}.${target}`)));
+  return { control: control.name, items, bindings };
+}
+
+/** An item of a context menu, with the drop-down a path can go through. */
+function contextItem(control: InventoryControl, nodes: readonly MenuNode[]): VocabularyClass["menus"][number]["items"][number] {
+  const node = nodes.find((entry) => entry.name === control.name);
+  const below = toldItems(node?.items ?? []);
+  return {
+    name: control.name, text: control.text,
+    ...(node?.tagText === undefined ? {} : { tagText: node.tagText }),
+    ...(control.dropDown === true ? { dropDown: true } : {}),
+    ...(below.length > 0 ? { items: below } : {}),
+  };
 }
 
 function classParts(item: InventoryClass, unsafe: ReadonlyMap<string, string>): Omit<VocabularyHosted, "name"> {
@@ -95,17 +174,14 @@ function classParts(item: InventoryClass, unsafe: ReadonlyMap<string, string>): 
   }));
   const menuNames = [...new Set(controls.flatMap((control) => control.menus))].sort(ordinal);
   const told = toldMenus(item);
-  const menus = menuNames.map((name) => ({
-    name, items: item.controls.filter((control) => control.parent === name).map((control) => ({ name: control.name, text: control.text })),
-    ...(told.has(name) ? { capturable: true as const } : {}),
-  }));
-  const bindings = item.interactions
-    .filter((interaction) => interaction.target !== null && interaction.member === null)
-    .map((interaction): VocabularyBinding => ({
-      id: interaction.id, control: interaction.target!, event: interaction.event, opens: [...interaction.opens], prompts: interaction.prompts.length > 0, closes: interaction.closes,
-      unsafe: unsafe.get(interaction.id) ?? null,
-    }));
-  return { controls, menus, bindings };
+  const menus = menuNames.map((name) => {
+    const nodes = menuItems(item, name);
+    return {
+      name, items: item.controls.filter((control) => control.parent === name).map((control) => contextItem(control, nodes)),
+      ...(told.has(name) ? { capturable: true as const } : {}),
+    };
+  });
+  return { controls, menus, bindings: bindingsOf(item, unsafe, () => true) };
 }
 
 /**
@@ -140,7 +216,8 @@ export function buildPlanVocabulary(inventory: SourceInventory, manifest: Covera
       // The language file's tab texts name pages of the classes that have them; a class without tab pages has none to select.
       const tabTexts = item.controls.some((control) => control.formsType === "TabPage") ? knownTabTexts(item.name, inventory, manifest, strings) : [];
       const hosted = hostedClasses(item, byName, inScope).map((entry) => ({ name: entry.name, ...classParts(entry, unsafe) }));
-      return [{ name: item.name, scope, tabTexts, ...classParts(item, unsafe), hosted }];
+      const menuBar = menuBarOf(item, inventory, unsafe, inScope);
+      return [{ name: item.name, scope, tabTexts, ...classParts(item, unsafe), hosted, ...(menuBar === undefined ? {} : { menuBar }) }];
     })
     .sort((left, right) => ordinal(left.name, right.name));
 }

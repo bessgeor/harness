@@ -20,6 +20,12 @@ internal interface IControlAccess
     /// <summary>Focuses the control, presses the context menu key and waits for the menu that opens; fails with <see cref="ActionFailureKind.NoMenu"/> when none opens.</summary>
     IContextMenu OpenContextMenu(ActionContext context, string control);
 
+    /// <summary>The control as a menu strip, or none when it is another control.</summary>
+    IMenuStrip? FindMenuStrip(ActionContext context, string control);
+
+    /// <summary>Notes the app's visible top-level windows; the returned call tells what has opened since.</summary>
+    Func<OpenedSince> WatchWindows(ActionContext context);
+
     /// <summary>
     /// What presses the button with the role <paramref name="button"/> of the message box <paramref name="window"/>; fails with
     /// <see cref="ActionFailureKind.NoMessageBox"/> when the window is not a standard message box and with
@@ -33,3 +39,6 @@ internal interface IControlAccess
 /// or check box has none.
 /// </summary>
 internal sealed record ControlPress(Action Press, Func<bool>? Selected = null);
+
+/// <summary>A new menu, or else the title of a new window that is none; neither when nothing opened.</summary>
+internal sealed record OpenedSince(IContextMenu? Menu, string? Window);

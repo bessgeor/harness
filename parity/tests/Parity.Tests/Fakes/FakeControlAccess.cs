@@ -34,6 +34,16 @@ internal sealed class FakeControlAccess : IControlAccess
             ? throw new ActionFailedException(ActionFailureKind.NoMenu, $"No context menu of '{control}' opened.")
             : Menus.TryGetValue(control, out FakeMenu? menu) ? menu : throw Missing(control);
 
+    /// <summary>The controls that are menu strips.</summary>
+    public Dictionary<string, FakeStrip> Strips { get; } = [];
+
+    public IMenuStrip? FindMenuStrip(ActionContext context, string control) => Strips.GetValueOrDefault(control);
+
+    /// <summary>What has opened since the windows were noted.</summary>
+    public OpenedSince Opened { get; set; } = new(null, null);
+
+    public Func<OpenedSince> WatchWindows(ActionContext context) => () => Opened;
+
     public Action FindMessageBoxButton(IntPtr window, MessageBoxButtonRole button) =>
         MessageBox is null
             ? throw new ActionFailedException(ActionFailureKind.NoMessageBox, "The active window 'Fake' is not a message box.")
@@ -85,15 +95,59 @@ internal sealed class FakeMenu(params MenuEntry[] entries) : IContextMenu
 
     public IReadOnlyList<MenuEntry> Entries { get; } = entries;
 
+    public IReadOnlyList<PathItem> Items { get; init; } = [];
+
+    public bool IsOpen => !Closed || StaysOpen;
+
     /// <summary>The menu as it stands, or none when it cannot be pictured.</summary>
     public ShownMenu? Shown { get; init; }
 
-    public ShownMenu Read() => Shown ?? throw new InvalidOperationException("PrintWindow failed for the window 1.");
+    /// <summary>What happens when the menu is read or closed, to record the order.</summary>
+    public Action<string>? Record { get; init; }
 
-    public void Close() => Closed = true;
+    public ShownMenu Read()
+    {
+        Record?.Invoke("read");
+        return Shown ?? throw new InvalidOperationException("PrintWindow failed for the window 1.");
+    }
+
+    public void Close()
+    {
+        Record?.Invoke("close");
+        Closed = true;
+    }
 
     /// <summary>A menu that the key to close it does not reach.</summary>
     public bool StaysOpen { get; init; }
 
     public bool WaitUntilClosed() => Closed && !StaysOpen;
+}
+
+/// <summary>A menu strip whose items are given, with the focus Escape leaves on one once its drop-down is closed.</summary>
+internal sealed class FakeStrip : IMenuStrip
+{
+    public IReadOnlyList<PathItem> Items { get; private set; } = [];
+
+    /// <summary>The strip with these items on it.</summary>
+    public FakeStrip With(params PathItem[] items)
+    {
+        Items = items;
+        return this;
+    }
+
+    public bool HasFocusedItem { get; set; }
+
+    /// <summary>An item that keeps the focus whatever is pressed.</summary>
+    public bool KeepsFocus { get; init; }
+
+    public int Escapes { get; private set; }
+
+    public Action? Escaped { get; set; }
+
+    public void Escape()
+    {
+        Escapes++;
+        Escaped?.Invoke();
+        HasFocusedItem = KeepsFocus;
+    }
 }

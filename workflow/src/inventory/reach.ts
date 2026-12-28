@@ -1,3 +1,4 @@
+import type { MenuPathProofs } from "./menu-paths.js";
 import { isWindowless } from "./tree-matching.js";
 import type { InventoryClass, InventoryControl, InventoryInteraction, SourceInventory } from "./source-inventory-document.js";
 
@@ -151,10 +152,16 @@ function menuProofs(item: InventoryClass): { readonly menus: ReadonlySet<string>
  * on the control's WinForms type, or it is the `Click` of a menu item that a `contextMenu` on a control of its class
  * names (see `menuItemsByText`), or the `Opening` of a menu with such an item or that a capture can tell (see
  * `toldMenus`). Only a `setValue` proves a combo box's `TextChanged`, and a combo box with the `DropDownStyle`
- * `DropDownList` does not take it.
+ * `DropDownList` does not take it. With `paths` (see `menuPathProofs`), also the `DropDownOpening` of an item an `openMenu`
+ * can open and the `Click` of one an `invokeMenu` can invoke; the reach of the scope is analyzed without them, so that they
+ * make no deferred class reachable.
  */
-export function isProvable(item: InventoryClass, interaction: InventoryInteraction): boolean {
+export function isProvable(item: InventoryClass, interaction: InventoryInteraction, paths?: MenuPathProofs): boolean {
   if (interaction.target === null || interaction.member !== null) return false;
+  const key = `${item.name}.${interaction.target}`;
+  if ((interaction.event === "DropDownOpening" && paths?.openable.has(key) === true) || (interaction.event === "Click" && paths?.invocable.has(key) === true)) {
+    return true;
+  }
   const control: InventoryControl | undefined = item.controls.find((entry) => entry.name === interaction.target);
   if (control === undefined) return false;
   const listText = control.formsType === "ComboBox" && control.dropDownStyle === "DropDownList" && interaction.event === "TextChanged";

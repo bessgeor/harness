@@ -89,6 +89,12 @@ public sealed class ActionExpander
                 // Without an item the menu is only opened and shown.
                 Allow(action, location, control: true, item: action.Item is not null);
                 return action.Item is null ? new ShowContextMenuAction(action.Control!) : new ContextMenuAction(action.Control!, action.Item);
+            case CaseActionType.OpenMenu:
+                AllowPath(action, location);
+                return new OpenMenuAction(action.Control!, action.Item!);
+            case CaseActionType.InvokeMenu:
+                AllowPath(action, location);
+                return new InvokeMenuAction(action.Control!, action.Item!);
             case CaseActionType.AnswerMessageBox:
                 Allow(action, location, button: true);
                 return new AnswerMessageBoxAction(Role(action.Button!.Value));
@@ -100,6 +106,25 @@ public sealed class ActionExpander
                 return new HoverAction(action.Control!);
             default:
                 throw new InvalidDataException($"{location}: action type {action.Type} cannot be mapped.");
+        }
+    }
+
+    /// <summary>
+    /// Requires a control and a path of item texts. No part of the path may be blank, and neither field may hold '=', which
+    /// parts them where an action is named.
+    /// </summary>
+    private static void AllowPath(CaseAction action, string location)
+    {
+        Allow(action, location, control: true, item: true);
+        if (action.Control!.Contains('=') || action.Item!.Contains('='))
+        {
+            throw new InvalidDataException($"{location}: '{Wire(action.Type)}' takes no '=' in 'control' or 'item'.");
+        }
+
+        if (MenuPath.Parts(action.Item).Any(string.IsNullOrWhiteSpace))
+        {
+            throw new InvalidDataException(
+                $"{location}: '{Wire(action.Type)}' takes a path of item texts joined by '{MenuPath.Separator}', none of them empty: '{action.Item}'.");
         }
     }
 
@@ -165,6 +190,8 @@ public sealed class ActionExpander
         CaseActionType.Click => "click",
         CaseActionType.SelectItem => "selectItem",
         CaseActionType.ContextMenu => "contextMenu",
+        CaseActionType.OpenMenu => "openMenu",
+        CaseActionType.InvokeMenu => "invokeMenu",
         CaseActionType.AnswerMessageBox => "answerMessageBox",
         CaseActionType.SaveReload => "saveReload",
         CaseActionType.Hover => "hover",

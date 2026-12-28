@@ -67,6 +67,8 @@ public sealed class SideExecutorTests : IDisposable
             new() { Type = CaseActionType.Click, Control = "cmdAdd" },
             new() { Type = CaseActionType.SelectItem, Control = "treGear", Item = "Commlink" },
             new() { Type = CaseActionType.ContextMenu, Control = "treGear", Item = "Add" },
+            new() { Type = CaseActionType.OpenMenu, Control = "menuStrip", Item = "Special" },
+            new() { Type = CaseActionType.InvokeMenu, Control = "menuStrip", Item = "Special > Re-apply Improvements" },
             new() { Type = CaseActionType.AnswerMessageBox, Button = MessageBoxButton.Ok },
             new() { Type = CaseActionType.SaveReload },
             new() { Type = CaseActionType.Hover, Control = "cmdAdd" },

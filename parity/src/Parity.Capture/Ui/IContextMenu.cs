@@ -1,9 +1,16 @@
 namespace Parity.Capture.Ui;
 
-/// <summary>A context menu that is open.</summary>
+/// <summary>A menu that is open: a context menu, or the drop-down of a menu item.</summary>
 internal interface IContextMenu
 {
+    /// <summary>Every item of the menu and of its submenus.</summary>
     IReadOnlyList<MenuEntry> Entries { get; }
+
+    /// <summary>The menu's own items, as they are now.</summary>
+    IReadOnlyList<PathItem> Items { get; }
+
+    /// <summary>Whether the menu's window is on screen.</summary>
+    bool IsOpen { get; }
 
     /// <summary>The menu as it stands on screen, with its picture, which the caller disposes.</summary>
     ShownMenu Read();

@@ -3,16 +3,17 @@ import type {
   ActionProof, CoverageManifest, ExerciseProof, ManifestControl, ManifestInteraction, ManifestTooltip, PromptProof, PromptStatus, TabProof, TupleStatus,
 } from "./coverage-manifest-document.js";
 import type { ActionObservation, CaptureObservation, RunObservation } from "./run-observations.js";
+import { isTold, menuPathProofs, menuTexts, resolveMenuPath, type ResolvedPath } from "./menu-paths.js";
 import { hoveredTooltip, menuItemsByText, openedMenu, toldMenus } from "./reach.js";
 import { checkScope, deferral, type Scope } from "./scope.js";
 import type { InventoryClass, InventoryControl, InventoryPrompt, SourceInventory } from "./source-inventory-document.js";
-import { ClassIndex, isShownMenu, isWindowless, matchTree, messageBoxTexts, promptMatches, shownMenu, type TreeMatch } from "./tree-matching.js";
+import { ClassIndex, isShownMenu, isWindowless, matchTree, messageBoxTexts, promptMatches, shownMenu, shownMenus, type TreeMatch } from "./tree-matching.js";
 
 /** The events a tab control raises when its selected page changes. */
 export const selectionEvents: ReadonlySet<string> = new Set(["SelectedIndexChanged", "Selected", "Selecting", "Deselecting", "Deselected"]);
 
 /** The actions that act on a named control: `<type>:<control>` or `<type>:<control>=<text>`. */
-const actingTypes: ReadonlySet<string> = new Set(["setValue", "click", "selectItem", "contextMenu"]);
+const actingTypes: ReadonlySet<string> = new Set(["setValue", "click", "selectItem", "contextMenu", "openMenu", "invokeMenu"]);
 
 /**
  * The events a `setValue`, `click` or `selectItem` raises on its control, by the control's WinForms type: a click raises
@@ -118,11 +119,45 @@ function actingTarget(action: string): { readonly type: string; readonly control
 }
 
 /**
+ * The path of an `openMenu` or `invokeMenu` on a control a capture matched. A menu strip also needs the one other class
+ * with a menu strip that the capture matched controls of, whose items WinForms merges into it; null without it, or when
+ * the path cannot be told.
+ */
+function pathOf(
+  capture: Matched, owner: InventoryClass, control: InventoryControl, path: string | null, classes: ReadonlyMap<string, InventoryClass>,
+): ResolvedPath | null {
+  if (path === null) return null;
+  if (control.formsType !== "MenuStrip") return resolveMenuPath(owner, control, null, path);
+  const names = new Set([...capture.match.controls].map((matched) => matched.slice(0, matched.indexOf("."))));
+  const forms = [...names].flatMap((name) => {
+    const item = classes.get(name);
+    return item !== undefined && item !== owner && item.controls.some((entry) => entry.formsType === "MenuStrip") ? [item] : [];
+  });
+  return forms.length === 1 ? resolveMenuPath(owner, control, forms[0]!, path) : null;
+}
+
+/** The binding keys of the handlers that run while a path's menus open: a context menu's `Opening` and each `DropDownOpening`. */
+function openingKeys(owner: InventoryClass, menu: string | null, opened: ResolvedPath["items"]): string[] {
+  return [...(menu === null ? [] : [`${owner.name}.${menu}\nOpening`]), ...opened.map((item) => `${item.class}.${item.name}\nDropDownOpening`)];
+}
+
+/**
  * The binding keys `<Class>.<control>\n<event>` an acting action proves on a control of a class. A `contextMenu` proves
  * the `Click` of the one item of the control's context menus with the invoked text and the `Opening` of that item's menu
- * (see `menuItemsByText`), and nothing of the control itself.
+ * (see `menuItemsByText`), and nothing of the control itself. An `invokeMenu` proves the `Click` of the item its path
+ * names and the openings on the way (see `pathOf`). An `openMenu` has its own proofs (see `pathProofs`).
  */
-function provedKeys(item: InventoryClass, control: InventoryControl, type: string, text: string | null): string[] {
+function provedKeys(
+  item: InventoryClass, control: InventoryControl, type: string, text: string | null, capture: Matched, classes: ReadonlyMap<string, InventoryClass>,
+): string[] {
+  if (type === "openMenu") return [];
+  if (type === "invokeMenu") {
+    const path = pathOf(capture, item, control, text, classes);
+    const invoked = path?.items.at(-1);
+    // An item with a drop-down, or one right on a menu strip, is not one the action invokes.
+    if (path === null || invoked === undefined || invoked.dropDown === true || (path.menu === null && path.items.length < 2)) return [];
+    return [...openingKeys(item, path.menu, path.items.slice(0, -1)), `${invoked.class}.${invoked.name}\nClick`];
+  }
   if (type !== "contextMenu") {
     return actionEvents(type as "setValue" | "click" | "selectItem", control.formsType).map((event) => `${item.name}.${control.name}\n${event}`);
   }
@@ -199,7 +234,8 @@ function tooltipProofs(
 }
 
 /**
- * The proofs of performed `setValue`, `click`, `selectItem` and `contextMenu` actions, keyed `<Class>.<control>\n<event>`:
+ * The proofs of performed `setValue`, `click`, `selectItem`, `contextMenu` and `invokeMenu` actions, keyed
+ * `<Class>.<control>\n<event>`:
  * the latest performed capture before the action, with only `wait` and `waitFor` actions after it, must have matched the
  * control in exactly one class. With two, the runner acted on one of them, and the tree cannot tell which. The first
  * capture after the action is what compares it, so one with a tooltip or menu over it leaves no proof. A `contextMenu`
@@ -222,7 +258,7 @@ function actionProofs(
     const { owner, control } = found;
     const next = around(position, 1);
     const shown = next === undefined ? [] : messageBoxTexts(next.nodes!);
-    for (const key of provedKeys(owner, control, target.type, target.text)) {
+    for (const key of provedKeys(owner, control, target.type, target.text, capture, classes)) {
       appendTo(into, key, { case: caseName, capture: capture.capture, action: record.action, actionIndex: record.index });
       if (shown.length > 0) appendTo(prompted, key, { proof: { case: caseName, capture: next!.capture, action: record.action, actionIndex: record.index }, shown });
     }
@@ -258,6 +294,40 @@ function menuProofs(
       if (shown.items.filter((item) => item === text).length === 1) appendTo(seen, `${owner.name}.${name}`, where);
     }
     appendTo(acted, `${owner.name}.${menu}\nOpening`, { ...where, action: record.action, actionIndex: record.index });
+  });
+}
+
+/**
+ * What performed `openMenu` actions showed: the capture before the action matched the control in exactly one class and
+ * the path can be told (see `pathOf`), and the last menu in the tree of the capture after it, the one the path's last item
+ * opened, holds an item of that item's drop-down. That capture is where the opened item and each item of its drop-down
+ * that can be told, whose text exactly one of the shown items has, are seen; and it proves the openings on the way.
+ */
+function pathProofs(
+  caseName: string, matched: readonly Matched[], actions: readonly ActionObservation[], classes: ReadonlyMap<string, InventoryClass>,
+  seen: Map<string, Seen[]>, acted: Map<string, ActionProof[]>,
+): void {
+  const around = capturesAround(matched, actions);
+  actions.forEach((record, position) => {
+    const target = record.outcome === "performed" ? actingTarget(record.action) : null;
+    if (target === null || target.type !== "openMenu") return;
+    const before = around(position, -1);
+    const after = around(position, 1);
+    if (before === undefined || after === undefined) return;
+    const found = matchedControl(before, target.control, classes);
+    if (found === null) return;
+    const path = pathOf(before, found.owner, found.control, target.text, classes);
+    const opened = path?.items.at(-1);
+    if (path === null || opened === undefined) return;
+    const items = opened.items ?? [];
+    const shown = shownMenus(after.nodes!).at(-1)?.items ?? [];
+    const known = items.filter((item) => isTold(items, item) && shown.filter((name) => menuTexts(item).includes(name)).length === 1);
+    if (known.length === 0) return;
+    const where = { case: caseName, capture: after.capture };
+    for (const item of [opened, ...known]) appendTo(seen, `${item.class}.${item.name}`, where);
+    for (const key of openingKeys(found.owner, path.menu, path.items)) {
+      appendTo(acted, key, { ...where, action: record.action, actionIndex: record.index });
+    }
   });
 }
 
@@ -313,6 +383,7 @@ export function buildCoverageManifest(input: ManifestInput): CoverageManifest {
     actionProofs(planned.name, matched, found.actions, byClass, acted, prompted);
     tooltipProofs(planned.name, matched, found.actions, byClass, hovered);
     menuProofs(planned.name, matched, found.actions, byClass, seen, acted);
+    pathProofs(planned.name, matched, found.actions, byClass, seen, acted);
   }
 
   const controls: ManifestControl[] = [];
@@ -324,14 +395,15 @@ export function buildCoverageManifest(input: ManifestInput): CoverageManifest {
     const entries = reach.reachable.get(item.name);
     const classScope = entries === undefined ? declared.scope : "reachable";
     const classDeferral = entries === undefined ? deferral(scope, item.name, null) : null;
-    // A menu, or an item of one, that a capture of the shown menu can tell is one to observe.
+    // A menu, or an item of one, that a capture of the shown menu or of an opened path can tell is one to observe.
     const told = new Set([...toldMenus(item)].flatMap(([menu, items]) => [menu, ...items.values()]));
+    const opened = menuPathProofs(inventory).shown;
     const classControls = item.controls.map((control): ManifestControl => {
       const base = { id: `${item.name}.${control.name}`, class: item.name, name: control.name, type: control.type };
       if (classDeferral !== null) return { ...base, status: "deferred", reason: classDeferral };
       const where = seen.get(base.id);
       if (where !== undefined) return { ...base, status: "observed", seenIn: where };
-      return { ...base, status: isWindowless(control.type) && !told.has(control.name) ? "windowless" : "unobserved" };
+      return { ...base, status: isWindowless(control.type) && !told.has(control.name) && !opened.has(base.id) ? "windowless" : "unobserved" };
     });
     const classInteractions = item.interactions.map((interaction): ManifestInteraction => {
       const base = {

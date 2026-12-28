@@ -157,6 +157,15 @@ internal sealed class AppSession(
         _menu.Hold(control, controls.ShowMenu(context, control), window);
     }
 
+    public void OpenMenu(string control, string path)
+    {
+        ActionContext context = LeftActing();
+        IntPtr window = ActiveWindow();
+        _menu.Hold(control, controls.OpenMenu(context, control, path), window);
+    }
+
+    public void InvokeMenu(string control, string path) => controls.InvokeMenu(LeftActing(), control, path);
+
     public void AnswerMessageBox(MessageBoxButtonRole button) => controls.AnswerMessageBox(LeftActing(), button);
 
     /// <summary>

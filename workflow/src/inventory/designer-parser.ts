@@ -23,7 +23,9 @@ export type DesignerSource = {
 const fieldPattern = /^\s*(?:private|internal|public|protected)(?:\s+(?:internal|readonly))*\s+([\w.]+)\s+(\w+)\s*;\s*$/;
 const controlsAddPattern = /^\s*this\.(?:(\w+)(?:\.\w+)*\.)?Controls\.Add\(this\.(\w+)(?:\s*,[^)]*)?\);\s*$/;
 /** A list of controls or tool strip items; lists of other objects (a combo box's strings) hold no controls. */
-const addRangePattern = /^\s*this\.(?:(\w+)(?:\.\w+)*\.)?(?:Controls|Items|DropDownItems)\.AddRange\(new (?:[\w.]+\.)?(?:Control|ToolStripItem)\[\]\s*\{\s*$/;
+const addRangePattern = /^\s*this\.(?:(\w+)(?:\.\w+)*\.)?(Controls|Items|DropDownItems)\.AddRange\(new (?:[\w.]+\.)?(?:Control|ToolStripItem)\[\]\s*\{\s*$/;
+/** `this.<field>.MergeAction = System.Windows.Forms.MergeAction.<value>;`. */
+const mergeActionPattern = /^\s*this\.(\w+)\.MergeAction\s*=\s*(?:[\w.]+\.)?MergeAction\.(\w+);\s*$/;
 /** Any list of controls or tool strip items, which `addRangePattern` must read. */
 const controlListPattern = /\.AddRange\(new (?:[\w.]+\.)?(?:Control|ToolStripItem)\[\]/;
 /** A line of an item list: items, each `this.<field>` with a comma between them, and optionally the closing `});`. */
@@ -176,7 +178,10 @@ export function parseDesigner(source: DesignerSource): DesignerClass | null {
     const rangeStart = addRangePattern.exec(line);
     if (rangeStart !== null) {
       const owner = rangeStart[1] ?? null;
-      if (owner !== null) declared(owner, number, "an item list");
+      if (owner !== null) {
+        const control = declared(owner, number, "an item list");
+        if (rangeStart[2] === "DropDownItems") control.dropDown = true;
+      }
       range = { owner };
       continue;
     }
@@ -204,6 +209,11 @@ export function parseDesigner(source: DesignerSource): DesignerClass | null {
       const control = declared(property[1]!, number, `a ${property[2]}`);
       if (property[2] === "DialogResult") control.dialogResult = property[3]!;
       else control.dropDownStyle = property[3]!;
+      continue;
+    }
+    const merge = mergeActionPattern.exec(line);
+    if (merge !== null) {
+      declared(merge[1]!, number, "a merge action").mergeAction = merge[2]!;
       continue;
     }
     const instance = instanceNamePattern.exec(line);

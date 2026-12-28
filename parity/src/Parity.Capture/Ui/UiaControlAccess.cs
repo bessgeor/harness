@@ -6,7 +6,10 @@ using Parity.Cases;
 
 namespace Parity.Capture.Ui;
 
-/// <summary>Finds and operates controls through UI Automation, and shows context menus with the context menu key.</summary>
+/// <summary>
+/// Finds and operates controls through UI Automation, shows context menus with the context menu key and opens drop-downs
+/// by their items' default actions.
+/// </summary>
 internal sealed class UiaControlAccess(ControlFinder finder, KeyboardInput keyboard) : IControlAccess
 {
     public static readonly TimeSpan MenuTimeout = TimeSpan.FromSeconds(5);
@@ -159,7 +162,67 @@ internal sealed class UiaControlAccess(ControlFinder finder, KeyboardInput keybo
         HashSet<IntPtr> before = [.. TopLevelWindows(context.ProcessId)];
         element.SetFocus();
         keyboard.Press(NativeMethods.VkApps);
-        return new UiaContextMenu(WaitForMenu(context, control, before), keyboard);
+        return Menu(context, WaitForMenu(context, $"No context menu of '{control}'", before));
+    }
+
+    /// <summary>A control that UI Automation reports as a menu bar is a menu strip.</summary>
+    public IMenuStrip? FindMenuStrip(ActionContext context, string control)
+    {
+        AutomationElement element = finder.Find(context.ActiveWindow, control);
+        return element.Current.ControlType == ControlType.MenuBar
+            ? new UiaMenuStrip(new IntPtr(element.Current.NativeWindowHandle), keyboard, item => OnPath(context, item))
+            : null;
+    }
+
+    public Func<OpenedSince> WatchWindows(ActionContext context)
+    {
+        HashSet<IntPtr> before = [.. TopLevelWindows(context.ProcessId)];
+        return () =>
+        {
+            foreach (IntPtr window in TopLevelWindows(context.ProcessId).Where(window => !before.Contains(window)))
+            {
+                try
+                {
+                    AutomationElement element = AutomationElement.FromHandle(window);
+                    if (AccessibleMenuItem.Of(window) is { Count: > 0 })
+                    {
+                        return new OpenedSince(Menu(context, element), null);
+                    }
+
+                    if (element.Current.ControlType == ControlType.Window)
+                    {
+                        return new OpenedSince(null, element.Current.Name);
+                    }
+                }
+                catch (ElementNotAvailableException)
+                {
+                    // A window that closed again is not one the item left open.
+                }
+            }
+
+            return new OpenedSince(null, null);
+        };
+    }
+
+    private UiaContextMenu Menu(ActionContext context, AutomationElement menu) => new(menu, keyboard, item => OnPath(context, item));
+
+    /// <summary>No item is pressed to find out whether it has a drop-down (see <see cref="AccessibleMenuItem.HasDropDown"/>).</summary>
+    private PathItem OnPath(ActionContext context, AccessibleMenuItem item)
+    {
+        string name = item.Name;
+        return new PathItem(
+            name,
+            item.Enabled,
+            item.OnScreen,
+            item.HasDropDown ? () => OpenDropDown(context, name, item.Press) : null,
+            item.Press);
+    }
+
+    private UiaContextMenu OpenDropDown(ActionContext context, string name, Action open)
+    {
+        HashSet<IntPtr> before = [.. TopLevelWindows(context.ProcessId)];
+        context.Caller.Run($"open the menu '{name}'", open, context.CurrentWindow, DialogSafeCaller.Timeout);
+        return Menu(context, WaitForMenu(context, $"No drop-down of '{name}'", before));
     }
 
     /// <summary>
@@ -289,11 +352,11 @@ internal sealed class UiaControlAccess(ControlFinder finder, KeyboardInput keybo
     }
 
     /// <summary>
-    /// The process's visible top-level window that was not there before the key press and holds menu items, waiting up
-    /// to <see cref="MenuTimeout"/>. A WinForms context menu is such a window; it is found through the window list,
-    /// since UI Automation does not list it among the desktop's children.
+    /// The process's visible top-level window that was not there before and holds menu items, waiting up to
+    /// <see cref="MenuTimeout"/>. A WinForms context menu or drop-down is such a window; it is found through the window
+    /// list, since UI Automation does not list it among the desktop's children.
     /// </summary>
-    private static AutomationElement WaitForMenu(ActionContext context, string control, IReadOnlySet<IntPtr> before)
+    private static AutomationElement WaitForMenu(ActionContext context, string missing, IReadOnlySet<IntPtr> before)
     {
         Condition menuItem = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem);
         Stopwatch timer = Stopwatch.StartNew();
@@ -320,7 +383,7 @@ internal sealed class UiaControlAccess(ControlFinder finder, KeyboardInput keybo
 
         throw new ActionFailedException(
             ActionFailureKind.NoMenu,
-            $"No context menu of '{control}' opened within {MenuTimeout.TotalSeconds:0} s; the app's visible top-level windows are " +
+            $"{missing} opened within {MenuTimeout.TotalSeconds:0} s; the app's visible top-level windows are " +
             $"{string.Join(", ", TopLevelWindows(context.ProcessId).Select(Describe))}.");
     }
 

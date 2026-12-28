@@ -5,7 +5,7 @@ export const scenarioPromptVersion = "scenario-v6";
 
 export const feasibilities = ["feasible", "uncertain", "infeasible"] as const;
 /** The case-file actions a plan may use; `planActions` in the plan validator gives each its fields, its rule and its case-file action. */
-export const planActionTypes = ["selectTab", "waitFor", "wait", "capture", "setValue", "click", "selectItem", "contextMenu", "answerMessageBox", "saveReload", "hover"] as const;
+export const planActionTypes = ["selectTab", "waitFor", "wait", "capture", "setValue", "click", "selectItem", "contextMenu", "answerMessageBox", "saveReload", "hover", "openMenu", "invokeMenu"] as const;
 /** What the answer schema says about `hover`, which the versioned prompt texts do not list. */
 const hoverDescription = "hover takes control: it rests the mouse pointer on a control that vocabulary.json marks with tooltip (a tree view: on its "
   + "selected node, which must have a note, as the note is the tooltip, so select a node with a note first) until the tooltip shows, and "
@@ -18,6 +18,13 @@ const menuDescription = "contextMenu with item null only opens the control's con
   + "directly with a capture: any other action but wait and waitFor forgets the menu. That capture proves the menu, its items and its "
   + "Opening only: capture what else should count before opening the menu. vocabulary.json marks with capturable the menus worth opening. "
   + "On a tree view the menu is the selected node's, so first select a node that has the wanted menu.";
+/** What the answer schema says about the menu paths, which the versioned prompt texts do not list either. */
+const pathDescription = "openMenu and invokeMenu take control and item and do open the main menu and submenus, whatever else is said about "
+  + "what a scenario cannot do. control is the menuBar.control of the case's form in vocabulary.json, or a control with a context menu; "
+  + "item is the way to a menu item, the texts of the items (without accelerator ampersands) joined by ' > ', from menuBar.items or "
+  + "from the menu's items. openMenu opens the drop-down of the last item and invokes nothing; follow it directly with a capture, which "
+  + "shows every opened menu and is what compares it. invokeMenu invokes the last item, which has no drop-down, as contextMenu with an "
+  + "item does.";
 /** The case-file actions a plan may not use, each with its reason. */
 export const planExclusions = { include: "a plan writes its actions out instead of naming a sequence of the case file" } as const satisfies Record<string, string>;
 /** The roles of the message box buttons `answerMessageBox` presses. */
@@ -44,7 +51,7 @@ export const RankOutputSchema = z.strictObject({ rankings: z.array(RankingSchema
 
 /** A case-file action as a plan states it; the plan validator decides which fields each type takes. */
 export const PlanActionSchema = z.strictObject({
-  type: z.enum(answerActionTypes).describe(`${hoverDescription} ${menuDescription}`),
+  type: z.enum(answerActionTypes).describe(`${hoverDescription} ${menuDescription} ${pathDescription}`),
   name: z.string().nullable(),
   label: z.string().nullable(),
   milliseconds: z.number().nullable(),
@@ -53,7 +60,7 @@ export const PlanActionSchema = z.strictObject({
   control: z.string().nullable(),
   /** The text `setValue` gives the control. */
   value: z.string().nullable(),
-  /** The list, drop-down, tree or context menu item, without accelerator ampersands. */
+  /** The list, drop-down, tree or context menu item, without accelerator ampersands; for `openMenu` and `invokeMenu` a path of them. */
   item: z.string().nullable(),
   button: z.enum(messageBoxButtons).nullable(),
 });

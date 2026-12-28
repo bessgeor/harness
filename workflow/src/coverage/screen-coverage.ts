@@ -5,6 +5,7 @@ import type {
   ExerciseProof,
   ManifestInteraction,
 } from "../inventory/coverage-manifest-document.js";
+import { menuPathProofs, type MenuPathProofs } from "../inventory/menu-paths.js";
 import { isProvable } from "../inventory/reach.js";
 import type {
   InventoryClass,
@@ -61,7 +62,7 @@ export type ScreenCoverage = {
 /** Why no case can do an action. */
 const cannotDo = "a case cannot do it:";
 
-const noWindow = "It has no window of its own that a capture could show, such as a menu item.";
+const noWindow = "It has no window of its own that a capture could show, such as a timer or a menu item that no case can tell in an opened menu.";
 
 /** Why no case covers a context menu, or an item of one, that no capture of a shown menu can tell. */
 const untoldMenu =
@@ -155,10 +156,11 @@ function blockerOf(
   item: InventoryClass,
   source: InventoryInteraction,
   interaction: ManifestInteraction,
+  paths: MenuPathProofs,
 ): string | null {
   if (interaction.status === "deferred") return interaction.reason;
   if (interaction.status === "exercised") return null;
-  if (isSelection(item, source) || isProvable(item, source)) return null;
+  if (isSelection(item, source) || isProvable(item, source, paths)) return null;
   return `${cannotDo} ${interaction.event}`;
 }
 
@@ -229,7 +231,7 @@ export function screenCoverage(input: ScreenCoverageInput): ScreenCoverage {
       for (const prompt of source.prompts) leftOut.set(prompt.text ?? prompt.id, exception);
       continue;
     }
-    const blocker = blockerOf(item, source, interaction);
+    const blocker = blockerOf(item, source, interaction, menuPathProofs(inventory));
     const covered =
       interaction.status === "exercised"
         ? interaction.proofs.find(isCompared)?.case

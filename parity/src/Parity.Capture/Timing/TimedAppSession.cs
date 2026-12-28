@@ -30,6 +30,12 @@ internal sealed class TimedAppSession(IAppSession inner, TimedUiDriver driver) :
 
     public void ContextMenu(string control) => driver.Measure(Operation.ContextMenu, control, () => inner.ContextMenu(control));
 
+    public void OpenMenu(string control, string path) =>
+        driver.Measure(Operation.OpenMenu, $"{control}={path}", () => inner.OpenMenu(control, path));
+
+    public void InvokeMenu(string control, string path) =>
+        driver.Measure(Operation.InvokeMenu, $"{control}={path}", () => inner.InvokeMenu(control, path));
+
     public void AnswerMessageBox(MessageBoxButtonRole button) =>
         driver.Measure(Operation.AnswerMessageBox, button.ToString(), () => inner.AnswerMessageBox(button));
 

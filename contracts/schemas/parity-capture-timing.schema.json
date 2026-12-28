@@ -22,7 +22,7 @@
   "definitions": {
     "Operation": {
       "type": "string",
-      "enum": ["launch", "activate", "selectTab", "waitForLabel", "wait", "setValue", "click", "selectItem", "contextMenu", "answerMessageBox", "saveReload", "hover", "capture", "uiTree", "close"]
+      "enum": ["launch", "activate", "selectTab", "waitForLabel", "wait", "setValue", "click", "selectItem", "contextMenu", "answerMessageBox", "saveReload", "hover", "capture", "uiTree", "close", "openMenu", "invokeMenu"]
     },
     "OperationTiming": {
       "type": "object",

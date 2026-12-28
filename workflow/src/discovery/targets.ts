@@ -2,6 +2,7 @@ import { z } from "zod";
 import { originalApp } from "../adapter.js";
 import { selectionEvents } from "../inventory/coverage-manifest.js";
 import type { CoverageManifest } from "../inventory/coverage-manifest-document.js";
+import { menuPathProofs, type MenuRoute } from "../inventory/menu-paths.js";
 import { hoveredTooltip, isProvable, menusOf, tellingControls, toldMenus } from "../inventory/reach.js";
 import type { InventoryClass, InventoryControl, SourceInventory } from "../inventory/source-inventory-document.js";
 
@@ -51,7 +52,10 @@ export const TargetSchema = z.strictObject({
   prompts: z.array(z.strictObject({ interaction: z.string().min(1), id: z.string().min(1), text: z.string().min(1).nullable() })),
   /** The inventory's names of a `tooltips` target's tooltips, `<Class>.<control>` or `<Class>.<tree>.nodes`; absent otherwise. */
   tooltips: z.array(z.string().min(1)).optional(),
-  /** For a `tooltips` target or a menu's `controls` target, what proves it, which no prompt text says; absent otherwise. */
+  /**
+   * For a `tooltips` target, a menu's `controls` target or a `handler` target of bindings only a menu path proves, what proves
+   * it, which no prompt text says; absent otherwise.
+   */
   proof: z.string().min(1).optional(),
 });
 export type Target = z.infer<typeof TargetSchema>;
@@ -105,6 +109,18 @@ function menuProofText(menu: string, controls: readonly InventoryControl[]): str
     + `shows the menu ${menu}; that capture proves the menu, its items and its Opening. `
     + "It proves nothing else, so capture what an action did before opening the menu. "
     + "On a tree view the menu is that of the selected node, so first select a node that has this menu.";
+}
+/** What a target that needs a path says besides: the versioned prompt texts list no `openMenu` or `invokeMenu`. */
+const pathNote = "openMenu and invokeMenu do open the main menu and submenus, whatever is said elsewhere about what a scenario cannot do.";
+/** What proves an opened drop-down, its items and its `DropDownOpening`. */
+function openProofText(route: MenuRoute, opened: string): string {
+  return `A capture, then an openMenu with control ${route.controls.join(" or ")} and item "${route.path}", then a capture, `
+    + `shows the drop-down of ${opened}; the last capture proves that item, the items of its drop-down and its DropDownOpening. ${pathNote}`;
+}
+/** What proves the `Click` of an item only a path names. */
+function invokeProofText(route: MenuRoute, invoked: string): string {
+  return `A capture, then an invokeMenu with control ${route.controls.join(" or ")} and item "${route.path}", then a capture, `
+    + `proves the Click of ${invoked}. ${pathNote}`;
 }
 /** The most tooltips one target asks for: a plan has few captures, and each tooltip needs its own. */
 const maximumTooltips = 3;
@@ -258,6 +274,13 @@ export function computeTargets(input: TargetInput): TargetsDocument {
   const coveredByRegistry: TargetsDocument["coveredByRegistry"] = { controls: 0, interactions: 0 };
   const outOfReachEvents = new Map<string, number>();
   const outOfReachTypes = new Map<string, number>();
+  const paths = menuPathProofs(input.inventory);
+  const classes = new Map(input.inventory.classes.map((item) => [item.name, item]));
+  /** The controls a route starts at, in their class; none for a menu strip, which is on no tab page. */
+  const routeControls = (route: MenuRoute): { owner: InventoryClass; control: InventoryControl }[] => {
+    const owner = classes.get(route.owner)!;
+    return route.strip ? [] : owner.controls.filter((entry) => route.controls.includes(entry.name)).map((control) => ({ owner, control }));
+  };
   for (const item of input.inventory.classes) {
     const mode = modeOfForm(item.name);
     const byName = new Map(item.controls.map((entry) => [entry.name, entry]));
@@ -271,16 +294,25 @@ export function computeTargets(input: TargetInput): TargetsDocument {
       }
       const menu = menuOfMember.get(control.name);
       const openers = menu === undefined ? [] : tellingControls(item, menu);
-      const pages = menu === undefined ? pageChain(item, control) : commonPages(openers.map((opener) => pageChain(item, opener)));
-      const id = menu === undefined ? targetId(item.name, pages) : `${targetId(item.name, pages)}#menu-${menu}`;
+      // A menu or item no shown context menu tells can be one of an opened drop-down.
+      const opened = menu === undefined ? paths.shown.get(`${item.name}.${control.name}`) : undefined;
+      const route = opened === undefined ? undefined : paths.openable.get(opened)!;
+      const dropDown = opened?.slice(opened.indexOf(".") + 1);
+      const pages = route !== undefined ? commonPages(routeControls(route).map(({ owner, control: opener }) => pageChain(owner, opener)))
+        : menu === undefined ? pageChain(item, control) : commonPages(openers.map((opener) => pageChain(item, opener)));
+      const group = menu ?? dropDown;
+      const id = group === undefined ? targetId(item.name, pages) : `${targetId(item.name, pages)}#menu-${group}`;
+      const proof = route !== undefined ? openProofText(route, dropDown!) : menu === undefined ? undefined : menuProofText(menu, openers);
       const target = groups.get(id) ?? {
         id, kind: "controls" as const, class: item.name, mode, pages, controls: [], tabControl: null, interactions: [], prompts: [],
-        ...(menu === undefined ? {} : { proof: menuProofText(menu, openers) }),
+        ...(proof === undefined ? {} : { proof }),
       };
       target.controls.push({ name: control.name, type: control.type, text: control.text });
       groups.set(id, target);
     }
     const handlers = new Map<string, InventoryControl[]>();
+    /** The routes of the items whose binding only a path proves. */
+    const routed = new Map<InventoryControl, MenuRoute>();
     for (const interaction of item.interactions) {
       const manifested = bindings.get(interaction.id);
       if (manifested === undefined || manifested.status === "deferred") continue;
@@ -288,7 +320,7 @@ export function computeTargets(input: TargetInput): TargetsDocument {
       const selection = control !== undefined && interaction.member === null && isType(control, "TabControl") && selectionEvents.has(interaction.event);
       const unproved = selection ? [] : countedPrompts(manifested.prompts).filter((prompt) => prompt.status === "unproved");
       if (manifested.status === "exercised" && unproved.length === 0) continue;
-      if (control === undefined || (!selection && !isProvable(item, interaction))) {
+      if (control === undefined || (!selection && !isProvable(item, interaction, paths))) {
         if (manifested.status === "unexercised") {
           increment(outOfReachEvents, interaction.event);
           increment(outOfReachTypes, control?.formsType ?? lastSegment(item.baseType));
@@ -313,7 +345,7 @@ export function computeTargets(input: TargetInput): TargetsDocument {
         continue;
       }
       const id = `${item.name}#${interaction.handler}`;
-      const target = groups.get(id) ?? { id, kind: "handler" as const, class: item.name, mode, pages: [], controls: [], tabControl: null, interactions: [], prompts: [] };
+      const target: Target = groups.get(id) ?? { id, kind: "handler", class: item.name, mode, pages: [], controls: [], tabControl: null, interactions: [], prompts: [] };
       if (open) target.interactions.push(interaction.id);
       target.prompts.push(...prompts.map((prompt) => ({ interaction: interaction.id, id: prompt.id, text: prompt.text })));
       const controls = handlers.get(id) ?? [];
@@ -321,10 +353,24 @@ export function computeTargets(input: TargetInput): TargetsDocument {
         controls.push(control);
         target.controls.push({ name: control.name, type: control.type, text: control.text });
       }
+      if (!isProvable(item, interaction)) {
+        const key = `${item.name}.${control.name}`;
+        const opening = interaction.event === "DropDownOpening";
+        const route = (opening ? paths.openable : paths.invocable).get(key)!;
+        routed.set(control, route);
+        const proof = opening ? openProofText(route, control.name) : invokeProofText(route, control.name);
+        target.proof = target.proof === undefined ? proof : `${target.proof} ${proof}`;
+      }
       handlers.set(id, controls);
       groups.set(id, target);
     }
-    for (const [id, controls] of handlers) groups.get(id)!.pages = commonPages(controls.flatMap((control) => anchorsOf(item, control).map((anchor) => pageChain(item, anchor))));
+    const chains = (control: InventoryControl): TargetPage[][] => {
+      const route = routed.get(control);
+      return route === undefined || route.strip
+        ? anchorsOf(item, control).map((anchor) => pageChain(item, anchor))
+        : routeControls(route).map(({ owner, control: opener }) => pageChain(owner, opener));
+    };
+    for (const [id, controls] of handlers) groups.get(id)!.pages = commonPages(controls.flatMap(chains));
     const tooltips = tooltipTargets(item, input.manifest, input.provedTooltips ?? new Set());
     for (const target of tooltips.targets) groups.set(target.id, target);
     if (tooltips.covered > 0) coveredByRegistry.tooltips = (coveredByRegistry.tooltips ?? 0) + tooltips.covered;
