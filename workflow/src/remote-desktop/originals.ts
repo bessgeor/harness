@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import type { PlannedCase } from "../cases/case-plan.js";
@@ -46,7 +46,13 @@ export class Originals {
   constructor(readonly folder: string) {
     mkdirSync(folder, { recursive: true });
     const list = join(folder, listFile);
-    this.stored = existsSync(list) ? { ...readDocument(list, StoredSchema).stored } : {};
+    this.stored = existsSync(list) ? Originals.read(list) : {};
+  }
+
+  /** A list of another version of this program counts as none: its pictures are taken anew. */
+  private static read(list: string): Stored {
+    const read = StoredSchema.safeParse(JSON.parse(readFileSync(list, "utf8")));
+    return read.success ? { ...read.data.stored } : {};
   }
 
   has(key: string): boolean {

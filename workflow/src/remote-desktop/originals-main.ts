@@ -78,6 +78,7 @@ async function take(stored: string, part: string, machine: number, machines: num
   cpSync(paths.canonicalApp, copy, { recursive: true });
   const taken = new Originals(part);
   const left: string[] = [];
+  let [hasRun, hasFailed] = [false, false];
   for (let at = 0; at < own.length; at += casesPerRun) {
     const some = own.slice(at, at + casesPerRun);
     if (Date.now() - started > startMilliseconds) {
@@ -98,6 +99,7 @@ async function take(stored: string, part: string, machine: number, machines: num
           canonicalCache: cache.path,
         }),
       });
+      hasRun = true;
       const alike = new Map([...alikeIn(runFolder, some)].map((name) => [name, keys.get(name)!]));
       const stores = taken.take(cache.path, alike, new Date());
       left.push(...some.map((item) => item.name).filter((name) => !stores.includes(name)));
@@ -105,6 +107,7 @@ async function take(stored: string, part: string, machine: number, machines: num
     } catch (error) {
       if (!(error instanceof SetupError)) throw error;
       // What the other runs took is kept.
+      hasFailed = true;
       log(`These cases are left out: ${error.message}`);
       left.push(...some.map((item) => item.name));
     } finally {
@@ -113,7 +116,7 @@ async function take(stored: string, part: string, machine: number, machines: num
   }
   if ((await sha256File(original)) !== released)
     throw new SetupError("The original's executable changed during the work.");
-  if (own.length > 0 && taken.size === 0) throw new SetupError("No case could be stored.");
+  if (hasFailed && !hasRun) throw new SetupError("No run of these cases ended.");
   taken.save(new Set(keys.values()), new Date());
   writeDocument(join(part, currentFile), [...keys.values()]);
   log(`${taken.size} cases stored.`);

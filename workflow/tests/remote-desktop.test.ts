@@ -326,6 +326,9 @@ test("originals are stored only for cases whose takes were alike, and old ones o
   equal(later.has("key-a"), false);
   deepStrictEqual(readdirSync(stored), ["stored.json"]);
 
+  writeFileSync(join(stored, "stored.json"), '{"stored":{"key-a":{"entry":"e1"}}}');
+  equal(new Originals(stored).has("key-a"), false);
+
   const parts = [0, 1, 2].map((machine) => shareOf([1, 2, 3, 4, 5], machine, 3));
   deepStrictEqual(parts, [[1, 4], [2, 5], [3]]);
 });
