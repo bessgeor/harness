@@ -15,6 +15,7 @@ import {
 } from "./goal-prompts.js";
 import type { GoalPlan } from "./goal-schemas.js";
 import type { GoalStep } from "./goal-state.js";
+import { guardPrompt, guardPromptVersion, type GuardBrief } from "./guard-prompts.js";
 import type { ModelAssessment } from "./model-assessment.js";
 import {
   intentPrompt,
@@ -74,6 +75,7 @@ export type EngineQuestion =
       readonly findings: readonly string[];
     }
   | { readonly kind: "slice-challenge"; readonly brief: SliceBrief }
+  | { readonly kind: "find-guards"; readonly brief: GuardBrief }
   | (IntentQuestion & {
       readonly brief: IntentBrief;
       readonly skill: string;
@@ -84,11 +86,7 @@ export type EngineQuestion =
 export type GoalContext = Readonly<Record<string, string>>;
 
 /** The prompt of a goal's job; the running job and one asked again later get it from here. */
-export function goalPrompt(
-  asked: GoalQuestion,
-  context: GoalContext,
-  paths: GoalJobPaths,
-): string {
+export function goalPrompt(asked: GoalQuestion, context: GoalContext, paths: GoalJobPaths): string {
   switch (asked.kind) {
     case "goal-plan":
       return planPrompt(asked.brief, paths);
@@ -106,6 +104,8 @@ export function goalPrompt(
       return slicePlanPrompt(asked.brief, asked.skill, asked.findings, paths);
     case "slice-challenge":
       return sliceChallengePrompt(asked.brief, Object.keys(context), paths);
+    case "find-guards":
+      return guardPrompt(asked.brief, Object.keys(context), paths);
     default:
       return intentPrompt(asked, asked.brief, asked.skill, asked.findings, paths);
   }
@@ -114,6 +114,7 @@ export function goalPrompt(
 /** The version of the prompt that a question gets. */
 export function goalQuestionVersion({ kind }: GoalQuestion): string {
   if (kind.startsWith("goal-")) return goalPromptVersion;
+  if (kind === "find-guards") return guardPromptVersion;
   return kind.startsWith("slice-") ? slicePromptVersion : intentPromptVersion;
 }
 
