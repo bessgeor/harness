@@ -23,6 +23,7 @@ import {
   guardsFor,
   harm,
   intentReplies,
+  loads,
   leaves,
   looksForGuards,
   wrote,
@@ -66,7 +67,16 @@ function workflow(replies: GoalReplies = {}, prepare: (project: string) => void 
     repository: sources,
     agents,
     repair: { deadlineMinutes: 60, host: (root) => new FakeRepairHost(root) },
-    widening: { host: (root, names) => new FakeWideningHost(root, names) },
+    widening: {
+      host: (root, names) =>
+        new FakeWideningHost(root, names, {
+          build: ({ source }) => {
+            const manager = join(source, "Core", "XmlManager.cs");
+            const text = existsSync(manager) ? readFileSync(manager, "utf8") : "";
+            return text.includes("unbuildable") ? 1 : 0;
+          },
+        }),
+    },
     goal: {
       options: { ...goalOptions, file: goalOfEngine, steps: 2 },
       coverage: {
@@ -100,8 +110,40 @@ function workflow(replies: GoalReplies = {}, prepare: (project: string) => void 
   };
 }
 
+/** A guard that counts a word in a file of the app. */
+const words = {
+  area: "costs",
+  name: "words",
+  about: "The code stays short.",
+  why: "Moved code repeats itself.",
+  count: { block: "words", measure: '{"word":"extra"}', number: "words.found", better: "less" },
+  test: null,
+  taken: "task",
+  harm: harm("extra"),
+};
+
 test("a goal goes from its text to the merged change, with one stop for a person", async () => {
-  const run = workflow();
+  let sentBack = 0;
+  const run = workflow(
+    {
+      "goal-define": (call, attempt) =>
+        looksForGuards(call)
+          ? guardsFor(call, [loads, words])
+          : intentReplies["goal-define"]!(call, attempt),
+      "goal-dev": (call, attempt) => {
+        const isHarmed = call.prompt.includes("it was 0 at the goal's start, and it is 1 now");
+        if (isHarmed) sentBack++;
+        const reply = writes["goal-dev"]!(call, attempt);
+        const path = join(call.workspace.folder, first.files![0]!);
+        if (call.prompt.includes(first.files![0]!) && existsSync(path)) {
+          const text = readFileSync(path, "utf8").replaceAll("// extra\r\n", "");
+          writeFileSync(path, isHarmed ? text : `${text}// extra\r\n`);
+        }
+        return reply;
+      },
+    },
+    (project) => addBlock(project, "words", "measure", counting(first.files![0]!)),
+  );
   const waiting = await run.thread();
   equal(waiting.status, "unmet", run.lines.join("\n"));
   match(waiting.reason!, /waits for a person to look at it/);
@@ -114,8 +156,9 @@ test("a goal goes from its text to the merged change, with one stop for a person
   match((await run.thread()).reason!, /waits for a person/);
   deepEqual(run.kinds(), []);
 
-  const { guards, open, cheats } = personRequest(run.records)!.guards!;
-  deepEqual([guards.length, open.length, cheats.length], [1, 7, 1]);
+  const { guards, today, noticed, open, cheats } = personRequest(run.records)!.guards!;
+  deepEqual([guards.length, open.length, cheats.length], [2, 6, 1]);
+  deepEqual([today, noticed.words], [{ words: 0 }, "It writes extra."]);
 
   run.say(true, "Go on.");
   const before = run.git("rev-parse", "HEAD");
@@ -123,6 +166,10 @@ test("a goal goes from its text to the merged change, with one stop for a person
   deepEqual([goal.status, goal.needsPerson], ["met", undefined], run.lines.join("\n"));
   const [step] = goal.steps;
   deepEqual([goal.steps.length, step!.outcome, step!.before, step!.after], [1, "promoted", 1, 0]);
+  // The task that wrote the word was sent back, and the first number stays for later threads.
+  equal(sentBack, 1);
+  const [kept] = await run.store.search(["goal-guard", goalOfEngine.name]);
+  equal(kept!.value.value, 0);
   const calls = run.agents.calls.map(({ kind, prompt }) => ({ kind, prompt }));
   deepEqual(
     calls.slice(0, 2).map(({ kind }) => kind),
@@ -247,48 +294,6 @@ test("a guard that can protect nothing is sent back, three times at most", async
   equal(personRequest(run.records), null);
 });
 
-test("a guard that was found is counted before the plan, and sends back a task that harms it", async () => {
-  const words = {
-    area: "costs",
-    name: "words",
-    about: "The code stays short.",
-    why: "Moved code repeats itself.",
-    count: { block: "words", measure: '{"word":"extra"}', number: "words.found", better: "less" },
-    test: null,
-    taken: "task",
-    harm: harm("extra"),
-  };
-  let sentBack = 0;
-  const run = workflow(
-    {
-      "goal-define": (call, attempt) =>
-        looksForGuards(call)
-          ? guardsFor(call, [words])
-          : intentReplies["goal-define"]!(call, attempt),
-      "goal-dev": (call, attempt) => {
-        const isHarmed = call.prompt.includes("it was 0 at the goal's start, and it is 1 now");
-        if (isHarmed) sentBack++;
-        const reply = writes["goal-dev"]!(call, attempt);
-        const path = join(call.workspace.folder, first.files![0]!);
-        if (call.prompt.includes(first.files![0]!) && existsSync(path)) {
-          const text = readFileSync(path, "utf8").replaceAll("// extra\r\n", "");
-          writeFileSync(path, isHarmed ? text : `${text}// extra\r\n`);
-        }
-        return reply;
-      },
-    },
-    (project) => addBlock(project, "words", "measure", counting(first.files![0]!)),
-  );
-  match((await run.thread()).reason!, /waits for a person/);
-  const { today, noticed } = personRequest(run.records)!.guards!;
-  deepEqual([today, noticed], [{ words: 0 }, { words: "It writes extra." }]);
-  run.say(true, "Go on.");
-  const goal = await run.thread();
-  deepEqual([goal.status, sentBack], ["met", 1], run.lines.join("\n"));
-  const [kept] = await run.store.search(["goal-guard", goalOfEngine.name]);
-  equal(kept!.value.value, 0);
-});
-
 test("a guard that misses the harm it is there for is sent back, and nothing of a trial is left", async () => {
   const answers = [
     harm("other"),
@@ -301,22 +306,7 @@ test("a guard that misses the harm it is there for is sent back, and nothing of 
       "goal-define": (call, attempt) => {
         if (!looksForGuards(call)) return intentReplies["goal-define"]!(call, attempt);
         prompts.push(call.prompt);
-        const guard = {
-          area: "costs",
-          name: "words",
-          about: "The code stays short.",
-          why: "Moved code repeats itself.",
-          count: {
-            block: "words",
-            measure: '{"word":"extra"}',
-            number: "words.found",
-            better: "less",
-          },
-          test: null,
-          taken: "task",
-          harm: answers[prompts.length - 1]!,
-        };
-        return guardsFor(call, [guard]);
+        return guardsFor(call, [{ ...words, harm: answers[prompts.length - 1]! }]);
       },
     },
     (project) => addBlock(project, "words", "measure", counting("Core/XmlManager.cs")),
@@ -328,4 +318,25 @@ test("a guard that misses the harm it is there for is sent back, and nothing of 
   equal(personRequest(run.records), null);
   equal(run.git("worktree", "list").includes("harm-words"), false);
   equal(run.git("show", "HEAD:Core/XmlManager.cs"), "class XmlManager {}");
+});
+
+test("a harm that does not build shows nothing, for a count and for a test", async () => {
+  const prompts: string[] = [];
+  const broken = { harm: harm("unbuildable extra") };
+  const run = workflow(
+    {
+      "goal-define": (call, attempt) => {
+        if (!looksForGuards(call)) return intentReplies["goal-define"]!(call, attempt);
+        prompts.push(call.prompt);
+        if (prompts.length > 1) return guardsFor(call);
+        return guardsFor(call, [
+          { ...words, ...broken },
+          { ...loads, ...broken },
+        ]);
+      },
+    },
+    (project) => addBlock(project, "words", "measure", counting("Core/XmlManager.cs")),
+  );
+  match((await run.thread()).reason!, /waits for a person/);
+  match(prompts[1]!, /words: its harm does not build[^]*loads: its harm does not build: CS1002/);
 });

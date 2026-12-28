@@ -291,9 +291,12 @@ export class FakeGoalHost implements GoalHost {
     this.tests.push(request);
     const scripted = this.script.test?.(request, this.tests.length);
     if (scripted !== undefined) return scripted;
-    // The tests notice this word, which only the trial of a guard brings.
+    // The tests notice these words, which only the trial of a guard brings.
     const manager = join(request.source, "Core", "XmlManager.cs");
-    return existsSync(manager) && readFileSync(manager, "utf8").includes("harm")
+    const text = existsSync(manager) ? readFileSync(manager, "utf8") : "";
+    if (text.includes("unbuildable"))
+      return { passed: false, stage: "build", failures: ["CS1002: ; expected"] };
+    return text.includes("harm")
       ? { passed: false, stage: "tests", failures: ["Loads: it is harmed"] }
       : passedTests();
   }

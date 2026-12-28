@@ -97,20 +97,25 @@ export const harm = (
   edits: [{ file, old, new: `${old}\n// ${comment}` }],
 });
 
-/** Guards for these areas, or the fixture's test for all of them; every other area is left open. */
-export function guardsFor(call: JobCall, guards: readonly { readonly area: string }[] = []): Reply {
+/** A guard that is a test of the fixture, for the first area of its goal. */
+export const loads = {
+  area: "Core/",
+  name: "loads",
+  about: "The model still loads.",
+  why: "The code that reads it moves.",
+  count: null,
+  test: { project: "tests/Unit.csproj", name: "Unit.ModelTests.Loads" },
+  taken: "task",
+  harm: harm("harm"),
+};
+
+/** These guards, or the one above, with the ways to cheat; every other area is left open. */
+export function guardsFor(
+  call: JobCall,
+  guards: readonly { readonly area: string; readonly [field: string]: unknown }[] = [],
+): Reply {
   const listed = call.prompt.split("nothing can check it yet:\n")[1]!.split("\n\n")[0]!;
   const areas = listed.split("\n").map((line) => /^- ([^:]+):/.exec(line)![1]!);
-  const loads = {
-    area: areas[0]!,
-    name: "loads",
-    about: "The model still loads.",
-    why: "The code that reads it moves.",
-    count: null,
-    test: { project: "tests/Unit.csproj", name: "Unit.ModelTests.Loads" },
-    taken: "task",
-    harm: harm("harm"),
-  };
   const given = guards.length === 0 ? [loads] : guards;
   const open = areas
     .filter((name) => !given.some(({ area }) => area === name))
