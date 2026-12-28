@@ -5,6 +5,7 @@ import { ModeSchema } from "../modes.js";
 import { selectionEvents } from "../inventory/coverage-manifest.js";
 import type { CoverageManifest } from "../inventory/coverage-manifest-document.js";
 import { menuPathProofs, type MenuRoute } from "../inventory/menu-paths.js";
+import { pointerAction } from "../inventory/pointer-proofs.js";
 import { hoveredTooltip, isProvable, menusOf, tellingControls, toldMenus } from "../inventory/reach.js";
 import type { InventoryClass, InventoryControl, SourceInventory } from "../inventory/source-inventory-document.js";
 
@@ -59,8 +60,8 @@ export const TargetSchema = z.strictObject({
   /** The inventory's names of a `tooltips` target's tooltips, `<Class>.<control>` or `<Class>.<tree>.nodes`; absent otherwise. */
   tooltips: z.array(z.string().min(1)).optional(),
   /**
-   * For a `tooltips` target, a menu's `controls` target or a `handler` target of bindings only a menu path proves, what proves
-   * it, which no prompt text says; absent otherwise.
+   * For a `tooltips` target, a menu's `controls` target or a `handler` target of bindings only a menu path or a press of the
+   * mouse proves, what proves it, which no prompt text says; absent otherwise.
    */
   proof: z.string().min(1).optional(),
 });
@@ -127,6 +128,23 @@ function openProofText(route: MenuRoute, opened: string): string {
 function invokeProofText(route: MenuRoute, invoked: string): string {
   return `A capture, then an invokeMenu with control ${route.controls.join(" or ")} and item "${route.path}", then a capture, `
     + `proves the Click of ${invoked}. ${pathNote}`;
+}
+/** What a press of the mouse is on: a row of a tree view, list box or list view, a node of a tree view, or a picture. */
+type PressKind = "row" | "node" | "picture";
+/** What proves the bindings of each kind of press: the versioned prompt texts list no `pointerClick` or `doubleClick`. */
+const pressProofs: Readonly<Record<PressKind, (controls: string) => string>> = {
+  row: (controls) => `A capture, then a doubleClick with control ${controls} and the text of one of its rows as item, then a capture, `
+    + "proves the DoubleClick of that control. The row must exist.",
+  node: (controls) => `A capture, then a pointerClick with control ${controls} and the text of one of its nodes as item, then a capture, `
+    + "proves the MouseDown of that tree view. The node must exist and must not be selected yet.",
+  picture: (controls) => `A capture, then a pointerClick with control ${controls} and item null, then a capture, proves the Click of that picture.`,
+};
+function pressProofText(kinds: ReadonlyMap<PressKind, readonly string[]>): string {
+  const texts = (["row", "node", "picture"] as const).flatMap((kind) => {
+    const controls = kinds.get(kind);
+    return controls === undefined ? [] : [pressProofs[kind](controls.join(" or "))];
+  });
+  return `${texts.join(" ")} pointerClick and doubleClick do use the mouse, whatever is said elsewhere about what a scenario cannot do.`;
 }
 /** The most tooltips one target asks for: a plan has few captures, and each tooltip needs its own. */
 const maximumTooltips = 3;
@@ -268,8 +286,8 @@ function tooltipTargets(
 /**
  * The targets of a baseline: unobserved controls of the active and reachable classes grouped by class and page chain, those
  * of a context menu that a capture can tell grouped by menu (see `toldMenus`), tab
- * controls with unexercised selection bindings, handlers with provable bindings (see `isProvable`) that are unexercised or
- * have unproved prompts (see `countedPrompts`), and unshown tooltips (see `tooltipTargets`). Every other unexercised binding
+ * controls with unexercised selection bindings, handlers with provable bindings (see `isProvable` and `pointerAction`) that
+ * are unexercised or have unproved prompts (see `countedPrompts`), and unshown tooltips (see `tooltipTargets`). Every other unexercised binding
  * is out of reach. What the registry proved for this source counts as covered. A selection binding is proved by a tab
  * selection, which no prompt proof follows, so its prompts count for nothing.
  */
@@ -319,6 +337,8 @@ export function computeTargets(input: TargetInput): TargetsDocument {
     const handlers = new Map<string, InventoryControl[]>();
     /** The routes of the items whose binding only a path proves. */
     const routed = new Map<InventoryControl, MenuRoute>();
+    /** The controls of each target whose bindings only a press of the mouse proves, by the kind of press. */
+    const pressed = new Map<string, Map<PressKind, string[]>>();
     for (const interaction of item.interactions) {
       const manifested = bindings.get(interaction.id);
       if (manifested === undefined || manifested.status === "deferred") continue;
@@ -326,7 +346,8 @@ export function computeTargets(input: TargetInput): TargetsDocument {
       const selection = control !== undefined && interaction.member === null && isType(control, "TabControl") && selectionEvents.has(interaction.event);
       const unproved = selection ? [] : countedPrompts(manifested.prompts).filter((prompt) => prompt.status === "unproved");
       if (manifested.status === "exercised" && unproved.length === 0) continue;
-      if (control === undefined || (!selection && !isProvable(item, interaction, paths))) {
+      const pointer = control === undefined || selection ? null : pointerAction(item, interaction);
+      if (control === undefined || (!selection && pointer === null && !isProvable(item, interaction, paths))) {
         if (manifested.status === "unexercised") {
           increment(outOfReachEvents, interaction.event);
           increment(outOfReachTypes, control?.formsType ?? lastSegment(item.baseType));
@@ -359,7 +380,13 @@ export function computeTargets(input: TargetInput): TargetsDocument {
         controls.push(control);
         target.controls.push({ name: control.name, type: control.type, text: control.text });
       }
-      if (!isProvable(item, interaction)) {
+      if (pointer !== null) {
+        const kind: PressKind = pointer === "doubleClick" ? "row" : interaction.event === "MouseDown" ? "node" : "picture";
+        const kinds = pressed.get(id) ?? new Map<PressKind, string[]>();
+        const named = kinds.get(kind) ?? [];
+        if (!named.includes(control.name)) kinds.set(kind, [...named, control.name]);
+        pressed.set(id, kinds);
+      } else if (!isProvable(item, interaction)) {
         const key = `${item.name}.${control.name}`;
         const opening = interaction.event === "DropDownOpening";
         const route = (opening ? paths.openable : paths.invocable).get(key)!;
@@ -369,6 +396,11 @@ export function computeTargets(input: TargetInput): TargetsDocument {
       }
       handlers.set(id, controls);
       groups.set(id, target);
+    }
+    for (const [id, kinds] of pressed) {
+      const target = groups.get(id)!;
+      const proof = pressProofText(kinds);
+      target.proof = target.proof === undefined ? proof : `${target.proof} ${proof}`;
     }
     const chains = (control: InventoryControl): TargetPage[][] => {
       const route = routed.get(control);

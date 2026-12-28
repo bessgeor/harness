@@ -4,6 +4,7 @@ import type {
 } from "./coverage-manifest-document.js";
 import type { ActionObservation, CaptureObservation, RunObservation } from "./run-observations.js";
 import { isTold, menuPathProofs, menuTexts, resolveMenuPath, type ResolvedPath } from "./menu-paths.js";
+import { pointerAction } from "./pointer-proofs.js";
 import { hoveredTooltip, menuItemsByText, openedMenu, toldMenus } from "./reach.js";
 import { checkScope, deferral, type Scope } from "./scope.js";
 import type { InventoryClass, InventoryControl, InventoryPrompt, SourceInventory } from "./source-inventory-document.js";
@@ -13,7 +14,9 @@ import { ClassIndex, isShownMenu, isWindowless, matchTree, messageBoxTexts, prom
 export const selectionEvents: ReadonlySet<string> = new Set(["SelectedIndexChanged", "Selected", "Selecting", "Deselecting", "Deselected"]);
 
 /** The actions that act on a named control: `<type>:<control>` or `<type>:<control>=<text>`. */
-const actingTypes: ReadonlySet<string> = new Set(["setValue", "click", "selectItem", "contextMenu", "openMenu", "invokeMenu"]);
+const actingTypes: ReadonlySet<string> = new Set([
+  "setValue", "click", "selectItem", "contextMenu", "openMenu", "invokeMenu", "pointerClick", "doubleClick",
+]);
 
 /**
  * The events a `setValue`, `click` or `selectItem` raises on its control, by the control's WinForms type: a click raises
@@ -145,12 +148,20 @@ function openingKeys(owner: InventoryClass, menu: string | null, opened: Resolve
  * The binding keys `<Class>.<control>\n<event>` an acting action proves on a control of a class. A `contextMenu` proves
  * the `Click` of the one item of the control's context menus with the invoked text and the `Opening` of that item's menu
  * (see `menuItemsByText`), and nothing of the control itself. An `invokeMenu` proves the `Click` of the item its path
- * names and the openings on the way (see `pathOf`). An `openMenu` has its own proofs (see `pathProofs`).
+ * names and the openings on the way (see `pathOf`). An `openMenu` has its own proofs (see `pathProofs`). A `doubleClick`
+ * proves the control's `DoubleClick` alone, a `pointerClick` on a tree's node its `MouseDown` alone and one on a picture,
+ * without item, its `Click` alone, each only where `pointerAction` says that action proves the binding.
  */
 function provedKeys(
   item: InventoryClass, control: InventoryControl, type: string, text: string | null, capture: Matched, classes: ReadonlyMap<string, InventoryClass>,
 ): string[] {
   if (type === "openMenu") return [];
+  if (type === "pointerClick" || type === "doubleClick") {
+    if (type === "doubleClick" && text === null) return [];
+    const event = type === "doubleClick" ? "DoubleClick" : text === null ? "Click" : "MouseDown";
+    const bound = item.interactions.some((entry) => entry.target === control.name && entry.event === event && pointerAction(item, entry) === type);
+    return bound ? [`${item.name}.${control.name}\n${event}`] : [];
+  }
   if (type === "invokeMenu") {
     const path = pathOf(capture, item, control, text, classes);
     const invoked = path?.items.at(-1);
@@ -234,8 +245,8 @@ function tooltipProofs(
 }
 
 /**
- * The proofs of performed `setValue`, `click`, `selectItem`, `contextMenu` and `invokeMenu` actions, keyed
- * `<Class>.<control>\n<event>`:
+ * The proofs of performed `setValue`, `click`, `selectItem`, `contextMenu`, `invokeMenu`, `pointerClick` and `doubleClick`
+ * actions, keyed `<Class>.<control>\n<event>`:
  * the latest performed capture before the action, with only `wait` and `waitFor` actions after it, must have matched the
  * control in exactly one class. With two, the runner acted on one of them, and the tree cannot tell which. The first
  * capture after the action is what compares it, so one with a tooltip or menu over it leaves no proof. A `contextMenu`

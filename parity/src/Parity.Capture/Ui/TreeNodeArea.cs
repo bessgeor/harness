@@ -1,8 +1,8 @@
 namespace Parity.Capture.Ui;
 
 /// <summary>
-/// Where a tree's node is on the screen. A node has no window of its own, and the tree gives its place in its own pixels,
-/// of which a window Windows scales has fewer than the screen.
+/// Where a tree's node, or a list's row, is on the screen. It has no window of its own, and its control gives its place in
+/// its own pixels, of which a window Windows scales has fewer than the screen.
 /// </summary>
 internal static class TreeNodeArea
 {
@@ -10,7 +10,8 @@ internal static class TreeNodeArea
     /// <param name="client">That corner on the screen.</param>
     /// <param name="screen">The size of the tree's window on the screen.</param>
     /// <param name="own">That size as the tree counts it.</param>
-    public static Rectangle OnScreen(Rectangle node, Point client, Size screen, Size own)
+    /// <param name="what">What is placed, for the failure to name.</param>
+    public static Rectangle OnScreen(Rectangle node, Point client, Size screen, Size own, string what = "The tree's selected node")
     {
         double scale = screen.Width / (double)own.Width;
         // A node with no height or width, or a window whose width and height are not scaled alike, places nothing.
@@ -18,7 +19,7 @@ internal static class TreeNodeArea
         {
             throw new ActionFailedException(
                 ActionFailureKind.Other,
-                $"The tree's selected node cannot be placed: it is at {node} in a window {own} to itself and {screen} on the screen.");
+                $"{what} cannot be placed: it is at {node} in a window {own} to itself and {screen} on the screen.");
         }
 
         int Scaled(int length) => (int)Math.Round(length * scale);

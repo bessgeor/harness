@@ -5,7 +5,7 @@ export const scenarioPromptVersion = "scenario-v6";
 
 export const feasibilities = ["feasible", "uncertain", "infeasible"] as const;
 /** The case-file actions a plan may use; `planActions` in the plan validator gives each its fields, its rule and its case-file action. */
-export const planActionTypes = ["selectTab", "waitFor", "wait", "capture", "setValue", "click", "selectItem", "contextMenu", "answerMessageBox", "saveReload", "hover", "openMenu", "invokeMenu"] as const;
+export const planActionTypes = ["selectTab", "waitFor", "wait", "capture", "setValue", "click", "selectItem", "contextMenu", "answerMessageBox", "saveReload", "hover", "openMenu", "invokeMenu", "pointerClick", "doubleClick"] as const;
 /** What the answer schema says about `hover`, which the versioned prompt texts do not list. */
 const hoverDescription = "hover takes control: it rests the mouse pointer on a control that vocabulary.json marks with tooltip (a tree view: on its "
   + "selected node, which must have a note, as the note is the tooltip, so select a node with a note first) until the tooltip shows, and "
@@ -25,6 +25,12 @@ const pathDescription = "openMenu and invokeMenu take control and item and do op
   + "from the menu's items. openMenu opens the drop-down of the last item and invokes nothing; follow it directly with a capture, which "
   + "shows every opened menu and is what compares it. invokeMenu invokes the last item, which has no drop-down, as contextMenu with an "
   + "item does.";
+/** What the answer schema says about the presses of the mouse, which the versioned prompt texts do not list either. */
+const pressDescription = "pointerClick and doubleClick do press the mouse button, whatever else is said about what a scenario cannot do. Use "
+  + "them only on a control with the binding they prove, and follow them with a capture. pointerClick takes control and, on a TreeView "
+  + "with a MouseDown binding, item: the text of a node, which must exist and must not be selected yet. On a PictureBox with a Click "
+  + "binding that opens a window it takes item null. doubleClick takes control and item, the text of a node or row that exists, on a "
+  + "TreeView, ListBox or ListView with a DoubleClick binding; it fails unless a window opens or closes.";
 /** The case-file actions a plan may not use, each with its reason. */
 export const planExclusions = { include: "a plan writes its actions out instead of naming a sequence of the case file" } as const satisfies Record<string, string>;
 /** The roles of the message box buttons `answerMessageBox` presses. */
@@ -51,7 +57,7 @@ export const RankOutputSchema = z.strictObject({ rankings: z.array(RankingSchema
 
 /** A case-file action as a plan states it; the plan validator decides which fields each type takes. */
 export const PlanActionSchema = z.strictObject({
-  type: z.enum(answerActionTypes).describe(`${hoverDescription} ${menuDescription} ${pathDescription}`),
+  type: z.enum(answerActionTypes).describe(`${hoverDescription} ${menuDescription} ${pathDescription} ${pressDescription}`),
   name: z.string().nullable(),
   label: z.string().nullable(),
   milliseconds: z.number().nullable(),

@@ -129,6 +129,11 @@ internal sealed class ScriptedUiDriver : IUiDriver
 
         public void Hover(string control) => Act($"hover:{control}", control);
 
+        public void PointerClick(string control, string? item) =>
+            Act(item is null ? $"pointerClick:{control}" : $"pointerClick:{control}={item}", control);
+
+        public void DoubleClick(string control, string item) => Act($"doubleClick:{control}={item}", control);
+
         private void Act(string call, string control)
         {
             owner.Calls.Add(call);

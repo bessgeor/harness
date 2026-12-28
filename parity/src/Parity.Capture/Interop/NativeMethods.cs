@@ -107,6 +107,7 @@ internal static class NativeMethods
     public const int EmReplaceSel = 0x00C2;
 
     public const uint GwOwner = 4;
+    public const uint GwChild = 5;
     public const int WmNull = 0x0000;
     public const uint SmtoNormal = 0x0000;
     public const ushort VkTab = 0x09;
@@ -163,6 +164,57 @@ internal static class NativeMethods
         public uint Time;
         public UIntPtr ExtraInfo;
     }
+
+    public const uint InputMouse = 0;
+    public const uint MouseEventLeftDown = 0x0002;
+    public const uint MouseEventLeftUp = 0x0004;
+    public const uint MouseEventRightDown = 0x0008;
+    public const uint MouseEventRightUp = 0x0010;
+
+    /// <summary>Not zero when the user has swapped the buttons, so that the right one is the primary one.</summary>
+    public const int SmSwapButton = 23;
+
+    [DllImport("user32.dll", EntryPoint = "SendInput", SetLastError = true)]
+    public static extern uint SendPointerInput(uint count, PointerInput[] inputs, int size);
+
+    /// <summary>An <c>INPUT</c> holding a mouse event, the largest member of the union, so of the size of <see cref="Input"/>.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PointerInput
+    {
+        public uint Type;
+        public MouseInput Mouse;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MouseInput
+    {
+        public int X;
+        public int Y;
+        public uint Data;
+        public uint Flags;
+        public uint Time;
+        public UIntPtr ExtraInfo;
+    }
+
+    [DllImport("user32.dll")]
+    public static extern int GetSystemMetrics(int index);
+
+    [DllImport("user32.dll")]
+    public static extern uint GetDoubleClickTime();
+
+    [DllImport("user32.dll")]
+    public static extern short GetAsyncKeyState(int virtualKey);
+
+    public const int TvmEnsureVisible = 0x1114, TvmGetItem = 0x113E, TvgnRoot = 0, TvgnNext = 1, TvgnChild = 4;
+    public const uint TvifText = 0x0001, TvifHandle = 0x0010;
+    public const int LbGetText = 0x0189, LbGetTextLength = 0x018A, LbGetCount = 0x018B;
+    public const int LbSetTopIndex = 0x0197, LbGetItemRect = 0x0198, LbItemFromPoint = 0x01A9;
+    public const int LvmGetItemRect = 0x100E, LvmHitTest = 0x1012, LvmEnsureVisible = 0x1013, LvmGetStringWidth = 0x1057;
+    public const int LvirLabel = 2;
+
+    /// <summary>For the list box messages, whose rectangle Windows itself carries between processes.</summary>
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+    public static extern IntPtr SendMessageRect(IntPtr handle, int message, IntPtr wParam, ref Rect rect);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

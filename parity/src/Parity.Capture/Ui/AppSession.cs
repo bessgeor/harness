@@ -34,6 +34,7 @@ internal sealed class AppSession(
     SaveReloader reloader,
     MessageRoundTrip roundTrip,
     HoverActions hovers,
+    PointerActions presses,
     DialogSafeCaller caller) : IAppSession
 {
     private static readonly TimeSpan WindowTimeout = TimeSpan.FromSeconds(60);
@@ -184,6 +185,21 @@ internal sealed class AppSession(
         }
 
         _hover.Start(Acting(), control, _pointerSpot);
+    }
+
+    public void PointerClick(string control, string? item)
+    {
+        ActionContext context = LeftActing();
+        // The place that is pressed is measured, so the window must not be moving any more.
+        WaitForStableBounds();
+        presses.PointerClick(context, control, item, _pointerSpot);
+    }
+
+    public void DoubleClick(string control, string item)
+    {
+        ActionContext context = LeftActing();
+        WaitForStableBounds();
+        presses.DoubleClick(context, control, item, _pointerSpot);
     }
 
     /// <summary>

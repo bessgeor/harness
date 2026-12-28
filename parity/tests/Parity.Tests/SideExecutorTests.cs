@@ -71,6 +71,8 @@ public sealed class SideExecutorTests : IDisposable
             new() { Type = CaseActionType.AnswerMessageBox, Button = MessageBoxButton.Ok },
             new() { Type = CaseActionType.SaveReload },
             new() { Type = CaseActionType.Hover, Control = "cmdAdd" },
+            new() { Type = CaseActionType.PointerClick, Control = "treGear", Item = "Backpack" },
+            new() { Type = CaseActionType.DoubleClick, Control = "lstGear", Item = "Commlink" },
             new() { Type = CaseActionType.Include, Name = "shown" },
         ];
         Dictionary<string, List<CaseAction>> sequences = new()
