@@ -177,7 +177,7 @@ With `--pull-requests` the loop SHALL, after its fixes, tunings and discovered c
 - **THEN** no record is published, `loop.json` says why, and a later publication tries again
 
 ### Requirement: A loop can take the repository's goals in order
-`npm run loop -- --goals` SHALL work toward the goals of `workflow/goals/`. Before each thread it SHALL take the first ready goal (see `goal-stage`) that this loop has not left, record it in the thread's iteration in `loop.json` before the thread starts, and start the thread as with `--goal` and that name; when none is ready, the thread SHALL run without a goal. Where a loop with `--goal` would end `converged` with its goal unmet, the loop SHALL record in its decision that it leaves the goal and SHALL NOT take it again. It SHALL then go on while another goal is ready, and else end `converged`; a goal that was met SHALL make way for the next in the same way. Only threads for the same goal SHALL count toward the threads in a row and the discoveries in a row that end the work on a goal. `--goals` together with `--goal`, with an option that `--goal` refuses, or with `--case`, `--capture`, `--case-file`, `--threshold` or `--no-discovery` SHALL be a setup error before anything runs. A loop that starts anew after a failure SHALL keep the option.
+`npm run loop -- --goals` SHALL work toward the goals of `workflow/goals/`. Before each thread it SHALL take the first ready goal (see `goal-stage`) that this loop has not left, record it in the thread's iteration in `loop.json` before the thread starts, and start the thread as with `--goal` and that name; when none is ready, the thread SHALL run without a goal. In a project without an original, where a thread can only work toward a goal, the loop SHALL then end `converged` instead, and a loop that starts with no goal ready SHALL say so in a setup error. Where a loop with `--goal` would end `converged` with its goal unmet, the loop SHALL record in its decision that it leaves the goal and SHALL NOT take it again. It SHALL then go on while another goal is ready, and else end `converged`; a goal that was met SHALL make way for the next in the same way. Only threads for the same goal SHALL count toward the threads in a row and the discoveries in a row that end the work on a goal. `--goals` together with `--goal`, with an option that `--goal` refuses, or with `--case`, `--capture`, `--case-file`, `--threshold` or `--no-discovery` SHALL be a setup error before anything runs. A loop that starts anew after a failure SHALL keep the option.
 
 #### Scenario: One goal after another
 - **WHEN** a thread of a loop with `--goals` meets `coverage`, and `character-model` waited for it
@@ -190,6 +190,10 @@ With `--pull-requests` the loop SHALL, after its fixes, tunings and discovered c
 #### Scenario: Nothing else is ready
 - **WHEN** the loop leaves a goal and no other is ready
 - **THEN** it ends `converged`, and its decision says which goal is not met
+
+#### Scenario: Every goal is met in a project without an original
+- **WHEN** a thread meets the last ready goal
+- **THEN** the loop ends `converged` and starts no further thread
 
 ### Requirement: A conflict between goals waits for a person
 When the loop gives up on a goal and in each of the threads in a row that led to it a step was given up for breaking the same met goal, the loop SHALL record the goal as blocked by that one, on the machine and in its decision, and the decision SHALL say that a person has to decide. With `--goals` the loop SHALL go on with the next ready goal, and no loop SHALL take the blocked goal with `--goals` while the block holds.

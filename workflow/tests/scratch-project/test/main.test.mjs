@@ -18,3 +18,7 @@ test("the tool prints the words of each file", () => {
     rmSync(folder, { recursive: true });
   }
 });
+
+test("the tool ends well without a file", () => {
+  equal(spawnSync(process.execPath, [main]).status, 0);
+});
