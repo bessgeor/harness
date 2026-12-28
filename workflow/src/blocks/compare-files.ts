@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { SetupError } from "../host/setup-error.js";
-import { ownBlockFor } from "./block-lists.js";
+import { blockInUse } from "./block-lists.js";
 import { freshFolder, runBlock } from "./run-block.js";
 
 /** Two files that should say the same, by a name that no other pair of the request has. */
@@ -33,7 +33,7 @@ const OutputSchema = z.strictObject({
 export function blockFilesComparer(harness: string, project: string): FilesComparer {
   return async ({ pairs, folder, signal }) => {
     if (pairs.length === 0) return [];
-    const block = ownBlockFor(harness, project, "compare-files", "files");
+    const block = blockInUse(harness, project, "compare-files");
     const answer = await runBlock(
       block,
       {

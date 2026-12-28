@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
-import { onlyBlockFor, readBlocks } from "../blocks/block-lists.js";
+import { blockInUse } from "../blocks/block-lists.js";
 import { runBlock } from "../blocks/run-block.js";
 import { createScratchFolder } from "../host/scratch-folder.js";
 import { SetupError } from "../host/setup-error.js";
@@ -29,7 +29,7 @@ const OutputSchema = z.strictObject({ facts: z.array(FixtureFactsSchema) });
 /** Reads facts with the one block that the project or its packs list for `read-fixtures`. */
 export function blockFactsReader(harness: string, project: string): FactsReader {
   return async (files, signal) => {
-    const block = onlyBlockFor(readBlocks(harness, project), "read-fixtures");
+    const block = blockInUse(harness, project, "read-fixtures");
     const scratch = createScratchFolder("fixture-facts-");
     try {
       const answer = await runBlock(

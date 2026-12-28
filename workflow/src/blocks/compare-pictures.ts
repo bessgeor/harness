@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { fingerprintFiles, sha256Lines } from "../steps/fingerprint.js";
 import { SetupError } from "../host/setup-error.js";
-import { ownBlockFor, type ProgramBlock } from "./block-lists.js";
+import { blockInUse, type ProgramBlock } from "./block-lists.js";
 import { freshFolder, runBlock } from "./run-block.js";
 
 export type ComparePicturesRequest = {
@@ -24,7 +24,7 @@ export type PicturesStatus = z.infer<typeof OutputSchema>["status"];
 export type PicturesComparer = (request: ComparePicturesRequest) => Promise<PicturesStatus>;
 
 const pictureBlock = (harness: string, project: string): ProgramBlock =>
-  ownBlockFor(harness, project, "compare-pictures", "pictures");
+  blockInUse(harness, project, "compare-pictures");
 
 /** What identifies the block that compares pictures here: its entry in the list and its files. */
 export async function picturesBlockSha256(harness: string, project: string): Promise<string> {

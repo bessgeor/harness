@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { adapter, type Adapter } from "../adapter.js";
-import { GoalBlocksSchema } from "../blocks/goal-blocks.js";
+import { CoverageBlocksSchema, GoalBlocksSchema } from "../blocks/goal-blocks.js";
 import { CoverageMeasureSchema } from "../coverage/coverage-measure.js";
 import { SetupError } from "../host/setup-error.js";
 import { ReviewRuleSchema } from "../repair/review-rules.js";
@@ -75,6 +75,8 @@ export const CoverageGoalSchema = z.strictObject({
   /** How many targets a thread's discovery takes while the goal is not met. */
   targetsPerThread: z.number().int().min(1).max(10),
   measure: CoverageMeasureSchema,
+  /** The blocks it is worked on and judged with; the goal is refused where others run. */
+  blocks: CoverageBlocksSchema.optional(),
 });
 export type CoverageGoal = z.infer<typeof CoverageGoalSchema>;
 

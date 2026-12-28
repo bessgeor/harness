@@ -6,6 +6,8 @@ import {
   coreBlocks,
   type Block,
   type ProgramBlock,
+  type UsedPlace,
+  usedPlaces,
 } from "./block-lists.js";
 import { countGuards, type Guard } from "../goal/guards.js";
 import type { BlockPlace } from "./envelope.js";
@@ -26,6 +28,17 @@ export const GoalBlocksSchema = z.strictObject({
   finish: names.optional(),
 });
 export type GoalBlocks = z.infer<typeof GoalBlocksSchema>;
+
+/**
+ * The blocks a coverage goal's file names: those its discovery reads files with, and those that say
+ * whether a case shows and saves the same as the original.
+ */
+export const CoverageBlocksSchema = z.strictObject({
+  "read-fixtures": z.string().min(1).optional(),
+  "compare-files": z.string().min(1).optional(),
+  "compare-pictures": z.string().min(1).optional(),
+});
+export type CoverageBlocks = z.infer<typeof CoverageBlocksSchema>;
 
 type NamingGoal = {
   readonly name: string;
@@ -118,6 +131,25 @@ export function guardBlocks(
       return [name, block];
     }),
   );
+}
+
+/**
+ * Refuses a coverage goal that names another block than the one that runs at a place: what it
+ * counts would be judged otherwise than its file says. `inUse` tells which one runs.
+ */
+export function requireCoverageBlocks(
+  { name, blocks = {} }: { readonly name: string; readonly blocks?: CoverageBlocks | undefined },
+  inUse: (place: UsedPlace) => Pick<ProgramBlock, "name">,
+): void {
+  for (const place of usedPlaces) {
+    const named = blocks[place];
+    if (named === undefined) continue;
+    const running = inUse(place).name;
+    if (named !== running)
+      throw new SetupError(
+        `The goal ${name} names '${named}' for ${place}, where this project runs '${running}'.`,
+      );
+  }
 }
 
 /** Refuses a goal whose blocks are missing, for another place or in reach of its own steps. */

@@ -1,8 +1,8 @@
 import { join, resolve } from "node:path";
 import { adapter, hasOriginal, type Adapter } from "../adapter.js";
 import { resolveAgentSettings, type AgentSettings } from "../agents/agent-settings.js";
-import { readBlocks } from "../blocks/block-lists.js";
-import { requireGoalBlocks } from "../blocks/goal-blocks.js";
+import { blockInUse, readBlocks } from "../blocks/block-lists.js";
+import { requireCoverageBlocks, requireGoalBlocks } from "../blocks/goal-blocks.js";
 import { fixtureCaseFile } from "../cases/case-plan.js";
 import { isRegistryCaseFile, registryPaths } from "../discovery/registry.js";
 import { harnessRoot } from "../harness-root.js";
@@ -210,6 +210,8 @@ function resolved(args: Arguments, profile: Profile, env: Environment, repositor
   // Before anything is built: one that names a block wrongly could not be judged.
   if (goal?.step === "develop") requireGoalBlocks(goal, () => readBlocks(harnessRoot, repositoryRoot));
   const { coverage = null, comparison = null } = goal === null ? {} : due(goal, repositoryRoot, project);
+  const covered = coverage ?? comparison;
+  if (covered !== null) requireCoverageBlocks(covered, (place) => blockInUse(harnessRoot, repositoryRoot, place));
   // A comparison alone finds no new cases.
   if (coverage !== null || comparison !== null) requireWholeSuite(coverage === null ? { ...args, noDiscovery: false } : args);
   const discovery = args.noDiscovery || args.noDiagnosis || args.only !== null || isRegistryCaseFile(caseFile, registryPaths(repositoryRoot)) ? null

@@ -189,6 +189,17 @@ export function onlyBlockFor(
   );
 }
 
+/** The places whose one block does the same for all work: no goal picks another. */
+export const usedPlaces = ["read-fixtures", "compare-files", "compare-pictures"] as const;
+export type UsedPlace = (typeof usedPlaces)[number];
+
+/** The block that runs at a place in this project: its own or a pack's, else the harness's. */
+export function blockInUse(harness: string, project: string, place: UsedPlace): ProgramBlock {
+  // How a fixture file is read only the project can know.
+  if (place === "read-fixtures") return onlyBlockFor(readBlocks(harness, project), place);
+  return ownBlockFor(harness, project, place, place === "compare-files" ? "files" : "pictures");
+}
+
 /** Whether a block judges work: every one does that is for more than reading fixture files. */
 export const isJudging = (block: Block) => block.places.some((place) => place !== "read-fixtures");
 
