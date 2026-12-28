@@ -41,7 +41,7 @@ export const MethodRunSchema = z.strictObject({
 });
 export type MethodRun = z.infer<typeof MethodRunSchema>;
 
-/** What decides the methods a case runs in one build: its actions and its character. */
+/** What decides the methods a case runs in one build: its actions and its file. */
 export function caseSha256(item: PlannedCase): string {
   return sha256Lines([
     item.name,

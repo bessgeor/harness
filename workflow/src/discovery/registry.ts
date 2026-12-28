@@ -68,7 +68,7 @@ export function documentText(document: unknown): string {
 /** Writes the registry and its rendered case file together; a registry without entries has no case file to render. */
 export function writeRegistry(paths: RegistryPaths, registry: Registry): void {
   const checked = RegistrySchema.parse(registry);
-  if (checked.entries.length === 0) throw new Error("A registry without entries is never written: its case file would hold no character.");
+  if (checked.entries.length === 0) throw new Error("A registry without entries is never written: its case file would hold no entry.");
   mkdirSync(dirname(paths.registry), { recursive: true });
   mkdirSync(dirname(paths.caseFile), { recursive: true });
   // Both files are complete before either name changes, so an interruption cannot leave a half-written file behind.

@@ -1,3 +1,4 @@
+import { documentName } from "../app-text.js";
 import type { RegistryEntry } from "../discovery/registry-document.js";
 import type { NewCases } from "./case-files.js";
 
@@ -38,7 +39,7 @@ export async function describeCases(found: NewCases, replaced: readonly string[]
     "Each ran in the released app and in the current one before the loop kept it. The counts are what it reached that no case had reached before.", "",
     "| Case | Aimed at | Steps | Controls | Events | Messages | Tooltips | The two apps look |", "|---|---|---|---|---|---|---|---|", ...found.entries.map(row),
     ...(replaced.length === 0 ? [] : ["", `They replace cases that were proven on another version of the source: ${[...new Set(replaced)].map(code).join(", ")}.`]),
-    ...(found.withheld.length === 0 ? [] : ["", `The loop keeps ${found.withheld.length} more to itself, because they may hold something private or need a character the repository lacks.`]),
+    ...(found.withheld.length === 0 ? [] : ["", `The loop keeps ${found.withheld.length} more to itself, because they may hold something private or need a ${documentName} the repository lacks.`]),
     "", "## Who did what", "", "| Step | Model |", "|---|---|", ...await models(found.entries, modelOf),
     "", "CI checks the case files. It cannot run the cases, which need a Windows desktop.", "",
     `Discovery \`${found.discovery}\`.`, "",

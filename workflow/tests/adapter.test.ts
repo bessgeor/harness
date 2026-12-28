@@ -11,7 +11,7 @@ import {
   readAdapter,
   type ProjectCommands,
 } from "../src/adapter.js";
-import { appIs, breakBefore, formsPhrase, inputsPhrase } from "../src/app-text.js";
+import { appIs, breakBefore, documentNameOf, formsPhrase, inputsPhrase } from "../src/app-text.js";
 import { compiledFolders, compiledFoldersText, isCompiledPath } from "../src/compiled-source.js";
 import { situation } from "../src/diagnosis/prompts.js";
 import { snapshotFolders } from "../src/diagnosis/source-snapshot.js";
@@ -39,6 +39,7 @@ test("the program takes from the adapter what it knew by heart before, value for
         "Chummer is a character generator for Shadowrun, a C# Windows Forms app: " +
         "Chummer/ is the app and Core/ its class library.",
       inputs: "data and translations",
+      document: "character",
       fileFacts:
         "the mode it was saved in, its karma and nuyen, its build method and the build points " +
         "it was built with (an allowance, not what is left of it), and whether magic and " +
@@ -212,6 +213,12 @@ test("the values for an app with an original are all there or none is", () => {
       // One of them alone declares the original, too.
       throws(() => read({ ...own, [key]: adapter[key as keyof typeof adapter] }), /is missing/, key);
     }
+    const saying = (document?: string) => read({ ...adapter, app: { ...adapter.app, document } });
+    deepStrictEqual(
+      [adapter, saying("drawing"), saying(), without].map(documentNameOf),
+      ["character", "drawing", "document", "document"],
+    );
+    throws(() => saying("two words"), /does not match its schema/);
     for (const key of ["inputs", "fileFacts"]) {
       const app = { ...adapter.app, [key]: undefined };
       throws(() => read({ ...adapter, app }), new RegExp(`is missing.*\\s+→ at app\\.${key}`), key);

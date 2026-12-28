@@ -6,7 +6,7 @@ import { compiledFoldersText } from "../compiled-source.js";
 import { maximumChangedLines, maximumFiles } from "./patch-guard.js";
 import { authorRules, type ReviewRule } from "./review-rules.js";
 import { repairPromptVersion } from "./repair-schemas.js";
-import { appIs, breakBefore, inputsPhrase } from "../app-text.js";
+import { appIs, breakBefore, documentName, inputsPhrase } from "../app-text.js";
 
 const inputs = () => breakBefore(inputsPhrase(), 2);
 
@@ -79,7 +79,7 @@ function earlierAttempts(attempts: readonly EarlierBrief[]): string[] {
 /** What every repair prompt starts with: the app, the two executables and the confirmed discrepancy. */
 export function repairSituation(): string[] {
   return [
-    `${appIs} Two executables of it ran the same scenario on the same character file and were captured:`,
+    `${appIs} Two executables of it ran the same scenario on the same ${documentName} file and were captured:`,
     "the canonical executable, which is the reference for correct behaviour and whose source is not available, and the candidate, built from the source below.",
     "The comparer found the discrepancy described below in the raw pixels of the two captures. A hypothesis about its cause was challenged and then",
     "confirmed by a check capture.",

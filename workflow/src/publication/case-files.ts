@@ -1,5 +1,6 @@
 import { posix } from "node:path";
 import { z } from "zod";
+import { documentName } from "../app-text.js";
 import { canonicalJson } from "../diagnosis/context.js";
 import { sortedAttempts } from "../discovery/attempts.js";
 import { AttemptsDocumentSchema, type Attempt, type AttemptsDocument } from "../discovery/attempts-document.js";
@@ -46,8 +47,8 @@ function isNew(base: Registry, entry: RegistryEntry): boolean {
 }
 
 /** Why a case must not be published, or null. `names` are the machine's and its user's. */
-function withholding(characters: ReadonlySet<string>, entry: RegistryEntry, names: readonly string[]): string | null {
-  if (!characters.has(posix.normalize(posix.join("parity/cases", entry.fixture)))) return "its character is not in the repository";
+function withholding(files: ReadonlySet<string>, entry: RegistryEntry, names: readonly string[]): string | null {
+  if (!files.has(posix.normalize(posix.join("parity/cases", entry.fixture)))) return `its ${documentName} is not in the repository`;
   const found = textsOf(entry).map(privateText).find((kind) => kind !== null);
   if (found !== undefined) return `it holds ${found}`;
   return entry.actions.some((action) => action.type === "setValue" && namesOne(action.value, names)) ? "it types the name of this machine or its user" : null;
@@ -57,12 +58,12 @@ function withholding(characters: ReadonlySet<string>, entry: RegistryEntry, name
 export function newCases(git: BranchGit, commit: string, base: Cases, local: Cases, names: readonly string[]): NewCases[] {
   const discoveries = new Map<string, { entries: RegistryEntry[]; withheld: { case: string; reason: string }[] }>();
   const added = local.registry.entries.filter((entry) => isNew(base.registry, entry)).sort((left, right) => (left.admittedUtc < right.admittedUtc ? -1 : left.admittedUtc > right.admittedUtc ? 1 : 0));
-  const characters = new Set(added.length === 0 ? [] : git(["ls-tree", "-r", "-z", "--name-only", commit, "--", "parity/fixtures/"]).split("\0"));
+  const files = new Set(added.length === 0 ? [] : git(["ls-tree", "-r", "-z", "--name-only", commit, "--", "parity/fixtures/"]).split("\0"));
   for (const entry of added) {
     const { thread } = entry.provenance;
     const found = discoveries.get(thread) ?? { entries: [], withheld: [] };
     discoveries.set(thread, found);
-    const reason = withholding(characters, entry, names);
+    const reason = withholding(files, entry, names);
     if (reason === null) found.entries.push(entry);
     else found.withheld.push({ case: entry.case, reason });
   }

@@ -40,7 +40,7 @@ export type Command =
 export const usage = `Usage: npm start -- [options]
 
   Capture options (passed to the capture runner):
-    --case <names>             case names or character file names, comma-separated (default: all)
+    --case <names>             case names or their file names, comma-separated (default: all)
     --capture <names>          capture names, comma-separated (default: all)
     --settings-overlay <dir>   folder copied over both staged apps (default: the profile's settingsOverlay)
     --threshold <ratio>        largest passing share of differing pixels

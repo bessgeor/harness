@@ -22,6 +22,8 @@ const appWords = {
   kind: text,
   /** One sentence on the app and its source folders, for a job that changes the source toward a goal. */
   about: text,
+  /** What the app keeps in one of its files, as one word such as "drawing". */
+  document: z.string().regex(/^[a-z]+$/).optional(),
 };
 
 /** What prompts say besides of an app with an original. */

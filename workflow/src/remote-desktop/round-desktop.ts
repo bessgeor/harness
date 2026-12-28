@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { documentName } from "../app-text.js";
 import { originalApp } from "../adapter.js";
 import type { BranchGit } from "../git/branch-git.js";
 import { recordedCandidateSha256 } from "../diagnosis/candidate-source.js";
@@ -104,7 +105,7 @@ export class RoundDesktop {
     const blocker =
       edits.trim() === ""
         ? desktop.blocker(commit, options)
-        : "the project's characters or data have edits here that no commit has";
+        : `the project's ${documentName}s or data have edits here that no commit has`;
     return { commit, blocker };
   }
 }

@@ -16,7 +16,7 @@ export type ScenarioEntry = {
 export type CaseTimings = { readonly startupDelaySeconds: number; readonly settleMilliseconds: number };
 
 /**
- * A case file of scenarios: its characters hold the scenarios' own actions. The capture runner and the workflow's case file
+ * A case file of scenarios: its entries hold the scenarios' own actions. The capture runner and the workflow's case file
  * reader check it against the case file schema when they read it.
  */
 export type ScenarioCaseFile = Omit<ParityCases, "characters"> & {

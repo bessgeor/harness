@@ -1,4 +1,4 @@
-import { adapter, originalApp } from "./adapter.js";
+import { adapter, originalApp, type Adapter } from "./adapter.js";
 
 /** What prompts say about the app, from the adapter. */
 export const app = adapter.app;
@@ -11,6 +11,12 @@ export const inputFoldersText = adapter.inputFolders.map((folder) => `${folder}/
 
 /** Those folders with what they hold. */
 export const inputsPhrase = () => `${inputFoldersText} its ${originalApp().app.inputs}`;
+
+/** What a project's app keeps in one of its files, in the project's own word. */
+export const documentNameOf = ({ app }: Adapter): string => app.document ?? "document";
+
+/** That word of this project. */
+export const documentName = documentNameOf(adapter);
 
 /** The form the app opens a fixture file in, by the mode the file was saved in. */
 export function formsPhrase(): string {

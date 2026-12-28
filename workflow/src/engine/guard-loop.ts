@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BaseStore } from "@langchain/langgraph-checkpoint";
+import { documentName } from "../app-text.js";
 import type { ProgramBlock } from "../blocks/block-lists.js";
 import { isCompared, type SourceGoal } from "../goal/goal-file.js";
 import { goalHistory, type GoalHistoryEntry } from "../goal/goal-history.js";
@@ -77,7 +78,7 @@ export function guardAreas(goal: SourceGoal, history: readonly GoalHistoryEntry[
 const checkedAlways = (goal: SourceGoal, met: readonly SourceGoal[]): string[] => [
   ...(isCompared(goal)
     ? [
-        "The comparison with the released app, in screens and saved characters: " +
+        `The comparison with the released app, in screens and saved ${documentName}s: ` +
           goal.acceptance.comparison,
       ]
     : []),

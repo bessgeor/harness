@@ -160,7 +160,7 @@ export class ScenarioRun {
     });
     const admission = admit(registry, candidates);
     if (admission.registry.entries.length === 0 && stored.entries.length > 0) {
-      // Only this thread's own earlier admissions were stored, and this pass admits none of them again: a case file needs a character.
+      // Only this thread's own earlier admissions were stored, and this pass admits none of them again: a case file needs an entry.
       removeRegistry(paths);
     } else if (admission.admitted.length > 0 || admission.registry.entries.length !== stored.entries.length) writeRegistry(paths, admission.registry);
     const attempts = Object.values(state.scenarios).sort((left, right) => left.index - right.index).flatMap((job) => {

@@ -13,7 +13,7 @@ export type ClusterScope = { readonly cases: readonly string[]; readonly capture
 
 /**
  * What a level captures, over every case of the case file in its order: `narrow` the cluster's cases and captures,
- * `character` every capture of the cluster's cases, `mode` every other case of the cluster's modes, and `suite`
+ * `"character"` every capture of the cluster's cases, `mode` every other case of the cluster's modes, and `suite`
  * every case the earlier levels left out. A level with no case has nothing new to capture.
  */
 export function levelSelection(level: LevelName, all: readonly PlannedCase[], cluster: ClusterScope): LevelSelection {

@@ -5,13 +5,13 @@ import type { CoverageManifest } from "../inventory/coverage-manifest-document.j
 import { hoveredTooltip, isProvable, menusOf, tellingControls, toldMenus } from "../inventory/reach.js";
 import type { InventoryClass, InventoryControl, SourceInventory } from "../inventory/source-inventory-document.js";
 
-/** The form a character opens in, by mode; the suite's cases show one of them. */
+/** The form a file opens in, by mode; the suite's cases show one of them. */
 export const formOfMode = (mode: "build" | "career"): string => originalApp().forms[mode];
 
 /** The mode whose cases open a class as their form, or null for any other class. */
 export function modeOfForm(className: string): "build" | "career" | null {
-  const { build, career } = originalApp().forms;
-  return className === build ? "build" : className === career ? "career" : null;
+  const { forms } = originalApp();
+  return (["build", "career"] as const).find((mode) => forms[mode] === className) ?? null;
 }
 
 const PageSchema = z.strictObject({ tabControl: z.string().min(1), page: z.string().min(1), text: z.string().nullable() });

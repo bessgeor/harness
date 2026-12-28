@@ -91,7 +91,7 @@ export type GoalStep = {
   readonly devRecord: string | null;
   /** The machine that proves the change; absent before that and in an older thread, which proves here. */
   readonly place?: StepPlace;
-  /** The capture run whose saved characters matched. */
+  /** The capture run whose saved files matched. */
   readonly savesRun: string | null;
   readonly spentMs: number;
   readonly rejection: {
@@ -200,7 +200,7 @@ export type GoalState<Goal extends GoalFile = SourceGoal> = {
   /** What the goal's guards counted at its start; absent for a goal without guards. */
   readonly guardStarts?: GuardStarts;
   /**
-   * The run whose candidate side saved the characters with the accepted build, once one was
+   * The run whose candidate side saved the files with the accepted build, once one was
    * needed.
    */
   readonly savesBaseline: { readonly commit: string; readonly run: string } | null;

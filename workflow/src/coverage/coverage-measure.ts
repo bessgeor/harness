@@ -29,7 +29,7 @@ export type Items = z.infer<typeof items>;
 /** The measure `coverage`: how much of the original app the cases reach. */
 export const CoverageMeasureSchema = z.strictObject({
   tool: z.literal("coverage"),
-  /** The built library that holds the character model, whose methods are counted. */
+  /** The built library that holds the model, whose methods are counted. */
   library: z.string().regex(/^[\w.-]+\.dll$/),
   /** The app that the cases run in while they cover: the original alone, never a build. */
   measuredOn: z.literal("original"),

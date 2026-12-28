@@ -55,7 +55,7 @@ test("a step toward a goal is published under its title, with the tests it may c
   deepStrictEqual(brief(await repository.publish()), ["wf-1/goal-1 merged: null", "wf-1/goal-2 not_merged: the fix changes workflow/x.ts, which the loop may not publish"]);
   deepStrictEqual(repository.pulls.map((pull) => [pull.title, pull.state]), [["Loop step: Load it outside", "MERGED"]]);
   const { body } = repository.pulls[0]!;
-  ok(body.includes('A step toward the goal "A plain model".') && body.includes("had 9 uses of XML and window code before, and has 4 now"), body);
+  ok(body.includes('A step toward the goal "A plain model".') && body.includes("had 9 uses that the goal forbids before, and has 4 now"), body);
   ok(body.includes("2 rounds: 2 files, +5 -7 lines") && !body.includes("The fix was made for these captures"), body);
   // A fix of a discrepancy gets no more folders than before.
   const fixes = publishing({ evidence: { ...evidence, goal } });

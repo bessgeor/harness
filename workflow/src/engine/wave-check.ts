@@ -92,7 +92,7 @@ function combinedStep(
 
 /**
  * Runs every check once on what the tasks of a wave make together, which no task's own check has
- * seen: the build, the goal's measure, the met goals, all tests, the saved characters and the
+ * seen: the build, the goal's measure, the met goals, all tests, the saved files and the
  * comparison with the original, and the review where the plan asks for one. When all pass it keeps
  * the proof for that code. Each finished check is a checkpoint; the same code is not checked
  * twice.

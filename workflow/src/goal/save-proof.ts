@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { documentName } from "../app-text.js";
 import { CaptureResultsSchema } from "../../../contracts/generated/typescript/parity-capture-results.js";
 import { ExecutionCoverageSchema } from "../../../contracts/generated/typescript/parity-execution-coverage.js";
 import { originalApp } from "../adapter.js";
@@ -12,21 +13,21 @@ import { readDocument } from "../steps/read-document.js";
 import type { LevelCapture } from "../widening/level-capture.js";
 
 /**
- * The scenario every test character is saved in: its name is edited, it is saved and opened
+ * The scenario every test file is saved in: its name is edited, it is saved and opened
  * again.
  */
 const saveScenario = (): Pick<ScenarioEntry, "scenario" | "actions"> => originalApp().saveProof;
 
 export type SavedSide = "canonical" | "candidate";
 
-/** One saves run: its folder and, for each case, the character file both sides saved. */
+/** One saves run: its folder and, for each case, the file both sides saved. */
 export type SavesRun = {
   readonly runFolder: string;
   readonly cases: readonly { readonly name: string; readonly file: string }[];
 };
 
 /**
- * A run that did not save every character: whether only the candidate failed, which is then the
+ * A run that did not save every file: whether only the candidate failed, which is then the
  * change's fault.
  */
 export type LostSaves = {
@@ -52,25 +53,25 @@ export type SavesRequest = {
   readonly signal?: AbortSignal;
 };
 
-/** Saves every test character of the suite with the released app and the build, both live. */
+/** Saves every test file of the suite with the released app and the build, both live. */
 export async function runSaves(
   capture: LevelCapture,
   request: SavesRequest,
 ): Promise<SavesRun | LostSaves> {
   const { suite, options } = request;
-  // The cases without a scenario are the test characters, each once.
-  const characters = suite.filter((item) => !item.name.includes("@"));
-  if (characters.length === 0)
-    throw new SetupError(`${request.label}: the suite has no test character.`);
+  // The cases without a scenario are the test files, each once.
+  const opened = suite.filter((item) => !item.name.includes("@"));
+  if (opened.length === 0)
+    throw new SetupError(`${request.label}: the suite has no test ${documentName}.`);
   const caseFile = join(request.folder, "saves-cases.json");
-  const { startupDelaySeconds, settleMilliseconds } = characters[0]!;
+  const { startupDelaySeconds, settleMilliseconds } = opened[0]!;
   const { scenario, actions } = saveScenario();
   writeScenarioCaseFile(
     caseFile,
     { startupDelaySeconds, settleMilliseconds },
-    characters.map(({ fixturePath, mode }) => ({ fixturePath, mode, scenario, actions })),
+    opened.map(({ fixturePath, mode }) => ({ fixturePath, mode, scenario, actions })),
   );
-  const cases = characters.map((item) => ({
+  const cases = opened.map((item) => ({
     name: `${item.name}@${scenario}`,
     file: item.characterFile,
   }));
@@ -109,7 +110,7 @@ export async function runSaves(
 /** A path segment as the capture runner writes a case's folder. */
 const segment = (name: string) => name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_");
 
-/** Where one side saved a character, or null when it did not. */
+/** Where one side saved a file, or null when it did not. */
 function saved(run: SavesRun, item: SavesRun["cases"][number], side: SavedSide): string | null {
   const path = join(run.runFolder, "characters", segment(item.name), side, item.file);
   return existsSync(path) ? path : null;
@@ -123,7 +124,7 @@ export type SavesComparison = {
 };
 
 /**
- * The characters the build saved otherwise than the released app did; a file that is missing
+ * The files the build saved otherwise than the released app did; a file that is missing
  * differs.
  */
 export async function differingSaves(
@@ -148,7 +149,7 @@ export async function differingSaves(
   });
 }
 
-/** Of the characters named, those the build saved otherwise than the accepted build did. */
+/** Of the files named, those the build saved otherwise than the accepted build did. */
 export async function changedSaves(
   run: SavesRun,
   accepted: SavesRun,

@@ -29,7 +29,7 @@ export function fixtureCaseFile(repositoryRoot: string): string {
   return join(repositoryRoot, "parity", "cases", "characters.json");
 }
 
-/** A character entry's scenario name, which its case name carries after `@`. */
+/** An entry's scenario name, which its case name carries after `@`. */
 export const scenarioPattern = /^[a-z0-9][a-z0-9-]*$/;
 
 /** A case's name as the capture runner gives it: `<mode>-<file without extension>`, with `@<scenario>` for an entry with its own actions. */
@@ -110,7 +110,7 @@ export function planCases(caseFile: string, caseFilter: readonly string[], captu
   });
 
   const duplicate = all.find((item, index) => all.findIndex((other) => other.name.toLowerCase() === item.name.toLowerCase()) !== index);
-  if (duplicate !== undefined) throw new SetupError(`The case file ${caseFile} has two characters with the case name '${duplicate.name}'.`);
+  if (duplicate !== undefined) throw new SetupError(`The case file ${caseFile} has two entries with the case name '${duplicate.name}'.`);
   const unmatched = caseFilter.filter((filter) => !all.some((item) => matches(item, filter)));
   if (unmatched.length > 0) {
     throw new SetupError(`--case matches no case: ${unmatched.join(", ")}.`);

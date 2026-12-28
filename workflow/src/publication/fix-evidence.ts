@@ -85,7 +85,7 @@ export async function readFixEvidence(threadFolder: string, clusterId: string, m
   };
 }
 
-/** What the levels after the narrow one, whose captures are captured again with their characters, compared and found. */
+/** What the levels after the narrow one, whose captures are captured again with their cases, compared and found. */
 function comparison(widening: z.infer<typeof WideningSchema>["widenings"][number]): Pick<FixEvidence, "cases" | "compared" | "cleared" | "leftovers"> {
   const levels = widening.levels.filter((level) => level.level !== "narrow" && level.run !== null);
   // A capture that a retake did not show to be broken either matched there, or differed only as before the fix.

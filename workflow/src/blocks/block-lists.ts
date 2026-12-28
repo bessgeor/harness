@@ -63,7 +63,7 @@ export const coreBlocks: readonly CoreBlock[] = [
   kept("develop-review", "build-task"),
   /** The rules for a change, the build, the goal's measure, the met goals and the quick tests. */
   kept("step-checks", "check-task"),
-  /** The tests with windows, the saved characters and the comparison with the original. */
+  /** The tests with windows, the saved files and the comparison with the original. */
   kept("whole-checks", "close-wave"),
   /** The measure shows nothing left, and an audit finds nothing behind it. */
   kept("goal-audit", "finish"),
