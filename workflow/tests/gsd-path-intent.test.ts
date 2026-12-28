@@ -1,110 +1,33 @@
 import { deepEqual, equal, match } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { QuotaWaiter } from "../src/diagnosis/quota-waiter.js";
 import { defineGoal } from "../src/engine/intent-loop.js";
+import { answerQuestions, askedQuestions } from "../src/engine/person-questions.js";
 import { assignments, researchHandoff, researchQuestions } from "../src/engine/research-handoff.js";
-import type { PersonAnswer } from "../src/goal/intent-schemas.js";
 import { createScratchFolder } from "../src/host/scratch-folder.js";
 import type { JobCall, Reply } from "./diagnosis-harness.js";
 import { fixtureGoal, type GoalReplies } from "./goal-fixtures.js";
-import { decidedFiles, newBeside } from "./gsd-path-project.js";
+import {
+  audit,
+  auditFile,
+  evidence,
+  intent,
+  intentFile,
+  intentReplies,
+  leaves,
+  mapFile,
+  plain,
+  wrote,
+} from "./gsd-path-intent-replies.js";
+import { newBeside } from "./gsd-path-project.js";
 import { wave } from "./gsd-path-wave.js";
 
-const intentFile = ".project/intent/INTENT.md";
-const decisionsFile = ".project/research/SYNTHESIS.md";
-const mapFile = ".project/research/evidence-codebase.md";
-const auditFile = ".project/research/DOCS-AUDIT.md";
-const evidence = (dimension: string) => `.project/research/evidence-${dimension}.md`;
-
-const open = "Which `reader` keeps the order?";
-const plain = decidedFiles[intentFile]!;
-const intent = plain.replace(
-  "## Open questions\n\n- None",
-  `## Open questions\n\n- [RESEARCH] ${open}`,
-);
-const map = "# Evidence — codebase\n\nRepo root: /copy\n\n## Map\n\n- **Stack**: C#\n";
-
-/** An audit that finds nothing to test in the documents of the prompt's inventory. */
-const audit = ({ prompt }: JobCall) => {
-  const listed = prompt
-    .split("one path a line:\n")[1]!
-    .split("\n\n")[0]!
-    .split("\n")
-    .filter(Boolean);
-  const none = ["verified", "stale", "aspirational", "unverifiable"];
-  return `# Docs Audit
-
-Repo root: /copy
-Audited: 2026-12-27
-Audited HEAD: ${/Audited HEAD: (\S+)/.exec(prompt)![1]}
-Alignment mode: no
-
-## Summary
-
-| Verdict | Count |
-|---------|-------|
-${none.map((verdict) => `| ${verdict} | 0 |`).join("\n")}
-| descriptive docs (no testable claims) | ${listed.length} |
-
-## Descriptive docs
-
-${listed.map((path) => `- ${path}`).join("\n")}
-
-## User rulings
-
-| Queue # | Ruling | User's words | Planned |
-|---------|--------|--------------|---------|
-
-## Remediation queue
-`;
-};
-
-const found = (dimension: string, answer = "The streaming one.") => `# Evidence — ${dimension}
-
-Dimension: ${dimension}
-Questions assigned: ${open}
-
-## Finding: It streams
-
-- **Claim**: The streaming reader keeps the order.
-- **Source**: https://example.invalid/reader
-- **Confidence**: high
-- **Why it matters here**: SC1 needs the order.
-
-## Assigned questions — answers
-
-- ${open} → ${answer}
-`;
-
-/** Leaves these files behind and answers. */
-function leaves(call: JobCall, files: Readonly<Record<string, string>>, more: object = {}): Reply {
-  for (const [path, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(call.workspace.folder, path)), { recursive: true });
-    writeFileSync(join(call.workspace.folder, path), text);
-  }
-  return { answer: { outcome: "written", summary: "Done.", ...more } };
-}
-const wrote = (research: string[][] = []) => ({ questions: [], research });
 const question = { question: "Keep old files?", why: "It adds a reader.", options: ["yes", "no"] };
 const asks: Reply = {
   answer: { outcome: "ask", summary: "One is open.", questions: [question], research: [] },
-};
-
-const standard: GoalReplies = {
-  "goal-inspect": (call) =>
-    call.prompt.includes("frozen inventory")
-      ? leaves(call, { [auditFile]: audit(call) })
-      : leaves(call, { [mapFile]: map }),
-  "goal-define": (call) => leaves(call, { [intentFile]: intent }, wrote([["stack", "pitfalls"]])),
-  "goal-research": (call) => {
-    const dimension = /one dimension for this goal: (\w+)/.exec(call.prompt)![1]!;
-    return leaves(call, { [evidence(dimension)]: found(dimension) });
-  },
-  "goal-decide": (call) =>
-    leaves(call, { [decisionsFile]: decidedFiles[decisionsFile]!, [intentFile]: plain }, wrote()),
 };
 
 /** A new goal, and its way to a person's approval by a harness that may be started again. */
@@ -112,7 +35,7 @@ async function goal(replies: GoalReplies = {}) {
   const calls: JobCall[] = [];
   const run = await wave(
     Object.fromEntries(
-      Object.entries({ ...standard, ...replies }).map(([kind, reply]) => [
+      Object.entries({ ...intentReplies, ...replies }).map(([kind, reply]) => [
         kind,
         (call: JobCall, attempt: number) => {
           calls.push(call);
@@ -134,6 +57,7 @@ async function goal(replies: GoalReplies = {}) {
     quota: new QuotaWaiter("test", async (time) => void waits.push(time)),
   };
   const { threadId, options, goal: state } = run.shared;
+  const records = join(run.root, "intent");
   const read = (path: string) => readFileSync(join(project, path), "utf8");
   return {
     calls,
@@ -142,7 +66,10 @@ async function goal(replies: GoalReplies = {}) {
     project,
     kinds: run.kinds,
     phase: () => /^phase: (\S+)\nstatus: (\S+)/m.exec(read(".project/STATE.md"))!.slice(1),
-    define: (answers: readonly PersonAnswer[] = []) =>
+    say: (answer: string) =>
+      answerQuestions(records, [{ question: question.question, answer }], "2026-12-27"),
+    asked: () => askedQuestions(records).map(({ question, answer }) => [question, answer]),
+    define: () =>
       defineGoal(
         dependencies,
         {
@@ -150,10 +77,9 @@ async function goal(replies: GoalReplies = {}) {
           options,
           goal: fixtureGoal,
           assessment: state.assessment!,
-          answers,
           report: "{}",
           project,
-          records: join(run.root, "intent"),
+          records,
         },
         new AbortController().signal,
       ),
@@ -192,8 +118,10 @@ test("a question waits for a person's answer, which the next job gets", async ()
   deepEqual(run.phase(), ["define", "active"]);
   await run.define();
   equal(run.calls.length, 3);
-  const said = { question: question.question, answer: "No, never.", date: "2026-12-27" };
-  equal((await run.define([said])).reason, null);
+  // Asked again, the question lies there once.
+  deepEqual(run.asked(), [[question.question, null]]);
+  run.say("No, never.");
+  equal((await run.define()).reason, null);
   match(run.calls[3]!.prompt, /No, never\./);
   // Nothing was left open, so nothing was researched.
   deepEqual(run.kinds(), [
@@ -212,11 +140,11 @@ test("what a gate refuses is done again, and only that", async () => {
         ? leaves(call, { [auditFile]: audit(call).replace("- README.md\n", "") })
         : call.prompt.includes("Map the code") && !call.prompt.includes("sent back")
           ? leaves(call, { [mapFile]: "# Evidence — codebase\n" })
-          : standard["goal-inspect"]!(call, attempt),
+          : intentReplies["goal-inspect"]!(call, attempt),
     "goal-research": (call, attempt) =>
       call.prompt.includes("this goal: pitfalls") && !call.prompt.includes("sent back")
         ? leaves(call, { [evidence("pitfalls")]: "nothing" })
-        : standard["goal-research"]!(call, attempt),
+        : intentReplies["goal-research"]!(call, attempt),
   });
   equal((await run.define()).reason, null);
   deepEqual(run.kinds(), [
@@ -242,8 +170,9 @@ test("an intent that stays wrong ends the work, as does an answered question ask
   match(wrong.calls[3]!.prompt, /1 questions tagged \[RESEARCH\]/);
   deepEqual(wrong.phase(), ["define", "active"]);
   const again = await goal({ "goal-define": () => asks });
-  const said = { question: question.question, answer: "No.", date: "2026-12-27" };
-  match((await again.define([said])).reason!, /every question you asked has its answer/);
+  equal((await again.define()).questions.length, 1);
+  again.say("No.");
+  match((await again.define()).reason!, /every question you asked has its answer/);
 });
 
 test("a usage limit keeps the finished work of the other jobs", async () => {
@@ -253,7 +182,7 @@ test("a usage limit keeps the finished work of the other jobs", async () => {
     "goal-research": (call, attempt) =>
       call.prompt.includes("this goal: pitfalls") && limits++ === 0
         ? limit
-        : standard["goal-research"]!(call, attempt),
+        : intentReplies["goal-research"]!(call, attempt),
   });
   equal((await run.define()).reason, null);
   equal(run.waits.length, 1);

@@ -60,3 +60,13 @@ export function assignments(handoff: string): Record<ResearchDimension, string[]
       if (names!.includes(`\`${name}\``)) found[name].push(text!);
   return found;
 }
+
+/** The intent as it was when `handoff` was written: with every question that research answered. */
+export function askedIntent(intent: string, handoff: string): string {
+  const questions = [...new Set(Object.values(assignments(handoff)).flat())];
+  const open = questions.map((question) => `- ${tagged(question)}`).join("\n") || "- None";
+  return intent.replace(
+    /^(## Open questions[ \t]*\r?\n)[\s\S]*?(?=^## |(?![\s\S]))/m,
+    (_, heading: string) => `${heading}\n${open}\n\n`,
+  );
+}
