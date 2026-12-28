@@ -44,6 +44,7 @@ const finding = (overrides: Partial<Finding> = {}): Finding => ({
   exit: "tooling-debt",
   proposal: "Give a review the earlier objections.",
   success: {
+    counted: "Work that shows the problem",
     number: "share",
     field: "answer.verdict",
     test: "is",
@@ -63,6 +64,7 @@ const finding = (overrides: Partial<Finding> = {}): Finding => ({
       why: "Work that takes longer is no gain.",
     },
   ],
+  rules: ["It records less of the problem."],
   ...overrides,
 });
 const found = (...findings: Finding[]): RetroOutput => ({
@@ -70,7 +72,7 @@ const found = (...findings: Finding[]): RetroOutput => ({
   reason: "They repeat.",
   findings,
 });
-const share = 'share where answer.verdict is "approve"';
+const share = 'Work that shows the problem (share where answer.verdict is "approve"';
 const harm = "no harm to self-review, mean minutes: 1 when found, limit at most 3.1909";
 const nothing: RetroOutput = { outcome: "nothing", reason: "All is well.", findings: [] };
 
@@ -418,7 +420,7 @@ test("the command prints the findings with their records and checks its options"
   equal(await runRetroCommand(["run", "--job", "self-review"], context), 0);
   ok(lines.includes("1. Reviews repeat an objection (tooling-debt)"));
   ok(lines.includes("   ability-1/self-review/1: It says what r2 says."));
-  ok(lines.includes(`   Success: ${share}: 100% when found, target at most 10%; ${harm}`), lines.join("\n"));
+  ok(lines.includes(`   Success: ${share}: 100% when found, target at most 10%); ${harm}`), lines.join("\n"));
   lines.length = 0;
   await runRetroCommand(["findings"], context);
   match(lines.join("\n"), /when found, limit at most 3.1909; waits for later work, 0 of 5$/m);

@@ -4,11 +4,13 @@ import { RetroDocumentSchema } from "../src/retro/retro-schemas.js";
 import { guardErrors, measuredGuard, type Guard } from "../src/retro/guards.js";
 import { measure, type Row } from "../src/retro/measure.js";
 import {
+  countedNow,
   measured,
   successErrors,
   successNow,
   successNowText,
   successText,
+  type Counted,
   type Success,
 } from "../src/retro/success.js";
 
@@ -22,7 +24,9 @@ const guard = (overrides: Partial<Guard> = {}): Guard => ({
   why: "Tasks without jobs do nothing.",
   ...overrides,
 });
-const share = (overrides: Partial<Success> = {}): Success => ({
+type Shown = Success & { field: string };
+const share = (overrides: Partial<Shown> = {}): Shown => ({
+  counted: "Tasks with a rejected review",
   number: "share",
   field: "jobs.answer.verdict",
   test: "is",
@@ -32,7 +36,7 @@ const share = (overrides: Partial<Success> = {}): Success => ({
   why: "Rejected work is done again.",
   ...overrides,
 });
-const mean = (field: string, overrides: Partial<Success> = {}): Success =>
+const mean = (field: string, overrides: Partial<Shown> = {}): Shown =>
   share({ number: "mean", field, test: null, value: null, target: 1, ...overrides });
 
 /** A task with a job for each verdict. */
@@ -58,7 +62,11 @@ test("a measure that does not show the problem is refused", () => {
   const errors = (success: Success, shown: readonly Row[] = [rows[0]!]) =>
     successErrors(success, rows, shown).join("; ");
   equal(errors(share()), "");
-  equal(errors(mean("costUsd", { target: 0.5 })), "");
+  equal(errors(mean("jobs", { target: 0.5 })), "");
+  // Cheaper is not solved, and words are no count.
+  match(errors(mean("costUsd", { target: 0.5 })), /costUsd is effort, not the problem/);
+  match(errors(mean("jobs.minutes", { target: 0.5 })), /is effort/);
+  match(errors(share({ field: "jobs.answer.reason", test: "contains" })), /is free text/);
   match(errors(share({ target: 40 })), /target 40 is reached today, at 33.3/);
   match(errors(share(), [rows[1]!]), /misses the problem/);
   match(errors(share({ field: "jobs.answer.outcome" })), /no row has the field/);
@@ -68,7 +76,7 @@ test("a measure that does not show the problem is refused", () => {
   match(errors(share({ value: "x".repeat(61) })), /longer than 60/);
   match(errors(mean("jobs", { test: "is" })), /no test/);
   match(errors(mean("jobs.answer.verdict")), /holds no numbers/);
-  match(errors(mean("costUsd"), [rows[1]!]), /holds no numbers/);
+  match(errors(mean("left", { target: 0 }), [{ jobs: [] }]), /no row has the field left/);
 });
 
 const times = (count: number, row: Row): Row[] => Array.from({ length: count }, () => row);
@@ -145,7 +153,8 @@ test("a target reached with harm is not reached", () => {
   match(successNowText(gone, found), /mean jobs is no longer there$/);
   equal(
     successText(found, guards),
-    "share where jobs.answer.verdict is \"reject\": 100% when found, target at most 20%; " +
+    "Tasks with a rejected review (share where jobs.answer.verdict is \"reject\": " +
+      "100% when found, target at most 20%); " +
       "no harm to fix, mean jobs: 2 when found, limit at least 2; " +
       "no harm to discovery, mean jobs: 2 when found, limit at least 2",
   );
@@ -163,6 +172,34 @@ test("only enough later rows decide, and the newest of them", () => {
   const costs = measured(mean("costUsd", { target: 0.5 }), rows);
   const unknown = times(9, task(null, "approve"));
   deepStrictEqual(now(costs, unknown), { state: "waiting", have: 0, over: 5 });
+});
+
+test("a problem that no field shows is counted by code its change brings", () => {
+  const asked: Success = {
+    ...mean("jobs", { target: 0, counted: "Targets judged again without a change" }),
+    field: null,
+  };
+  deepStrictEqual(successErrors(asked, rows, rows), []);
+  match(successErrors({ ...asked, number: "share" }, rows, rows).join(), /is a mean, with no test/);
+  const found = measured(asked, times(5, rows[0]!));
+  deepStrictEqual([found.today, found.over], [null, 5]);
+  equal(
+    successText(found, []),
+    "Targets judged again without a change " +
+      "(counted by code that its change brings, target at most 0 each)",
+  );
+  const now = (counted: Counted | null) => countedNow(found, counted, [], noneElse);
+  deepStrictEqual(now(null), { state: "not counted" });
+  const before = [120, null, 80];
+  deepStrictEqual(now({ before, later: [0, 0] }), { state: "waiting", have: 2, over: 5 });
+  const zeros = [0, 0, 0, 0, 0];
+  deepStrictEqual(now({ before, later: [90, ...zeros] }), { state: "reached", value: 0 });
+  deepStrictEqual(now({ before, later: [90, 0, 0, 0, 0] }), { state: "not reached", value: 18 });
+  // Code that does not find the problem where it was cannot show that it is gone.
+  const blind = now({ before: [0, 0, null], later: zeros });
+  deepStrictEqual(blind, { state: "unproven", value: 0 });
+  match(successNowText(blind, found), /finds 0 where the problem was, so it proves nothing/);
+  deepStrictEqual(now({ before: [null], later: zeros }), { state: "unproven", value: null });
 });
 
 test("retros from before findings had a measure are still read", () => {
@@ -189,16 +226,21 @@ test("retros from before findings had a measure are still read", () => {
   };
   const read = RetroDocumentSchema.parse(old);
   deepStrictEqual([read.schemaVersion, read.answer.findings[0]!.success], [4, null]);
+  const { counted: _counted, ...withoutCounted } = share();
   const third = RetroDocumentSchema.parse({
     ...old,
     schemaVersion: 3,
-    answer: { ...old.answer, findings: [{ ...finding, success: { ...share(), today: 40, over: 5 } }] },
+    answer: {
+      ...old.answer,
+      findings: [{ ...finding, success: { ...withoutCounted, today: 40, over: 5 } }],
+    },
   });
   deepStrictEqual(
     [third.schemaVersion, third.answer.findings[0]!.guards, third.answer.findings[0]!.success?.today],
     [4, [], 40],
   );
   const { topic: _, ...rest } = old;
+  equal(third.answer.findings[0]!.success?.counted, 'share where jobs.answer.verdict is "reject"');
   const first = RetroDocumentSchema.parse({ ...rest, schemaVersion: 1, jobKind: "review" });
   deepStrictEqual([first.topic, first.answer.findings[0]!.success], ["review", null]);
 });

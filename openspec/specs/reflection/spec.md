@@ -158,9 +158,21 @@ Once threads of the machine met a goal, or gave it up because its steps would br
 - **THEN** its findings are stored as a trial, and the retro after the goal's end still runs
 
 ### Requirement: A finding's measure shows its problem
-The measure of a finding SHALL be a share or a mean over a field of the retro's table, with a target. The harness SHALL work out the value itself and refuse the answer when the table lacks the field, when the field or value belongs to one row only by its name, time or whole text, or when the target is reached by the table or by the runs the finding names. The value found SHALL be stored with the finding.
+The success of a finding SHALL say in plain words what is counted, which is the problem itself, with a target. Where a field of the retro's table shows the problem, it SHALL be a share or a mean over that field. The harness SHALL then work out the value itself and refuse the answer when the table lacks the field, when the field is effort (cost, time or tokens) or free text of a model, when the value reaches the target already, or when the runs the finding names reach it. Where no field shows it, a finding of kind tooling debt SHALL leave the field out, and the change made for it SHALL bring the code that counts it.
 
-#### Scenario: A target that is reached already
+#### Scenario: Reached before anything changed
+- **WHEN** a finding asks for at most 20% rejected reviews and 10% of the table's are rejected
+- **THEN** the answer is invalid and the job is told today's value
+
+#### Scenario: A measure of something else
+- **WHEN** none of the runs that a finding names has the value it wants to see less often
+- **THEN** the answer is invalid
+
+#### Scenario: Cheaper is not solved
+- **WHEN** a finding about targets that are ranked again without need asks for fewer tokens for each ranking
+- **THEN** the answer is invalid and the job is told to count the problem
+
+### Scenario: A target that is reached already
 - **WHEN** a finding asks for at most 20% rejected reviews and 10% of the table's are rejected
 - **THEN** the answer is invalid and the job is told that the target is reached today
 
@@ -268,3 +280,21 @@ The plan of a tool SHALL be shown the other open findings about work for the sam
 #### Scenario: Helped only one
 - **WHEN** later work reaches the target of one joined finding and misses that of the other
 - **THEN** the first is solved and the other is due again
+
+### Requirement: A change brings the code that counts its problem
+When no field shows the problem of a finding, the loop SHALL send the change for it back, before anyone reviews it, until its counts hold one under the name the harness gave the finding. Once the program with that code runs, the harness SHALL run it over the runs or tasks of the retro and over the later ones. When it finds no problem, or nothing, in those of the retro, the finding SHALL NOT count as solved whatever it finds later. Until then the finding SHALL be shown as not counted.
+
+#### Scenario: A count that sees nothing
+- **WHEN** a merged count finds 0 in the runs that showed the problem and 0 in the later ones
+- **THEN** the finding is not solved, and its state says that its count proves nothing
+
+#### Scenario: A change without its count
+- **WHEN** a developer solves the problem but adds no count of the finding's name
+- **THEN** the change goes back to the developer before the review
+
+### Requirement: A reviewer looks for numbers reached by cheating
+A finding SHALL name one to four ways to reach its numbers without solving its problem. The developer and the reviewer of the change made for it SHALL be told them, and the reviewer SHALL ask for a revision when the change does one. The pull request SHALL list them for the person who decides. A review SHALL NOT count as proof that a finding is solved.
+
+#### Scenario: Recording less
+- **WHEN** a change makes the count smaller by recording fewer rankings
+- **THEN** the reviewer has been told of that way and asks for a revision

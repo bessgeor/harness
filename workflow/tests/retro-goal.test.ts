@@ -73,6 +73,7 @@ const answer: RetroOutput = {
       exit: "tooling-debt",
       proposal: "Split it.",
       success: {
+        counted: "Work that shows the problem",
         number: "share",
         field: "step.outcome",
         test: "is",
@@ -92,6 +93,7 @@ const answer: RetroOutput = {
           why: "Work that takes longer is no gain.",
         },
       ],
+      rules: ["It records less of the problem."],
     },
   ],
 };

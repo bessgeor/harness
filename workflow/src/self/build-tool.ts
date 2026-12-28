@@ -35,6 +35,10 @@ import {
 } from "./self-work.js";
 import { readTools, recordTool, toolOutcomes, type Tool } from "./tool-history.js";
 import {
+  cheatRules,
+  countRules,
+  countsFile,
+  missingCounts,
   proposalOf,
   ToolPlanSchema,
   toolPlanPrompt,
@@ -111,7 +115,15 @@ const keptFinding = ({ finding }: OpenFinding): KeptFinding => ({
   problem: finding.problem,
   extent: finding.extent,
   success: successText(finding.success!, finding.guards),
+  ...(finding.count === null ? {} : { count: finding.count }),
+  ...(finding.rules.length === 0 ? {} : { rules: finding.rules }),
 });
+
+type Told = ToolEvidence["finding"];
+const countsOf = (finding: Told): string[] =>
+  [finding, ...(finding.also ?? [])].flatMap(({ count }) => count ?? []);
+const rulesOf = (finding: Told): string[] =>
+  [finding, ...(finding.also ?? [])].flatMap(({ rules }) => rules ?? []);
 
 /** One tool, recorded at each step. */
 class ToolWork {
@@ -229,7 +241,13 @@ class ToolWork {
       schema: ToolPlanSchema,
       validate: (answer) => validateToolPlan(answer, names, [...others.keys()]),
       prompt: (paths) =>
-        toolPlanPrompt(paths, readable, earlier.map(describeEarlier), others.size > 0),
+        toolPlanPrompt(
+          paths,
+          readable,
+          earlier.map(describeEarlier),
+          others.size > 0,
+          countsOf(keptFinding(due)),
+        ),
     });
     if (plan.outcome !== "build") {
       const outcome = plan.outcome === "stuck" ? "gave_up" : plan.outcome;
@@ -248,14 +266,15 @@ class ToolWork {
         ...(joined.length === 0 ? {} : { also: joined.map(toldFinding) }),
       },
     });
-    const { reviews: reviewed, tip, ...made } = await this.make(work, plan, readable);
+    const finding = {
+      ...keptFinding(due),
+      ...(joined.length === 0 ? {} : { also: joined.map(keptFinding) }),
+    };
+    const { reviews: reviewed, tip, ...made } = await this.make(work, plan, finding, readable);
     const evidence: ToolEvidence = {
       toolId: tool.toolId,
       goal: tool.goal,
-      finding: {
-        ...keptFinding(due),
-        ...(joined.length === 0 ? {} : { also: joined.map(keptFinding) }),
-      },
+      finding,
       plan,
       summary: made.summary,
       reviews: reviewed,
@@ -275,12 +294,16 @@ class ToolWork {
   private async make(
     work: SelfWork,
     plan: ToolPlan,
+    finding: Told,
     readable: readonly string[],
     from: Pick<SelfTask<GoalChange>, "from" | "leftOpen"> = {},
   ): Promise<MadeChange<GoalChange>> {
     const proposal = proposalOf(plan);
     const specs = { name: this.recordName(plan), isRequired: false };
     const objection = from.from?.feedback.text;
+    const counts = countsOf(finding);
+    const told = (prompt: string, isReviewer: boolean) =>
+      [prompt, ...countRules(counts), ...cheatRules(rulesOf(finding), isReviewer)].join("\n");
     return await work.change<GoalChange>({
       reach: "proposal",
       schema: GoalChangeSchema,
@@ -288,29 +311,43 @@ class ToolWork {
       rounds: maximumRounds,
       specs,
       ...from,
-      dev: (paths, feedback, { size, goalRules }) =>
-        selfDevPrompt(
-          paths,
-          readable,
-          proposal,
-          feedback,
-          size,
-          specs,
-          "finding",
-          goalRules,
-          objection !== undefined,
-        ),
+      complete: async (tip) => {
+        if (counts.length === 0) return { tip };
+        const text = this.dependencies.git(["show", `${tip}:${countsFile}`]);
+        const problem = missingCounts(text, counts);
+        return problem === null ? { tip } : { problem };
+      },
+      dev: (paths, feedback, { size, goalRules }) => {
+        const isRevision = objection !== undefined;
+        return told(
+          selfDevPrompt(
+            paths,
+            readable,
+            proposal,
+            feedback,
+            size,
+            specs,
+            "finding",
+            goalRules,
+            isRevision,
+          ),
+          false,
+        );
+      },
       review: (paths, diff, reviewed, _change, since, goalRules) =>
-        selfReviewPrompt(
-          paths,
-          readable,
-          proposal,
-          diff,
-          reviewed,
-          specs,
-          "finding",
-          goalRules,
-          objection === undefined ? null : { objection, since: since ?? "" },
+        told(
+          selfReviewPrompt(
+            paths,
+            readable,
+            proposal,
+            diff,
+            reviewed,
+            specs,
+            "finding",
+            goalRules,
+            objection === undefined ? null : { objection, since: since ?? "" },
+          ),
+          true,
         ),
     });
   }
@@ -403,7 +440,7 @@ class ToolWork {
     const readable = this.readable();
     const work = this.work(base, folder, readable, { "finding.json": before.finding });
     const left = leftWork(git, tool.toolId, tool);
-    const { tip, summary, reviews, files, tests } = await this.make(work, before.plan, readable, {
+    const { tip, summary, reviews, files, tests } = await this.make(work, before.plan, before.finding, readable, {
       from: {
         tip: tool.commit!,
         ...(left === null ? {} : { left }),

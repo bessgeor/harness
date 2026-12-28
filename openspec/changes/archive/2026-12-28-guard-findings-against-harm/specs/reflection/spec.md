@@ -1,5 +1,20 @@
 ## MODIFIED Requirements
 
+### Requirement: A finding's measure shows its problem
+The success of a finding SHALL say in plain words what is counted, which is the problem itself, with a target. Where a field of the retro's table shows the problem, it SHALL be a share or a mean over that field. The harness SHALL then work out the value itself and refuse the answer when the table lacks the field, when the field is effort (cost, time or tokens) or free text of a model, when the value reaches the target already, or when the runs the finding names reach it. Where no field shows it, a finding of kind tooling debt SHALL leave the field out, and the change made for it SHALL bring the code that counts it.
+
+#### Scenario: Reached before anything changed
+- **WHEN** a finding asks for at most 20% rejected reviews and 10% of the table's are rejected
+- **THEN** the answer is invalid and the job is told today's value
+
+#### Scenario: A measure of something else
+- **WHEN** none of the runs that a finding names has the value it wants to see less often
+- **THEN** the answer is invalid
+
+#### Scenario: Cheaper is not solved
+- **WHEN** a finding about targets that are ranked again without need asks for fewer tokens for each ranking
+- **THEN** the answer is invalid and the job is told to count the problem
+
 ### Requirement: Later work decides whether a finding is solved
 A finding SHALL count as solved only while the newest runs or tasks since its retro reach the target, over as many as the retro's table had, at least 5 and at most 40, and none of its guards is broken. Each guard SHALL be held against the runs or tasks of the work it is about that began after the retro, over as many as its table had, by the same bounds. Until there are enough for the target and for every guard, the finding SHALL count as waiting, unless the target is missed or a guard is already broken. A mean that the later ones no longer hold SHALL count as a broken guard. A goal that ended has no later tasks, so for a retro of a goal the later ones SHALL be the ended tasks that worked for any goal since. The next retro of the same kind and `npm run retro -- findings` SHALL say where each finding stands and what got worse.
 
@@ -35,3 +50,21 @@ Beside its measure a finding SHALL name one to four guards: shares or means that
 #### Scenario: A finding from before guards
 - **WHEN** a stored finding has a measure and no guards
 - **THEN** it is still read, and its target alone decides
+
+### Requirement: A change brings the code that counts its problem
+When no field shows the problem of a finding, the loop SHALL send the change for it back, before anyone reviews it, until its counts hold one under the name the harness gave the finding. Once the program with that code runs, the harness SHALL run it over the runs or tasks of the retro and over the later ones. When it finds no problem, or nothing, in those of the retro, the finding SHALL NOT count as solved whatever it finds later. Until then the finding SHALL be shown as not counted.
+
+#### Scenario: A count that sees nothing
+- **WHEN** a merged count finds 0 in the runs that showed the problem and 0 in the later ones
+- **THEN** the finding is not solved, and its state says that its count proves nothing
+
+#### Scenario: A change without its count
+- **WHEN** a developer solves the problem but adds no count of the finding's name
+- **THEN** the change goes back to the developer before the review
+
+### Requirement: A reviewer looks for numbers reached by cheating
+A finding SHALL name one to four ways to reach its numbers without solving its problem. The developer and the reviewer of the change made for it SHALL be told them, and the reviewer SHALL ask for a revision when the change does one. The pull request SHALL list them for the person who decides. A review SHALL NOT count as proof that a finding is solved.
+
+#### Scenario: Recording less
+- **WHEN** a change makes the count smaller by recording fewer rankings
+- **THEN** the reviewer has been told of that way and asks for a revision

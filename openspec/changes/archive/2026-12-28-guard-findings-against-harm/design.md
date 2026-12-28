@@ -12,3 +12,8 @@
 - **A target that is reached waits for the guards:** until each kind of work has gone on for long enough, the finding is not solved and says which kind it waits for.
 - **A mean that can no longer be worked out counts as broken.** A change that removes the number must not pass for one that kept it. A share of a field that no later row has is 0%, because fields such as a failure are absent when all is well.
 - **What this cannot see:** harm that no field of a table shows, a slow decline that stays within chance each time, and whether the guards are the ones that matter most. With four guards about one finding in ten can look harmed by chance; it is then looked at again, which is the cheaper mistake. Each guard says why it was chosen, for a person to read.
+- **The count is code in the repository, not an answer of a model.** The change for a finding adds it to `counts.ts` under a name the harness gives, with a test, and it is reviewed and merged with that change. The retro itself writes none: its answer would be run without anyone having read it.
+- **A count has to see the problem first.** It runs over the old records too, so a count that is always 0 is found out by the program and not by a reader. A count that fails on a record counts nothing there.
+- **A finding waits while its count is merged but not loaded,** because a loop runs the program it started with. Without that a second try would begin at once.
+- **Effort is refused as a success and allowed as a guard.** Less effort is a good thing to keep, but no sign that a problem is gone.
+- **Rules for the reviewer back the numbers up.** Whoever writes both the change and its count could make the count easy. The finding, made by another job, says beforehand how that would look.

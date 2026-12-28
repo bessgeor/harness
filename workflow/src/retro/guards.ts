@@ -77,11 +77,17 @@ const sameNumber = (left: Numbered, right: Numbered): boolean =>
   (["number", "field", "test", "value"] as const).every((key) => left[key] === right[key]);
 
 /** Why a guard would not show harm; null when it can. */
-function guardError(guard: Guard, own: string, success: Numbered, tables: Tables): string | null {
+function guardError(
+  guard: Guard,
+  own: string,
+  success: Numbered | null,
+  tables: Tables,
+): string | null {
   const { about, number, better } = guard;
   const rows = tables.get(about);
   if (rows === undefined) return `there is no table about ${about}`;
-  if (about === own && sameNumber(guard, success)) return "it is the number of the success itself";
+  if (about === own && success !== null && sameNumber(guard, success))
+    return "it is the number of the success itself";
   const error = numberError(guard, rows);
   if (error !== null) return error;
   const limit = chanceLimit(rows, guard);
@@ -90,11 +96,14 @@ function guardError(guard: Guard, own: string, success: Numbered, tables: Tables
   return null;
 }
 
-/** Why the guards of a finding about `own` do not protect; empty when they do. */
+/**
+ * Why the guards of a finding about `own` do not protect; empty when they do. `success` is null
+ * when no field shows it yet.
+ */
 export function guardErrors(
   guards: readonly Guard[],
   own: string,
-  success: Numbered,
+  success: Numbered | null,
   tables: Tables,
 ): string[] {
   const errors = guards.flatMap((guard) => {

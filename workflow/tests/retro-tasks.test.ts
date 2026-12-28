@@ -141,6 +141,7 @@ const answer: RetroOutput = {
       exit: "tooling-debt",
       proposal: "Compare a repair with the last one.",
       success: {
+        counted: "Work that shows the problem",
         number: "mean",
         field: "jobs",
         test: null,
@@ -160,6 +161,7 @@ const answer: RetroOutput = {
           why: "Work that goes wrong is no gain.",
         },
       ],
+      rules: ["It records less of the problem."],
     },
   ],
 };

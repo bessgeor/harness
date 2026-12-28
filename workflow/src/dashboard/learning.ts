@@ -36,7 +36,7 @@ function retroView(
     endedUtc: retro.endedUtc,
     runs: Object.keys(runs).length,
     reason: answer.reason,
-    findings: answer.findings.map(({ guards, ...finding }) => ({
+    findings: answer.findings.map(({ guards, rules: _, ...finding }) => ({
       ...finding,
       success: finding.success === null ? null : successText(finding.success, guards),
       tools: toolsFor(tools, retro.retroId, finding.title).map((tool) => ({
