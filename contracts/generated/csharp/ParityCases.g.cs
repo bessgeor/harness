@@ -74,14 +74,23 @@ namespace Parity.Contracts.ParityCases
     /// control and value; click uses control; selectItem uses control and item; contextMenu uses
     /// control and, to invoke an item of the menu, item: without item the menu is opened,
     /// checked to have opened, closed again and shown by the next capture, after which it is
-    /// gone, as it is after any other action but wait and waitFor; answerMessageBox uses button;
-    /// saveReload takes no field. hover uses control: it rests the pointer on the control (for a
-    /// tree view, on its selected node) until its tooltip shows, so that the next capture shows
-    /// the tooltip; it fails when the mouse does not reach the control, as one scrolled out of
-    /// its panel or covered, and when no tooltip shows; a tree view's tooltip is the note of its
-    /// selected node, and one that only repeats the node's name, as a tree shows for a name it
-    /// cuts off, fails too. The capture that shows a tooltip counts for that tooltip only, as
-    /// the tooltip hides part of the window.
+    /// gone, as it is after any other action but wait and waitFor. openMenu and invokeMenu use
+    /// control and item: control is a menu strip, or a control with a context menu, and item is
+    /// the way to a menu item, the texts of the items without accelerator ampersands joined by '
+    /// &gt; ', as in 'Special &gt; Re-apply Improvements'; neither item nor control may hold '='. Both
+    /// open the menus along the path, and fail when a text names no item or several in its menu,
+    /// when an item on the way is disabled or off screen, and when no new menu window shows.
+    /// openMenu invokes nothing: the last item of its path opens a drop-down, and the next
+    /// capture shows every menu it opened, which are closed again before the window is captured.
+    /// invokeMenu invokes the last item of its path, which opens no drop-down; on a menu strip
+    /// its path has at least two parts. answerMessageBox uses button; saveReload takes no field.
+    /// hover uses control: it rests the pointer on the control (for a tree view, on its selected
+    /// node) until its tooltip shows, so that the next capture shows the tooltip; it fails when
+    /// the mouse does not reach the control, as one scrolled out of its panel or covered, and
+    /// when no tooltip shows; a tree view's tooltip is the note of its selected node, and one
+    /// that only repeats the node's name, as a tree shows for a name it cuts off, fails too. The
+    /// capture that shows a tooltip counts for that tooltip only, as the tooltip hides part of
+    /// the window.
     /// </summary>
     public partial class CaseAction
     {
@@ -98,7 +107,8 @@ namespace Parity.Contracts.ParityCases
         public string? Control { get; set; }
 
         /// <summary>
-        /// The name of a list, combo box, tree or menu item, without accelerator ampersands.
+        /// The name of a list, combo box, tree or menu item, without accelerator ampersands. For
+        /// openMenu and invokeMenu, the way to a menu item: such names joined by ' &gt; '.
         /// </summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         [JsonPropertyName("item")]
@@ -169,7 +179,7 @@ namespace Parity.Contracts.ParityCases
     /// </summary>
     public enum MessageBoxButton { Abort, Cancel, Ignore, No, Ok, Retry, Yes };
 
-    public enum CaseActionType { AnswerMessageBox, Capture, Click, ContextMenu, Hover, Include, SaveReload, SelectItem, SelectTab, SetValue, Wait, WaitFor };
+    public enum CaseActionType { AnswerMessageBox, Capture, Click, ContextMenu, Hover, Include, InvokeMenu, OpenMenu, SaveReload, SelectItem, SelectTab, SetValue, Wait, WaitFor };
 
     /// <summary>
     /// build: the character is still being created; career: &lt;created&gt; is True.
@@ -309,6 +319,10 @@ namespace Parity.Contracts.ParityCases
                     return CaseActionType.Hover;
                 case "include":
                     return CaseActionType.Include;
+                case "invokeMenu":
+                    return CaseActionType.InvokeMenu;
+                case "openMenu":
+                    return CaseActionType.OpenMenu;
                 case "saveReload":
                     return CaseActionType.SaveReload;
                 case "selectItem":
@@ -346,6 +360,12 @@ namespace Parity.Contracts.ParityCases
                     return;
                 case CaseActionType.Include:
                     JsonSerializer.Serialize(writer, "include", options);
+                    return;
+                case CaseActionType.InvokeMenu:
+                    JsonSerializer.Serialize(writer, "invokeMenu", options);
+                    return;
+                case CaseActionType.OpenMenu:
+                    JsonSerializer.Serialize(writer, "openMenu", options);
                     return;
                 case CaseActionType.SaveReload:
                     JsonSerializer.Serialize(writer, "saveReload", options);

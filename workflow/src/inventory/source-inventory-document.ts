@@ -21,6 +21,14 @@ export const InventoryControlSchema = z.strictObject({
    * older inventory, which so identifies no menu.
    */
   windowName: z.string().optional(),
+  /** Set for a menu item its designer gives drop-down items. Absent like the three below in an older inventory. */
+  dropDown: z.literal(true).optional(),
+  /** The `MergeAction` its designer gives a menu item (`MatchOnly`, `Insert`, …). */
+  mergeAction: z.string().min(1).optional(),
+  /** Set for a menu item its class's code hands to a variable, through which it can write the item's text. */
+  codeText: z.literal(true).optional(),
+  /** The English text of the language string a menu item's tag names, where it is not the designer's text. */
+  tagText: z.string().min(1).optional(),
   /** The `DialogResult` its designer gives it (`OK`, `Cancel`, …), which closes its dialog when it is clicked; null when none. */
   dialogResult: z.string().min(1).nullable(),
   /** The `DropDownStyle` its designer gives it (`DropDown`, `DropDownList` or `Simple`); null when none. */

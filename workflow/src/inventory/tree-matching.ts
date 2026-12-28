@@ -110,17 +110,22 @@ export function isShownMenu(node: UiNode): boolean {
   return node.parent === 0 && node.controlType === "ControlType.Menu";
 }
 
+/** A shown menu: the automation ID of its window and the names of its items. */
+export type ShownMenu = { readonly windowName: string; readonly items: readonly string[] };
+
 /**
- * The shown context menu of a tree that can be told from others: the automation ID of its window and the names of its
- * items. Null for a tree without a menu, or with one whose window is not a WinForms one, which is none of the app's.
+ * The shown menus of a tree whose windows are WinForms ones, which the app's are, in the order the capture runner appends
+ * them: for the menus of a path the outermost first.
  */
-export function shownMenu(nodes: readonly UiNode[]): { readonly windowName: string; readonly items: readonly string[] } | null {
-  const position = nodes.findIndex((node) => isShownMenu(node) && isWinFormsWindow(node));
-  if (position < 0) return null;
-  return {
-    windowName: nodes[position]!.automationId,
-    items: nodes.flatMap((node) => (node.parent === position && node.controlType === "ControlType.MenuItem" ? [node.name] : [])),
-  };
+export function shownMenus(nodes: readonly UiNode[]): ShownMenu[] {
+  return nodes.flatMap((menu, position) => (isShownMenu(menu) && isWinFormsWindow(menu)
+    ? [{ windowName: menu.automationId, items: nodes.flatMap((node) => (node.parent === position && node.controlType === "ControlType.MenuItem" ? [node.name] : [])) }]
+    : []));
+}
+
+/** The shown context menu of a tree that can be told from others, the first of its menus; null for a tree without one. */
+export function shownMenu(nodes: readonly UiNode[]): ShownMenu | null {
+  return shownMenus(nodes)[0] ?? null;
 }
 
 /**

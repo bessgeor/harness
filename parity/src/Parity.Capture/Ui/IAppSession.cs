@@ -33,6 +33,15 @@ internal interface IAppSession : IDisposable
     /// </summary>
     void ContextMenu(string control);
 
+    /// <summary>
+    /// Opens the menus along a path of a menu strip or of a control's context menu in the active window and closes them with
+    /// nothing invoked; fails when one does not open. The next capture shows them, and any other action but a wait forgets them.
+    /// </summary>
+    void OpenMenu(string control, string path);
+
+    /// <summary>Opens the menus along such a path and invokes its last item.</summary>
+    void InvokeMenu(string control, string path);
+
     /// <summary>Presses the button with this role of the message box that is the active window; fails, leaving it open, when there is none.</summary>
     void AnswerMessageBox(MessageBoxButtonRole button);
 

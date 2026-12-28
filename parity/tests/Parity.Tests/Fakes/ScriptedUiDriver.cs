@@ -112,6 +112,10 @@ internal sealed class ScriptedUiDriver : IUiDriver
 
         public void ContextMenu(string control) => Act($"contextMenu:{control}", control);
 
+        public void OpenMenu(string control, string path) => Act($"openMenu:{control}={path}", control);
+
+        public void InvokeMenu(string control, string path) => Act($"invokeMenu:{control}={path}", control);
+
         public void AnswerMessageBox(MessageBoxButtonRole button)
         {
             owner.Calls.Add($"answerMessageBox:{button}");

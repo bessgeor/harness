@@ -1,6 +1,7 @@
 import { documentName } from "../app-text.js";
 import { CaseActionTypeSchema } from "../../../contracts/generated/typescript/parity-cases.js";
 import { scenarioPattern } from "../cases/case-plan.js";
+import { isTold, menuPathSeparator, walkPath, type MenuNode } from "../inventory/menu-paths.js";
 import { withoutAccelerators } from "../inventory/reach.js";
 import type { ContextFixture } from "./discovery-context.js";
 import { planActionTypes, planExclusions, type Plan, type PlanAction, type PlanActionType } from "./job-schemas.js";
@@ -152,17 +153,106 @@ function takes(action: PlanAction, control: VocabularyControl, item: Pick<Vocabu
   return item.bindings.filter((binding) => binding.control === control.name && raisedEvents[type].includes(binding.event));
 }
 
+/** The events a path raises: of the menu strip it starts on, of a context menu, of an item whose drop-down opens and of an invoked one. */
+const stripEvents: readonly string[] = ["MenuActivate", "MenuDeactivate", "ItemClicked"];
+const contextMenuEvents: readonly string[] = ["Opening", "Opened", "ItemClicked", "Closing", "Closed"];
+const dropDownEvents: readonly string[] = ["DropDownOpening", "DropDownOpened", "DropDownClosed", "DropDownItemClicked"];
+const clickEvents: readonly string[] = ["Click", "CheckedChanged", "CheckStateChanged"];
+
+/** One menu a path may start in: the menu strip over the case's form, or the context menus of a control. */
+type PathStart = {
+  readonly item: VocabularyClass;
+  readonly items: readonly MenuNode[];
+  readonly bindings: readonly VocabularyBinding[];
+  /** The IDs of the bindings that the strip, or the control and its menus, raise themselves. */
+  readonly raised: readonly string[];
+  readonly strip: boolean;
+};
+
+function pathStarts(name: string, state: PlanState): PathStart[] {
+  return top(state).classes.flatMap((item): PathStart[] => {
+    const bar = item.menuBar;
+    const strips: PathStart[] = bar === undefined || bar.control !== name || state.stack.length > 1 ? [] : [{
+      item, items: bar.items, bindings: bar.bindings, strip: true,
+      raised: bar.bindings.filter((binding) => binding.control === name && stripEvents.includes(binding.event)).map((binding) => binding.id),
+    }];
+    const menus = [item, ...item.hosted].flatMap((owner): PathStart[] => {
+      const control = owner.controls.find((entry) => entry.name === name);
+      if (control === undefined || control.menus.length === 0) return [];
+      const own = owner.menus.filter((menu) => control.menus.includes(menu.name));
+      return [{
+        item, bindings: owner.bindings, strip: false,
+        items: own.flatMap((menu) => menu.items.map((entry) => ({ ...entry, class: owner.name }))),
+        raised: [
+          ...focusEvents.map((event) => `${owner.name}.${control.name}.${event}`),
+          ...own.flatMap((menu) => contextMenuEvents.map((event) => `${owner.name}.${menu.name}.${event}`)),
+        ],
+      }];
+    });
+    return [...strips, ...menus];
+  });
+}
+
 /**
- * The rule of `setValue`, `click`, `selectItem` and `contextMenu`: a control of the window that takes the action, no unsafe
- * binding raised, and the windows it may leave. The inventory knows what a binding's code can do, not what it does in a
+ * The bindings a path of `openMenu` or `invokeMenu` raises and the classes of the current window it applies in, or the
+ * reasons it applies in none: each part must name one item a capture can tell, the last one of an `openMenu` must open a
+ * drop-down, the last one of an `invokeMenu` none, and an item right on a menu strip is not invoked.
+ */
+function resolvePath(action: PlanAction, where: string, state: PlanState): { classes: VocabularyClass[]; raised: VocabularyBinding[]; controls: VocabularyControl[] } | { reasons: string[] } {
+  const name = action.control!;
+  const starts = pathStarts(name, state);
+  if (starts.length === 0) {
+    const hidden = state.stack.length > 1 && state.stack[0]!.classes.some((item) => item.menuBar?.control === name);
+    return {
+      reasons: [hidden
+        ? `${where}: only the window of the case's form shows the menu strip '${name}'`
+        : `${where}: ${names(top(state))} has no menu strip or control with a context menu '${name}'`],
+    };
+  }
+  const walked = starts.flatMap((start) => {
+    const nodes = walkPath(start.items, action.item!.split(menuPathSeparator));
+    return nodes === null ? [] : [{ start, nodes, last: nodes[nodes.length - 1]! }];
+  });
+  if (walked.length === 0) {
+    return {
+      reasons: [`${where}: no menu of '${name}' has the path '${action.item}'; name each item by its text without accelerator ampersands, `
+        + `joined by '${menuPathSeparator}', and a drop-down whose item texts the code writes is not offered`],
+    };
+  }
+  const invoking = action.type === "invokeMenu";
+  const fitting = walked.filter(({ start, nodes, last }) => (invoking
+    ? last.dropDown !== true && (!start.strip || nodes.length > 1)
+    : last.items?.some((entry) => isTold(last.items!, entry)) === true));
+  if (fitting.length === 0) {
+    const last = walked[0]!.last;
+    const why = !invoking ? "opens no drop-down that a plan can open, which openMenu needs"
+      : last.dropDown === true ? "opens a drop-down, which openMenu opens; invokeMenu names an item in it"
+      : "is right on the menu strip, where no item is invoked";
+    return { reasons: [`${where}: the item '${action.item}' of '${name}' ${why}`] };
+  }
+  const raised = fitting.flatMap(({ start, nodes }) => {
+    const ids = new Set([
+      ...start.raised,
+      ...nodes.flatMap((node, index) => (invoking && index === nodes.length - 1 ? clickEvents : dropDownEvents)
+        .map((event) => `${node.class}.${node.name}.${event}`)),
+    ]);
+    return start.bindings.filter((binding) => ids.has(binding.id));
+  });
+  return { classes: [...new Set(fitting.map(({ start }) => start.item))], raised, controls: [] };
+}
+
+/**
+ * The rule of `setValue`, `click`, `selectItem`, `contextMenu`, `openMenu` and `invokeMenu`: a control of the window that takes
+ * the action, no unsafe binding raised, and the windows it may leave. The inventory knows what a binding's code can do, not what it does in a
  * case: a binding that opens a form may also not open it, and a click that closes a dialog may instead show a message box
  * and leave the dialog open.
  */
 const acting: Rule = (action, where, state, vocabulary) => {
   const reasons = action.type === "setValue" ? textReasons(where, "value", action.value) : action.type === "click" ? [] : textReasons(where, "item", action.item);
-  const lacksText = (action.type === "setValue" && action.value === null) || (action.type === "selectItem" && action.item === null);
+  const path = action.type === "openMenu" || action.type === "invokeMenu";
+  const lacksText = (action.type === "setValue" && action.value === null) || ((action.type === "selectItem" || path) && action.item === null);
   if (action.control === null || lacksText) return same(state, reasons);
-  const resolved = resolveControl(action, where, top(state), vocabulary);
+  const resolved = path ? resolvePath(action, where, state) : resolveControl(action, where, top(state), vocabulary);
   if ("reasons" in resolved) return { reasons: [...reasons, ...resolved.reasons] };
   const unsafe = resolved.raised.filter((binding) => binding.unsafe !== null);
   if (unsafe.length > 0) {
@@ -173,7 +263,7 @@ const acting: Rule = (action, where, state, vocabulary) => {
   const below = state.stack.slice(0, -1);
   const stays: PlanState = { stack: [...below, { ...top(state), classes: resolved.classes }], messageBox: prompts };
   // A menu that is only shown is closed again with nothing invoked, so the plan stays in its window.
-  if (action.type === "contextMenu" && action.item === null) return { next: [stays] };
+  if (action.type === "openMenu" || (action.type === "contextMenu" && action.item === null)) return { next: [stays] };
   const closes = action.type === "click"
     && (resolved.controls.some((control) => control.dialogResult !== null && control.dialogResult !== "None") || resolved.raised.some((binding) => binding.closes));
   const known = new Map(vocabulary.classes.map((item) => [item.name, item]));
@@ -265,6 +355,8 @@ export const planActions: Readonly<Record<PlanActionType, PlanActionEntry>> = {
     caseAction: () => ({ type: "saveReload" }),
   },
   hover: { fields: ["control"], rule: hovering, caseAction: (action) => ({ type: "hover", control: action.control! }) },
+  openMenu: { fields: ["control", "item"], rule: acting, caseAction: (action) => ({ type: "openMenu", control: action.control!, item: action.item! }) },
+  invokeMenu: { fields: ["control", "item"], rule: acting, caseAction: (action) => ({ type: "invokeMenu", control: action.control!, item: action.item! }) },
 };
 
 /**
@@ -363,9 +455,9 @@ export function selectedTabNames(actions: readonly { readonly type: string; read
 }
 
 /** The actions that act on a control by its name, `hover` with the pointer only. */
-const controlActions: ReadonlySet<string> = new Set(["setValue", "click", "selectItem", "contextMenu", "hover"]);
+const controlActions: ReadonlySet<string> = new Set(["setValue", "click", "selectItem", "contextMenu", "hover", "openMenu", "invokeMenu"]);
 
-/** The controls some actions act on (`setValue`, `click`, `selectItem`, `contextMenu`, `hover`), in order, each once. */
+/** The controls some actions act on (`setValue`, `click`, `selectItem`, `contextMenu`, `hover`, `openMenu`, `invokeMenu`), in order, each once. */
 export function actedControlNames(actions: readonly { readonly type: string; readonly control?: string | null | undefined }[]): string[] {
   return [...new Set(actions.filter((action) => controlActions.has(action.type) && typeof action.control === "string").map((action) => action.control!))];
 }

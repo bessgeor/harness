@@ -3,8 +3,8 @@ using Parity.Cases;
 namespace Parity.Capture.Ui;
 
 /// <summary>
-/// Edits values, presses buttons, selects items, invokes context menu items and answers message boxes of the active
-/// window, never with the pointer. Each check that the action changed something is part of it, and each failure it
+/// Edits values, presses buttons, selects items, opens menus and invokes their items and answers message boxes of the
+/// active window, never with the pointer. Each check that the action changed something is part of it, and each failure it
 /// detects names its <see cref="ActionFailureKind"/>.
 /// </summary>
 internal sealed class ControlActions(IControlAccess access)
@@ -137,6 +137,154 @@ internal sealed class ControlActions(IControlAccess access)
         }
 
         return shown;
+    }
+
+    /// <summary>
+    /// Opens the menus along <paramref name="path"/>, from the menu strip <paramref name="control"/> or from the context menu
+    /// of that control, reads and pictures every open menu, outermost first, and closes them again with nothing invoked;
+    /// the caller disposes the pictures. The last item of the path must open a drop-down. A text that names no item or
+    /// several of its menu, an item that is disabled or off screen and a menu that does not open fail the action; whatever
+    /// was opened is closed first, and the action fails when something stays open.
+    /// </summary>
+    public IReadOnlyList<ShownMenu> OpenMenu(ActionContext context, string control, string path)
+    {
+        IMenuStrip? strip = access.FindMenuStrip(context, control);
+        OpenMenus menus = new(context, strip);
+        List<ShownMenu> shown = [];
+        try
+        {
+            Descend(context, control, MenuPath.Parts(path), strip, menus);
+            foreach (IContextMenu menu in menus.Menus)
+            {
+                shown.Add(menu.Read());
+            }
+        }
+        catch
+        {
+            shown.ForEach(menu => menu.Picture.Dispose());
+            menus.Close();
+            throw;
+        }
+
+        try
+        {
+            EnsureClosed(menus, control, path);
+        }
+        catch
+        {
+            shown.ForEach(menu => menu.Picture.Dispose());
+            throw;
+        }
+
+        return shown;
+    }
+
+    /// <summary>
+    /// Opens the menus along <paramref name="path"/> as <see cref="OpenMenu"/> does and invokes its last item, which must
+    /// open no drop-down. On a menu strip the path has at least two parts: an item right on the strip is not invoked. A menu
+    /// the item leaves open is closed, unless another window has become active. While the same window is active, the action
+    /// fails when the item opened a drop-down instead of being clicked, or a window that no capture would show.
+    /// </summary>
+    public void InvokeMenu(ActionContext context, string control, string path)
+    {
+        IReadOnlyList<string> parts = MenuPath.Parts(path);
+        IMenuStrip? strip = access.FindMenuStrip(context, control);
+        if (strip is not null && parts.Count < 2)
+        {
+            throw new ActionFailedException(
+                ActionFailureKind.WrongType, $"'{path}' names an item right on the menu strip '{control}'; only an item of a drop-down is invoked.");
+        }
+
+        OpenMenus menus = new(context, strip);
+        try
+        {
+            IReadOnlyList<PathItem> level = Descend(context, control, parts.SkipLast(1), strip, menus);
+            PathItem item = Find(level, parts[^1], control);
+            if (item.Open is not null)
+            {
+                throw new ActionFailedException(
+                    ActionFailureKind.WrongType, $"'{item.Name}' in the menu of '{control}' opens a drop-down; openMenu opens it.");
+            }
+
+            Action invoke = item.Invoke
+                ?? throw new ActionFailedException(ActionFailureKind.WrongType, $"'{item.Name}' in the menu of '{control}' cannot be invoked.");
+            Func<OpenedSince> watch = access.WatchWindows(context);
+            context.Caller.Run($"invokeMenu:{control}={path}", invoke, context.CurrentWindow, DialogSafeCaller.Timeout);
+            context.Settle();
+            OpenedSince opened = menus.WindowStillActive ? watch() : new(null, null);
+            if (opened.Menu is { } dropDown)
+            {
+                menus.Add(dropDown);
+                throw new ActionFailedException(
+                    ActionFailureKind.WrongType, $"'{item.Name}' in the menu of '{control}' opened a drop-down instead of being clicked.");
+            }
+
+            if (opened.Window is { } title)
+            {
+                throw new ActionFailedException(
+                    ActionFailureKind.Other,
+                    $"'{item.Name}' in the menu of '{control}' opened the window '{title}', which takes no input from the app's window, so no capture shows it.");
+            }
+        }
+        catch
+        {
+            menus.Close();
+            throw;
+        }
+
+        if (menus.WindowStillActive)
+        {
+            EnsureClosed(menus, control, path);
+        }
+    }
+
+    /// <summary>
+    /// Opens the drop-down of each item <paramref name="parts"/> name, starting at the strip's items, or else at those of
+    /// the control's context menu, which is opened first; returns the items of the last menu.
+    /// </summary>
+    private IReadOnlyList<PathItem> Descend(ActionContext context, string control, IEnumerable<string> parts, IMenuStrip? strip, OpenMenus menus)
+    {
+        IReadOnlyList<PathItem> level = strip?.Items ?? menus.Add(access.OpenContextMenu(context, control)).Items;
+        foreach (string part in parts)
+        {
+            PathItem item = Find(level, part, control);
+            Func<IContextMenu> open = item.Open
+                ?? throw new ActionFailedException(ActionFailureKind.WrongType, $"'{part}' in the menu of '{control}' has no drop-down to open.");
+            level = menus.Add(open()).Items;
+        }
+
+        return level;
+    }
+
+    /// <summary>The only item of a menu with the text, which is enabled and on screen.</summary>
+    private static PathItem Find(IReadOnlyList<PathItem> level, string text, string control)
+    {
+        List<PathItem> named = level.Where(item => string.Equals(item.Name, text, StringComparison.Ordinal)).ToList();
+        if (named.Count != 1)
+        {
+            // A recent file's item is a path on this machine, which no message repeats.
+            string names = string.Join(", ", level.Select(item => item.Name.Contains(Path.DirectorySeparatorChar, StringComparison.Ordinal) ? "a file" : $"'{item.Name}'"));
+            throw new ActionFailedException(
+                ActionFailureKind.NoItem,
+                $"A menu of '{control}' has {(named.Count == 0 ? "no item" : $"{named.Count} items")} '{text}'; " +
+                $"it has {(names.Length == 0 ? "no items" : names)}.");
+        }
+
+        PathItem found = named[0];
+        return found.Enabled && found.OnScreen
+            ? found
+            : throw new ActionFailedException(
+                ActionFailureKind.NotFound, $"'{text}' in a menu of '{control}' is {(found.Enabled ? "off screen" : "disabled")}.");
+    }
+
+    private static void EnsureClosed(OpenMenus menus, string control, string path)
+    {
+        if (!menus.Close())
+        {
+            throw new ActionFailedException(
+                ActionFailureKind.Other,
+                $"A menu of '{control}' or a selected item of it is still on screen after Escape was pressed to close '{path}'.");
+        }
     }
 
     /// <summary>
