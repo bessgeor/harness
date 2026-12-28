@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { blockFilesComparer, type FilesComparer } from "../blocks/compare-files.js";
 import type { InstrumentRequest } from "../coverage/coverage-service.js";
 import type { HostRunner } from "../host/host-runner.js";
 import { SetupError } from "../host/setup-error.js";
@@ -73,6 +74,8 @@ export interface GoalHost {
   instrument(request: InstrumentRequest): Promise<void>;
   readonly build: AttemptBuild;
   readonly capture: LevelCapture;
+  /** Compares files the build saved with those expected. */
+  readonly compareFiles: FilesComparer;
   test(request: TestRequest): Promise<TestOutcome>;
   /** Stops test programs that a killed run left in a source tree, whose files they hold. */
   stopTests(source: string): void;
@@ -176,6 +179,8 @@ export type GoalElsewhere = RemoteWork & {
 
 /** The goal's work on this machine: the dotnet tools in the CPU pool, windows on a desktop lane. */
 export class ProcessGoalHost implements GoalHost {
+  readonly compareFiles: FilesComparer;
+
   constructor(
     private readonly paths: WorkflowPaths,
     private readonly host: HostRunner,
@@ -183,7 +188,9 @@ export class ProcessGoalHost implements GoalHost {
     readonly capture: LevelCapture,
     private readonly stopStrayApps: (folder: string) => void = stopAppsUnder,
     private readonly elsewhere: GoalElsewhere | null = null,
-  ) {}
+  ) {
+    this.compareFiles = blockFilesComparer(paths.harnessRoot, paths.repositoryRoot);
+  }
 
   async place(commit: string, options: RunOptions, signal?: AbortSignal): Promise<StepPlace> {
     if (this.elsewhere === null || (await this.elsewhere.isFree(signal))) return "here";

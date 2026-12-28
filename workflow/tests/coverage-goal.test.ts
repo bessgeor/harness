@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { test } from "node:test";
 import type { CaptureResult } from "../../contracts/generated/typescript/parity-capture-results.js";
+import { blockFilesComparer } from "../src/blocks/compare-files.js";
+import { harnessRoot } from "../src/harness-root.js";
 import type { PlannedCase } from "../src/cases/case-plan.js";
 import { goalSha256, metGoalsFolder, recordMet } from "../src/goal/met-goal.js";
 import { goalsReady } from "../src/goal/goals-here.js";
@@ -214,6 +216,7 @@ function fixture(
   const captures: LevelCaptureRequest[] = [];
   const instrumented: string[] = [];
   const host: CoverageHost = {
+    compareFiles: blockFilesComparer(harnessRoot, root),
     prepareInstrument: async () => script.tool,
     async instrument(request) {
       equal(readFileSync(join(request.app, request.library), "utf8"), "library");

@@ -6,7 +6,7 @@ import { maximumQuestions } from "./intent-schemas.js";
 import type { ModelAssessment } from "./model-assessment.js";
 
 /** Bumped when a prompt of this file changes, so records of different prompts are told apart. */
-export const intentPromptVersion = "intent-v2";
+export const intentPromptVersion = "intent-v3";
 
 /** What every job is told that works on a goal's intent. */
 export type IntentBrief = {
@@ -201,6 +201,8 @@ export function intentPrompt(
           "- The goal's own sentences, folders and measure are not yours to change. When the person " +
             'wants one of those to be different, answer "stuck" and say which one: a person changes ' +
             "it in the goal's file.",
+          "- What the person says about what must not get worse, or how that is checked, is worked in " +
+            "by a job after yours: their words under User rulings are all it needs from you.",
           "- Name every change in your summary.",
           "- No NEEDS-USER is left in either file: ask instead. research stays empty.",
           ...asking,

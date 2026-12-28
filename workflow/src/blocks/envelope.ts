@@ -2,11 +2,13 @@ import { z } from "zod";
 
 /**
  * The places a block can be named for. The first four are those of a goal and judge its work, and so
- * does `measure`, which says how far a goal is reached; a block for `read-fixtures` only says what
- * the project's fixture files hold.
+ * do `measure`, which says how far a goal is reached, and `compare-files`, which says whether files
+ * are the same as the ones expected; a block for `read-fixtures` only says what the project's
+ * fixture files hold.
  */
 export const blockPlaces = [
-  "build-task", "check-task", "close-wave", "finish", "measure", "read-fixtures",
+  "build-task", "check-task", "close-wave", "finish", "measure", "compare-files",
+  "read-fixtures",
 ] as const;
 export type BlockPlace = (typeof blockPlaces)[number];
 

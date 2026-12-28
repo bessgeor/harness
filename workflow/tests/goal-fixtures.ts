@@ -1,5 +1,7 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { blockFilesComparer, type FilesComparer } from "../src/blocks/compare-files.js";
+import { harnessRoot } from "../src/harness-root.js";
 import type { JobKind } from "../src/agents/agent-job.js";
 import {
   CoverageGoalSchema,
@@ -183,12 +185,15 @@ export class FakeGoalHost implements GoalHost {
   /** The commits whose desktop work asked for a place. */
   readonly places: string[] = [];
   prepared = 0;
+  readonly compareFiles: FilesComparer;
 
   constructor(
     private readonly widening: FakeWideningHost,
     private readonly repository: string,
     public script: GoalScript = {},
-  ) {}
+  ) {
+    this.compareFiles = blockFilesComparer(harnessRoot, repository);
+  }
 
   async prepare(): Promise<void> {
     this.prepared++;
@@ -289,7 +294,16 @@ export class FakeGoalHost implements GoalHost {
 
   async test(request: TestRequest): Promise<TestOutcome> {
     this.tests.push(request);
-    return this.script.test?.(request, this.tests.length) ?? passedTests();
+    const scripted = this.script.test?.(request, this.tests.length);
+    if (scripted !== undefined) return scripted;
+    // The tests notice these words, which only the trial of a guard brings.
+    const manager = join(request.source, "Core", "XmlManager.cs");
+    const text = existsSync(manager) ? readFileSync(manager, "utf8") : "";
+    if (text.includes("unbuildable"))
+      return { passed: false, stage: "build", failures: ["CS1002: ; expected"] };
+    return text.includes("harm")
+      ? { passed: false, stage: "tests", failures: ["Loads: it is harmed"] }
+      : passedTests();
   }
 }
 

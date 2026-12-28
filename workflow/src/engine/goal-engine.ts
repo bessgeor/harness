@@ -6,6 +6,8 @@ import type { BranchGit } from "../git/branch-git.js";
 import { goalHistory } from "../goal/goal-history.js";
 import type { GoalInput, GoalUpdate } from "../goal/goal-service.js";
 import type { GoalState } from "../goal/goal-state.js";
+import { guardsNow } from "../goal/guard-runs.js";
+import { guardTests } from "../goal/guards.js";
 import { acceptedCommit } from "../widening/widening-service.js";
 import { runBuild, type BuildEnd, type BuildInput } from "./build-loop.js";
 import { openProject, openSlice } from "./engine-project.js";
@@ -16,6 +18,8 @@ import {
   refuseWish,
   type PersonWish,
 } from "./goal-approval.js";
+import { foundGuards, ownGoal, withFoundGuards } from "./found-guards.js";
+import { findGuards, type GuardDependencies } from "./guard-loop.js";
 import type { GsdPath, GsdPathFolders } from "./gsd-path.js";
 import { defineGoal } from "./intent-loop.js";
 import type { PhaseDependencies } from "./phase-graph.js";
@@ -23,6 +27,7 @@ import { planSlice } from "./plan-loop.js";
 import type { EngineWorkDependencies } from "./task-work.js";
 
 export type GoalEngineDependencies = Omit<PhaseDependencies, "engine" | "store"> &
+  Pick<GuardDependencies, "blocks" | "guarded" | "host" | "worktrees"> &
   Pick<EngineWorkDependencies, "goal"> & {
     readonly checkpointer: BaseCheckpointSaver;
     readonly repositoryRoot: string;
@@ -60,6 +65,7 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
     const step = given.step!;
     const assessment = given.assessment!;
     const { name } = given.goal;
+    const own = ownGoal(given.goal);
     const report = readFileSync(assessment.report, "utf8");
     const records = join(goals, name);
     let spentMs = given.spentMs;
@@ -96,7 +102,7 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
         {
           threadId: `engine-${name}`,
           options,
-          goal: given.goal,
+          goal: own,
           assessment,
           report,
           project,
@@ -114,9 +120,20 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
       if (changed.questions.length > 0) return waitForPerson(changed.reason!);
       if (changed.reason !== null) refuseWish({ project, records }, changed.reason);
     }
+    const guarding = { threadId: `engine-${name}`, options, goal: own, report, project, records };
+    const guards = await findGuards(whole.dependencies, { ...guarding, thread: input }, signal);
+    spentMs += guards.spentMs;
+    if (guards.reason !== null) return leave(guards.reason);
     const askPerson = () => approvalGap({ repositoryRoot, project, records, name });
     const gap = askPerson();
     if (gap !== null) return waitForPerson(gap);
+    const goal = withFoundGuards(own, foundGuards(records));
+    const guarded = { ...input, goal: { ...given, goal } };
+    const { starts, harm } = await guardsNow(dependencies, guarded, store, records);
+    if (harm.length > 0) return leave(`a guard does not hold before any step: ${harm.join("\n")}`);
+    const kept = [...(given.plannedTests ?? []), ...guardTests(goal.guards)];
+    const plannedTests = [...new Map(kept.map((test) => [JSON.stringify(test), test])).values()];
+    const protectedGoal: GoalState = { ...given, goal, guardStarts: starts, plannedTests };
 
     const folder = join(threadFolder(threadId), "goal", `${step.id}-engine`);
     const slice = await open(folder);
@@ -135,12 +152,12 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
         ...work,
         report,
         brief: {
-          goal: given.goal,
+          goal,
           assessment,
           history: await goalHistory(store, name),
           sizeLimit: step.sizeLimit,
           cases: caseNames(options.caseFile),
-          keptTests: (step.keptTests ?? []).map((test) => test.name),
+          keptTests: plannedTests.map((test) => test.name),
         },
       },
       signal,
@@ -155,7 +172,7 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
       fingerprints,
       accepted,
       widenings,
-      goal: { ...given, step: null } satisfies GoalState,
+      goal: { ...protectedGoal, step: null } satisfies GoalState,
       sizeLimit: step.sizeLimit,
       folderOf: (task) => join(folder, "work", task),
       proofs: slice.proofs,
@@ -182,7 +199,7 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
     };
     return {
       ...state,
-      goal: { ...given, step: ended, spentMs, next: "promote" },
+      goal: { ...protectedGoal, step: ended, spentMs, next: "promote" },
     };
   };
 }

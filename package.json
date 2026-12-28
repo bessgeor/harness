@@ -1,7 +1,7 @@
 {
   "name": "harness",
   "private": true,
-  "description": "Has AI agents restructure an app, proves each step and improves itself",
+  "description": "Takes a goal from a person's intent to a proven build with AI agents, and improves itself",
   "type": "module",
   "workspaces": [
     "workflow"

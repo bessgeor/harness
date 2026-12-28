@@ -6,6 +6,7 @@ import { sha256Text } from "../steps/fingerprint.js";
 import { readDocument } from "../steps/read-document.js";
 import { writeDocument } from "../steps/write-document.js";
 import { GoalFileSchema, goalsFolder, readGoalFile, type GoalFile } from "./goal-file.js";
+import { ownGuards } from "./guards.js";
 
 /** That a thread met a goal, as this machine keeps it: `<goal>-met.json`. */
 export const MetSchema = z.strictObject({
@@ -27,10 +28,16 @@ export function goalRecordPath(name: string): string {
   return `workflow/goals/met/${name}.json`;
 }
 
-/** What a met goal was measured by. Its review rules measure nothing, so they may change later. */
+/**
+ * What a met goal was measured by, as its file has it. Its review rules measure nothing, so they may
+ * change later; what the harness found itself is not in the file.
+ */
 export function goalSha256(goal: GoalFile): string {
-  const { rules: _, ...measured } = goal;
-  return sha256Text(JSON.stringify(measured));
+  const { rules: _, ...rest } = goal;
+  if (rest.step === "discover") return sha256Text(JSON.stringify(rest));
+  const { cheats: _found, guards, ...measured } = rest;
+  const own = ownGuards(guards);
+  return sha256Text(JSON.stringify(own.length === 0 ? measured : { ...measured, guards: own }));
 }
 
 /** Where this machine keeps the source goals that were met. */

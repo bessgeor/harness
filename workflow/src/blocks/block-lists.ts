@@ -156,6 +156,19 @@ export function measureBlock(harness: string, project: string, tool: string): Pr
   return block;
 }
 
+/**
+ * The block that compares files: the one the project or its packs list, else the harness's own of
+ * the pack `files`.
+ */
+export function comparingBlock(harness: string, project: string): ProgramBlock {
+  const place = "compare-files";
+  const named = readBlocks(harness, project);
+  if ([...named.values()].some(({ places }) => places.includes(place)))
+    return onlyBlockFor(named, place);
+  const own = packBlocks(harness, "files", "The harness");
+  return onlyBlockFor(new Map(own.map((block) => [block.name, block])), place);
+}
+
 /** The one block that a pack or the project lists for a place; none or several is a setup error. */
 export function onlyBlockFor(
   blocks: ReadonlyMap<string, Block>,
