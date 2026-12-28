@@ -104,3 +104,10 @@ While a loop's control file marks a lane paused, the lane pool of that loop's th
 #### Scenario: Every lane paused
 - **WHEN** both lanes are paused and a case is to be captured
 - **THEN** the case waits without failing, and is captured when either lane is resumed
+
+### Requirement: An agent that is stopped while it starts ends
+A lane agent that is told to stop before it serves its folder SHALL serve nothing, SHALL remove its own file and SHALL end.
+
+#### Scenario: A stop during a slow start
+- **WHEN** an agent is stopped while it still looks for another agent of its folder
+- **THEN** it ends without a heartbeat, and the folder is free

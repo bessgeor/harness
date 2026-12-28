@@ -325,7 +325,9 @@ export function changed(
       mkdirSync(dirname(join(call.workspace.folder, path)), { recursive: true });
       writeFileSync(join(call.workspace.folder, path), text);
     }
-    return { answer: { outcome: "changed", reason, summary: "The model no longer loads itself." } };
+    const answer = { outcome: "changed", reason, summary: "The model no longer loads itself." };
+    const isAsked = call.prompt.includes("askedTests");
+    return { answer: { ...answer, ...(isAsked ? { askedTests: [] } : {}) } };
   };
 }
 

@@ -3,6 +3,7 @@ import { acceptedCommit } from "../widening/widening-service.js";
 import type { GoalDependencies, GoalInput } from "./goal-service.js";
 import type { PlannedTest } from "./goal-schemas.js";
 import type { GoalFeedback, GoalState } from "./goal-state.js";
+import { testFilter } from "./goal-task.js";
 
 /** How many tests of each test project ran, by the project's path. */
 export type TestCounts = Readonly<Record<string, number>>;
@@ -18,9 +19,14 @@ type TestedSource = {
   readonly before: TestCounts;
   /** The tests that have to be among those that passed. */
   readonly required: readonly PlannedTest[];
+  /** Whether nothing but the required tests has to run. */
+  readonly onlyRequired?: boolean;
   /** The commit of the source, when a remote machine runs the tests. */
   readonly remoteCommit?: string;
 };
+
+/** A longer filter does not fit in every system's command line; the whole project runs then. */
+const longestFilter = 16_000;
 
 /** A nested class is written with + by .NET, and with a dot by people. */
 const comparable = (name: string) => name.replaceAll("+", ".");
@@ -50,20 +56,36 @@ type TestedProjects = {
 export async function runGoalTests(
   { host, worktrees }: Pick<GoalDependencies, "host" | "worktrees">,
   input: Pick<GoalInput, "goal" | "signal">,
-  { label, source, folder, desktop, before, required, remoteCommit }: TestedSource,
+  {
+    label,
+    source,
+    folder,
+    desktop,
+    before,
+    required,
+    onlyRequired = false,
+    remoteCommit,
+  }: TestedSource,
 ): Promise<TestedProjects | { readonly failed: GoalFeedback }> {
   const names: Record<string, readonly string[]> = {};
   const counts: Record<string, number> = {};
   const failed = (...lines: string[]) => ({
     failed: { source: "tests" as const, text: lines.join("\n"), folders: [] },
   });
-  for (const { project } of input.goal.goal.acceptance.tests.filter((item) => item.desktop === desktop)) {
+  for (const { project } of input.goal.goal.acceptance.tests.filter(
+    (item) => item.desktop === desktop,
+  )) {
+    const wanted = required.filter((test) => test.project === project).map((test) => test.name);
+    if (onlyRequired && wanted.length === 0) continue;
+    const filter = testFilter([...new Set(wanted)]);
+    const isFiltered = onlyRequired && filter.length <= longestFilter;
     const outcome = await host.test({
       label,
       source,
       project,
       desktop,
       folder,
+      ...(isFiltered ? { filter } : {}),
       ...(remoteCommit === undefined ? {} : { remoteCommit }),
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     });
