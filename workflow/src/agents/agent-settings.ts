@@ -21,6 +21,8 @@ export const AgentsProfileSchema = z.strictObject({
   jobs: z.strictObject({
     hypothesis: ChoiceSchema.optional(), challenge: ChoiceSchema.optional(), grade: ChoiceSchema.optional(), repair: ChoiceSchema.optional(),
     rank: ChoiceSchema.optional(), scenario: ChoiceSchema.optional(), tune: ChoiceSchema.optional(), review: ChoiceSchema.optional(),
+    "goal-inspect": ChoiceSchema.optional(), "goal-define": ChoiceSchema.optional(),
+    "goal-research": ChoiceSchema.optional(), "goal-decide": ChoiceSchema.optional(),
     "goal-plan": ChoiceSchema.optional(), "goal-challenge": ChoiceSchema.optional(), "goal-dev": ChoiceSchema.optional(),
     "goal-review": ChoiceSchema.optional(), "goal-audit": ChoiceSchema.optional(),
     "self-plan": ChoiceSchema.optional(), "self-dev": ChoiceSchema.optional(), "self-review": ChoiceSchema.optional(),
@@ -59,6 +61,7 @@ export const roleModels = { hypothesis: "claude-opus-5-6", repair: "claude-sonne
  * otherwise; repairs on Claude Sonnet, with more effort, and their reviews on Claude Opus; grades, the discovery jobs
  * and tuning proposals on Claude's default model. The jobs of a goal have the same roles: Opus plans, challenges,
  * reviews and audits, and Sonnet writes; so have the jobs that repair the workflow's own code. Retros run on Opus, too.
+ * Before the plan Sonnet reads the project, the model of the hypotheses defines and decides, and Opus researches.
  */
 const defaultChoices: Readonly<Record<JobKind, AgentChoice>> = {
   hypothesis: { provider: "claude", model: roleModels.hypothesis, effort: "high", timeoutMinutes: 30 },
@@ -69,6 +72,10 @@ const defaultChoices: Readonly<Record<JobKind, AgentChoice>> = {
   scenario: { provider: "claude", model: null, effort: "medium", timeoutMinutes: 30 },
   tune: { provider: "claude", model: null, effort: "medium", timeoutMinutes: 30 },
   review: { provider: "claude", model: roleModels.review, effort: "high", timeoutMinutes: 30 },
+  "goal-inspect": { provider: "claude", model: roleModels.repair, effort: "high", timeoutMinutes: 60 },
+  "goal-define": { provider: "claude", model: roleModels.hypothesis, effort: "high", timeoutMinutes: 45 },
+  "goal-research": { provider: "claude", model: roleModels.review, effort: "high", timeoutMinutes: 45 },
+  "goal-decide": { provider: "claude", model: roleModels.hypothesis, effort: "high", timeoutMinutes: 45 },
   "goal-plan": { provider: "claude", model: roleModels.hypothesis, effort: "high", timeoutMinutes: 45 },
   "goal-challenge": { provider: "claude", model: roleModels.review, effort: "high", timeoutMinutes: 30 },
   "goal-dev": { provider: "claude", model: roleModels.repair, effort: "high", timeoutMinutes: 90 },
