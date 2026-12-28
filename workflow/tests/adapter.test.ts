@@ -4,7 +4,13 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { adapterPath, hasOriginal, originalApp, readAdapter } from "../src/adapter.js";
+import {
+  adapterPath,
+  hasOriginal,
+  originalApp,
+  readAdapter,
+  type ProjectCommands,
+} from "../src/adapter.js";
 import { appIs, breakBefore, formsPhrase, inputsPhrase } from "../src/app-text.js";
 import { compiledFolders, compiledFoldersText, isCompiledPath } from "../src/compiled-source.js";
 import { situation } from "../src/diagnosis/prompts.js";
@@ -174,6 +180,11 @@ function ownApp(): Record<string, unknown> {
     compiledFolders: ["src"],
     inputFolders: [],
     localDataFolder: "tool",
+    commands: {
+      build: ["make", "out={output}"],
+      tests: { all: ["make", "test", "{results}"] },
+      minutes: 5,
+    },
   };
 }
 
@@ -192,7 +203,7 @@ test("the values for an app with an original are all there or none is", () => {
     throws(() => originalApp(without), /The project tool declares no original app/);
     equal(originalApp(adapter), adapter);
 
-    const known = Object.keys(own);
+    const known = Object.keys(own).filter((key) => key !== "commands");
     const values = Object.keys(adapter).filter((key) => !known.includes(key));
     equal(values.length, 11);
     for (const key of values) {
@@ -207,6 +218,18 @@ test("the values for an app with an original are all there or none is", () => {
     }
     for (const key of known)
       throws(() => read({ ...own, [key]: undefined }), /does not match its schema/, key);
+
+    // Without an original a project says itself how it is built and tested; with one it may not.
+    throws(() => read({ ...own, commands: undefined }), /is missing, which an app without an original needs/);
+    throws(() => read({ ...adapter, commands: own["commands"] }), /is only for an app without an original/);
+    const refused = (change: object, message: RegExp) =>
+      throws(() => read({ ...own, commands: { ...(own["commands"] as object), ...change } }), message);
+    refused({ build: ["make"] }, /an argument has to hold \{output\}/);
+    refused({ tests: { all: ["{results}"] } }, /an argument has to hold \{results\}/);
+    refused({ tests: { "All tests": ["make", "{results}"] } }, /does not match its schema/);
+    refused({ minutes: 0 }, /does not match its schema/);
+    const { tests, minutes } = own["commands"] as ProjectCommands;
+    deepStrictEqual(read({ ...own, commands: { tests, minutes } }).commands, { tests, minutes });
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

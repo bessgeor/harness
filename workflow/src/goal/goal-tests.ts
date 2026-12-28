@@ -26,6 +26,9 @@ type TestedSource = {
   readonly remoteCommit?: string;
 };
 
+/** Where the counts have the skipped tests of a project whose tests only its own report shows. */
+const skippedKey = (project: string) => `${project} (skipped)`;
+
 /** A longer filter does not fit in every system's command line; the whole project runs then. */
 const longestFilter = 16_000;
 
@@ -107,6 +110,14 @@ export async function runGoalTests(
         `${project} ran ${outcome.tests} tests, and ${expected} before the change. ` +
           "Every test has to stay and to run.",
       );
+    const { skipped } = outcome;
+    // Before the first step there is nothing to compare with.
+    const skippedBefore = before[skippedKey(project)];
+    if (skipped !== undefined && skippedBefore !== undefined && skipped > skippedBefore)
+      return failed(
+        `${project} skipped ${skipped} tests, and ${skippedBefore} before the change. No test ` +
+          "may be skipped that was not before.",
+      );
     const missing = missingTests(required, project, outcome.names);
     if (missing.length > 0)
       return failed(
@@ -114,6 +125,7 @@ export async function runGoalTests(
           `before it or a guard names them: ${missing.join(", ")}`,
       );
     counts[project] = outcome.tests;
+    if (skipped !== undefined) counts[skippedKey(project)] = skipped;
     names[project] = outcome.names;
   }
   return { counts, names };

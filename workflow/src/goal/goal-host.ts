@@ -47,6 +47,8 @@ export type TestOutcome =
   | {
       readonly passed: true;
       readonly tests: number;
+      /** How many were skipped, where the run is all that shows it. */
+      readonly skipped?: number;
       /** The full names of the methods whose tests passed. */
       readonly names: readonly string[];
     }
@@ -89,7 +91,7 @@ const shownFailures = 20;
 const shownLog = 12_000;
 
 /** Runs of a test project before its failures count, and how long one test may take. */
-const testRounds = 3;
+export const testRounds = 3;
 const hangTimeout = "15min";
 
 const entities: Readonly<Record<string, string>> = {

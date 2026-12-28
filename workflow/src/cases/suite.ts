@@ -59,7 +59,7 @@ export function startOptions(args: Arguments, profile: Profile, env: Environment
 
 /** Without --case-file, writes the thread's suite into its folder and makes it the options' case file. */
 export function threadSuite(args: Arguments, options: RunOptions, repositoryRoot: string, threadFolder: string): RunOptions {
-  if (args.caseFile !== null) return options;
+  if (args.caseFile !== null || options.isGoalOnly === true) return options;
   const suite = join(threadFolder, suiteFileName);
   writeSuite(fixtureCaseFile(repositoryRoot), registryPaths(repositoryRoot), suite);
   return { ...options, caseFile: suite };

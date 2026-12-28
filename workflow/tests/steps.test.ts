@@ -432,11 +432,14 @@ function covering(count: number, status: (name: string) => 0 | 1 | 2 | null) {
   const covers = { ...options, goal: { coverage: fixtureCoverageGoal } } as RunOptions;
   const batches: (readonly string[])[] = [];
   let environment: string | null = null;
+  let begin = () => {};
+  const begun = new Promise<void>((resolve) => { begin = resolve; });
   const round: NonNullable<CaptureDependencies["round"]> = {
     environment: () => environment,
     async capture({ cases, isSplit, hasTrees }) {
       deepStrictEqual([isSplit, hasTrees], [true, true]);
       batches.push(cases);
+      begin();
       if (cases.some((name) => status(name) === null)) return null;
       environment = "f".repeat(64);
       const runs = cases.map((name) => {
@@ -456,7 +459,7 @@ function covering(count: number, status: (name: string) => 0 | 1 | 2 | null) {
     for (const [index, item] of items.entries()) outcomes.push(await from.run(run.context("run", thread, covers), item, items.slice(index + 1)));
     return outcomes;
   };
-  return { ...run, items, batches, covers, captureAll, round };
+  return { ...run, items, batches, begun, covers, captureAll, round };
 }
 
 test("a thread that only covers has its cases captured remotely, in batches, and a later one reuses them", async () => {
@@ -479,7 +482,9 @@ test("two lanes share one remote run, and a case that no remote machine took is 
   const run = covering(3, () => 0);
   const [first, second, third] = run.items as [PlannedCase, PlannedCase, PlannedCase];
   const context = run.context("run", "t1", run.covers);
-  const outcomes = await Promise.all([run.capture.run(context, first, [second, third]), run.capture.run(context, second, [third])]);
+  // The second lane asks while the first one's run is under way; the other way round there would be two runs.
+  const later = run.begun.then(() => run.capture.run(context, second, [third]));
+  const outcomes = await Promise.all([run.capture.run(context, first, [second, third]), later]);
   deepStrictEqual(outcomes.map((outcome) => outcome.case), ["case-0", "case-1"]);
   deepStrictEqual(run.batches, [["case-0", "case-1", "case-2"]]);
 

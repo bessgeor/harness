@@ -147,6 +147,9 @@ async function start(command: Extract<Command, { kind: "start" }>, request: RunR
   requireCertificates(resolved, dependencies);
   const base = dependencies.head();
   // Its fixes are merged into the branch it started on when it concludes.
+  if (base.branch === null && resolved.isGoalOnly === true) {
+    throw new SetupError(`HEAD is detached at ${base.commit}, and a thread merges its goal's steps into the branch it started on. Check out a branch.`);
+  }
   if (base.branch === null && resolved.diagnosis && widens(resolved)) {
     throw new SetupError(`HEAD is detached at ${base.commit}, and a thread that repairs and widens merges its fixes into the branch it started on. `
       + "Check out a branch, or pass --no-repair or --no-widening.");

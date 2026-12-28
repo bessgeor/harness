@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { inAreas, type SourceGoal } from "./goal-file.js";
+import { inAreas, isCompared, type SourceGoal } from "./goal-file.js";
 import { unsafePath } from "../repair/repair-schemas.js";
 import { sentenceId } from "./goal-task.js";
 
@@ -59,6 +59,9 @@ export type TaskChange = GoalChange & { readonly askedTests?: readonly PlannedTe
 
 const testName = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+(?:\+[A-Za-z_]\w*)*\.[A-Za-z_]\w*$/;
 
+/** A test's name in a JUnit report, without what would end it in a task's file. */
+const reportedName = /^[^\s"'`#:](?:[^"'`#:\r\n]*[^\s"'`#:])?$/;
+
 /** The errors of tests that the answer names in `field`. */
 function nameErrors(field: string, tests: readonly PlannedTest[], goal: SourceGoal): string[] {
   const projects = goal.acceptance.tests.map((test) => test.project);
@@ -66,7 +69,13 @@ function nameErrors(field: string, tests: readonly PlannedTest[], goal: SourceGo
   for (const { project, name } of tests) {
     if (!projects.includes(project))
       errors.push(`${field}: '${project}' is none of ${projects.join(", ")}`);
-    if (!testName.test(name)) errors.push(`${field}: '${name}' is no Namespace.Class.Method`);
+    if (!isCompared(goal)) {
+      if (!reportedName.test(name))
+        errors.push(
+          `${field}: '${name}' is no name of a test on one line without quotes, # or :`,
+        );
+    } else if (!testName.test(name))
+      errors.push(`${field}: '${name}' is no Namespace.Class.Method`);
   }
   return errors;
 }
@@ -107,6 +116,10 @@ export function taskErrors(
     else if (!inAreas(goal.areas, `${path}/`)) {
       errors.push(`files: '${path}' is outside ${goal.areas.join(", ")}`);
     }
+  }
+  if (!isCompared(goal)) {
+    if (plan.cases.length > 0) errors.push("cases has to be empty: nothing is captured");
+    return errors;
   }
   if (plan.cases.length === 0) errors.push("cases is empty");
   for (const name of plan.cases) {

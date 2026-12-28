@@ -1,10 +1,12 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { adapter, type Adapter } from "../adapter.js";
 import { GoalBlocksSchema } from "../blocks/goal-blocks.js";
 import { CoverageMeasureSchema } from "../coverage/coverage-measure.js";
 import { SetupError } from "../host/setup-error.js";
 import { ReviewRuleSchema } from "../repair/review-rules.js";
+import { requireFit } from "./goal-fit.js";
 import { readDocument } from "../steps/read-document.js";
 import { GuardSchema, guardErrors } from "./guards.js";
 
@@ -92,10 +94,14 @@ export const SourceGoalSchema = z
     acceptance: z.strictObject({
       /**
        * What a build does before the first step, in the cases of the goal this one comes after;
-       * each step is then compared, too.
+       * each step is then compared, too. A project without an original has nothing to compare
+       * with: its goals leave this out and are accepted by its tests and blocks alone.
        */
-      comparison: z.string().min(1),
-      /** The app's test projects; one that drives real windows needs the desktop. */
+      comparison: z.string().min(1).optional(),
+      /**
+       * The app's test projects; one that drives real windows needs the desktop. In a project
+       * without an original, the names of its test commands.
+       */
       tests: z.array(z.strictObject({ project: z.string().min(1), desktop: z.boolean() })),
     }),
     /** What new and moved code should look like. A step is judged by it, not refused for it. */
@@ -124,6 +130,10 @@ export const SourceGoalSchema = z
   });
 export type SourceGoal = z.infer<typeof SourceGoalSchema>;
 
+/** Whether each step toward the goal is compared with the original app. */
+export const isCompared = (goal: Pick<SourceGoal, "acceptance">): boolean =>
+  goal.acceptance.comparison !== undefined;
+
 /**
  * A goal, `workflow/goals/<name>.json`: what a person wants, the tool that measures how far it is
  * reached, and how a step toward it is taken. It lies outside every area, so no agent can change
@@ -138,12 +148,13 @@ export function goalsFolder(repositoryRoot: string): string {
 
 /**
  * Reads the goal `name` as `schema` has it; one that does not exist, names itself otherwise or is
- * of another kind is a setup error.
+ * of another kind is a setup error, and so is one that does not fit the project.
  */
 export function readGoalFile<Goal extends GoalFile>(
   repositoryRoot: string,
   name: string,
   schema: z.ZodType<Goal>,
+  project: Adapter = adapter,
 ): Goal {
   const path = join(goalsFolder(repositoryRoot), `${name}.json`);
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name) || !existsSync(path)) {
@@ -151,6 +162,7 @@ export function readGoalFile<Goal extends GoalFile>(
   }
   const goal = readDocument(path, schema);
   if (goal.name !== name) throw new SetupError(`${path} is of the goal '${goal.name}'.`);
+  requireFit(goal, project);
   return goal;
 }
 

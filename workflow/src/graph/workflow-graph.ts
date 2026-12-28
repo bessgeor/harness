@@ -150,6 +150,8 @@ function nextAttemptRoute(state: WorkflowStateValue): "repair" | "goal" | "concl
  * `pursuesGoal`). It discovers after it only when its scope showed no difference and no step of the goal was promoted.
  * While the goal waits for coverage the thread only covers (see `covers`): capture → goal, which measures the coverage,
  * → discovery until it is met → conclude, without diagnosis or repair.
+ *
+ * In a project without an original a thread is only its goal: start → goal → conclude.
  */
 export function buildWorkflowGraph(steps: WorkflowSteps, diagnosis: DiagnosisSteps, repair: RepairSteps, widening: WideningSteps, loop: LoopSteps, discovery: ThreadDiscoverySteps, goal: GoalSteps) {
   return new StateGraph(ThreadState)
@@ -163,9 +165,10 @@ export function buildWorkflowGraph(steps: WorkflowSteps, diagnosis: DiagnosisSte
     .addNode("conclude", compileStage(buildConcludeStage(loop)))
     .addEdge(START, "start")
     .addConditionalEdges("start", (state: WorkflowStateValue) => {
+      if (state.options.isGoalOnly === true) return "goal";
       if (state.plan.length === 0) throw new SetupError("No case is planned, so nothing can be captured.");
       return "capture";
-    }, ["capture"])
+    }, ["capture", "goal"])
     .addConditionalEdges("capture", (state: WorkflowStateValue) => {
       if (state.triageSummary === null) return END;
       if (covers(state.options)) return pursuesGoal(state) ? "goal" : "conclude";

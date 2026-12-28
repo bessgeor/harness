@@ -1,6 +1,6 @@
 import type { Worktrees } from "../git/worktrees.js";
 import type { Patch } from "../repair/patch.js";
-import { inAreas, type SourceGoal } from "./goal-file.js";
+import { inAreas, isCompared, type SourceGoal } from "./goal-file.js";
 
 /** A step may change this many times its planned size before it is refused. */
 export const sizeTolerance = 2;
@@ -34,6 +34,8 @@ export function testSources(worktrees: Worktrees, commit: string, goal: SourceGo
 
 /** The text of a test method with its attributes, or null when no source shows it. */
 function methodText(sources: readonly string[], name: string): string | null {
+  // A name that is free text, as other languages' reports have, is no method's.
+  if (!/^\w+(?:[.+]\w+)+$/.test(name)) return null;
   const [className, method] = name.split(/[.+]/).slice(-2) as [string, string];
   const inClass = sources.filter((text) => new RegExp(`\\bclass\\s+${className}\\b`).test(text));
   for (const text of inClass) {
@@ -86,7 +88,7 @@ export function guardStep(
   for (const file of patch.files) {
     if (!inAreas(goal.areas, file.path))
       broken.push(`${file.path} is outside ${goal.areas.join(", ")}`);
-    else if (!allowedFiles.test(file.path))
+    else if (isCompared(goal) && !allowedFiles.test(file.path))
       broken.push(`${file.path} is no source file of the app`);
     if (file.binary) broken.push(`${file.path} holds a NUL byte`);
   }

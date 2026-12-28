@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { adapter } from "../adapter.js";
 import { freshFolder } from "../blocks/run-block.js";
 import { onCheckout } from "../goal/goal-block-runs.js";
-import { inAreas, type SourceGoal } from "../goal/goal-file.js";
+import { inAreas, isCompared, type SourceGoal } from "../goal/goal-file.js";
 import { buildErrors } from "../goal/goal-host.js";
 import type { GoalDependencies, GoalInput } from "../goal/goal-service.js";
 import { testFilter } from "../goal/goal-task.js";
@@ -26,8 +27,13 @@ export function harmProblem(goal: SourceGoal, source: string, { edits }: Harm): 
   for (const { file, old, new: text } of edits) {
     if (unsafePath(file) || !inAreas(goal.areas, file))
       return `${file} is in no folder of the goal`;
-    if (tests.some((folder) => folder === "." || file.startsWith(`${folder}/`)))
-      return `${file} belongs to a test project`;
+    if (isCompared(goal)) {
+      if (tests.some((folder) => folder === "." || file.startsWith(`${folder}/`)))
+        return `${file} belongs to a test project`;
+    } else if (!adapter.compiledFolders.some((folder) => file.startsWith(`${folder}/`))) {
+      // There a test project is the name of a command, which says nothing about files.
+      return `${file} is in no source folder of the app: ${adapter.compiledFolders.join(", ")}`;
+    }
     const path = join(source, file);
     if (!existsSync(path)) return `there is no ${file}`;
     const before = readFileSync(path, "utf8");
@@ -74,7 +80,16 @@ async function unnoticed(
         folder: join(folder, "tests"),
         ...signal,
       });
-      if (shown.passed) return `its test ${test} still passes with the harm "${harm.says}"`;
+      // A project's own command runs every test, so another one may have failed. The report names
+      // a failed test after its class, which the guard may leave out.
+      const isIt = (name: string) => name === test || name.endsWith(`.${test}`);
+      const isOther =
+        !isCompared(goal) &&
+        !shown.passed &&
+        shown.stage === "tests" &&
+        shown.names?.some(isIt) !== true;
+      if (shown.passed || isOther)
+        return `its test ${test} still passes with the harm "${harm.says}"`;
       return shown.stage === "tests"
         ? null
         : `its harm does not build: ${shown.failures.join("; ").slice(0, 2000)}`;
