@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "blocks": [
+    {
+      "name": "same-text",
+      "does": "Compares text files with those expected; IDs made anew at each save count by where they recur.",
+      "places": ["compare-files"],
+      "command": ["node", "same-text.mjs"],
+      "files": ["same-text.mjs"],
+      "minutes": 10
+    }
+  ]
+}

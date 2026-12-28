@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { CaptureResultsSchema } from "../../../contracts/generated/typescript/parity-capture-results.js";
 import type { PlannedCase } from "../cases/case-plan.js";
+import type { FilesComparer } from "../blocks/compare-files.js";
 import { differingSaves, isLost, runSaves, type SavesRequest } from "../goal/save-proof.js";
 import { SetupError } from "../host/setup-error.js";
 import {
@@ -72,6 +73,8 @@ export interface CoverageHost {
   /** Makes the app in a folder note which methods of its library it runs. */
   instrument(request: InstrumentRequest): Promise<void>;
   readonly capture: LevelCapture;
+  /** Compares files the build saved with those expected. */
+  readonly compareFiles: FilesComparer;
 }
 
 export type CoverageDependencies = {
@@ -378,7 +381,7 @@ export class CoverageService {
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     };
     mkdirSync(request.folder, { recursive: true });
-    const { capture } = this.dependencies.host;
+    const { capture, compareFiles } = this.dependencies.host;
     const first = await runSaves(capture, request);
     const run = isLost(first)
       ? await runSaves(capture, { ...request, label: `${label} saves again` })
@@ -391,7 +394,12 @@ export class CoverageService {
         differing: characters.map(({ name }) => ({ name, reason })),
       };
     }
-    const differing = differingSaves(run).map(({ name, text }) => ({ name, reason: text }));
+    const found = await differingSaves(run, {
+      compare: compareFiles,
+      folder: join(request.folder, "saves-compared"),
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
+    });
+    const differing = found.map(({ name, text }) => ({ name, reason: text }));
     const saves = { characters: characters.length, differing };
     writeDocument(path, saves);
     return saves;

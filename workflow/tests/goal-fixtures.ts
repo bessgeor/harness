@@ -1,5 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { blockFilesComparer, type FilesComparer } from "../src/blocks/compare-files.js";
+import { harnessRoot } from "../src/harness-root.js";
 import type { JobKind } from "../src/agents/agent-job.js";
 import {
   CoverageGoalSchema,
@@ -183,12 +185,15 @@ export class FakeGoalHost implements GoalHost {
   /** The commits whose desktop work asked for a place. */
   readonly places: string[] = [];
   prepared = 0;
+  readonly compareFiles: FilesComparer;
 
   constructor(
     private readonly widening: FakeWideningHost,
     private readonly repository: string,
     public script: GoalScript = {},
-  ) {}
+  ) {
+    this.compareFiles = blockFilesComparer(harnessRoot, repository);
+  }
 
   async prepare(): Promise<void> {
     this.prepared++;
