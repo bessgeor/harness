@@ -795,3 +795,27 @@ test("retakes of another environment clear no difference, and blame none on the 
   equal(step!.outcome, "rejected");
   match(step!.reason!, /no machine with the environment of the level run took one in 3 tries/);
 });
+
+test("saved characters are compared only with those of the same environment", async () => {
+  /** The app saved the characters like that before the step, too; so many baselines come from another machine. */
+  const saving = (strange: number) => {
+    let baselines = 0;
+    return goalHarness({
+      script: { place: () => "remote", saved: () => "<character><old/></character>" },
+      options: { rounds: 1 },
+      widening: {
+        machine: ({ label }) =>
+          environmentOf(label.endsWith(" saves baseline") && ++baselines <= strange ? "b" : "a"),
+      },
+    });
+  };
+  const late = saving(1);
+  equal(await late.start(), 1, late.lines.join("\n"));
+  equal(late.goal().steps[0]!.outcome, "promoted", late.lines.join("\n"));
+  deepStrictEqual(late.goalHost!.saves, ["goal goal-1 saves", ...Array(2).fill("goal goal-1 saves baseline")]);
+  const never = saving(9);
+  equal(await never.start(), 2, never.lines.join("\n"));
+  const [step] = never.goal().steps;
+  deepStrictEqual([step!.outcome, step!.stage, step!.executionFailure], ["rejected", "saves", true]);
+  match(step!.reason!, /no machine had the environment/);
+});
