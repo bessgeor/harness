@@ -78,6 +78,8 @@ export type GoalDependencies = GoalJobDependencies & {
   >;
   /** The goals that were met and that no step may break. */
   readonly guarded: () => readonly SourceGoal[];
+  /** A goal with the guards that the harness found for it, if it did. */
+  readonly withFoundGuards: (goal: GoalFile) => GoalFile;
   /** Plans and builds a step of a goal that names an engine. */
   readonly engine: (input: GoalInput, store: BaseStore) => Promise<GoalUpdate>;
   /** The met coverage goals whose ways a step's source and the thread's cases break, with what. */
@@ -181,7 +183,7 @@ export class GoalService {
   async prepare(input: GoalPrepareInput): Promise<GoalUpdate> {
     const { threadId, options, signal } = input;
     if (options.goal == null) throw new Error("The goal stage ran in a thread without a goal.");
-    const settings = { ...options.goal, file: this.current(options.goal.file, GoalFileSchema) };
+    const settings = { ...options.goal, file: this.dependencies.withFoundGuards(this.current(options.goal.file, GoalFileSchema)) };
     const { file } = settings;
     if (settings.coverage != null)
       return { goal: await this.cover(input, file, settings.coverage) };
