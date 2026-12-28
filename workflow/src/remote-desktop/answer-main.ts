@@ -1,6 +1,6 @@
 // Runs on a remote machine: does the desktop work that the project's checked-out commit asks for,
 // and leaves the answer in a folder. Exit status: 0 with an answer, whatever it says, else 3.
-import { cpSync, existsSync, mkdirSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import { originalApp } from "../adapter.js";
 import { ProcessGoalHost } from "../goal/goal-host.js";
@@ -9,12 +9,14 @@ import { SetupError } from "../host/setup-error.js";
 import { workflowPaths } from "../paths.js";
 import { projectRoot } from "../project-root.js";
 import { hostAttemptBuild } from "../repair/attempt-host.js";
+import { placeOriginal } from "../coverage/original-app.js";
+import { sha256File } from "../steps/fingerprint.js";
 import { readDocument } from "../steps/read-document.js";
 import { writeDocument } from "../steps/write-document.js";
 import { processBranchGit } from "../git/branch-git.js";
 import { readResults } from "../widening/attribution.js";
 import { hostLevelCapture } from "../widening/level-capture.js";
-import { captureOptions, RemoteMachine } from "./remote-machine.js";
+import { captureOptions, isTaken, RemoteMachine } from "./remote-machine.js";
 import {
   answerFile,
   RemoteAnswerSchema,
@@ -26,8 +28,10 @@ import {
   type RemoteRequest,
 } from "./remote-request.js";
 
-/** Folders of a run that only the run itself needs. */
-const leftBehind = ["apps", "fixtures"];
+function goalHost({ paths, host }: RemoteMachine): ProcessGoalHost {
+  const capture = hostLevelCapture(paths, host, createScratchFolder);
+  return new ProcessGoalHost(paths, host, hostAttemptBuild(paths, host), capture);
+}
 
 async function capture(
   machine: RemoteMachine,
@@ -37,32 +41,38 @@ async function capture(
   folder: string,
 ): Promise<RemoteAnswer["result"]> {
   const { paths } = machine;
-  await machine.buildApp();
-  const run = await hostLevelCapture(paths, machine.host, createScratchFolder)({
-    label,
-    cases: work.cases,
-    captures: work.captures,
-    candidateExecutable: join(paths.candidateApp, originalApp().executable),
-    options: captureOptions({
-      caseFile: join(paths.repositoryRoot, work.caseFile),
-      settingsOverlay: work.hasOverlay ? machine.overlay() : null,
-      threshold: work.threshold,
-      canonicalCache: work.isOriginalStored ? originals : null,
-    }),
+  if (work.app.kind === "built") await machine.buildApp();
+  else await placeOriginal(paths, machine.host, goalHost(machine), work.app.library);
+  const executable = join(paths.candidateApp, originalApp().executable);
+  const options = captureOptions({
+    caseFile: join(paths.repositoryRoot, work.caseFile),
+    settingsOverlay: work.hasOverlay ? machine.overlay() : null,
+    threshold: work.threshold,
+    canonicalCache: work.isOriginalStored ? originals : null,
   });
-  for (const row of readResults(run.runFolder).results) {
-    if (!row.passed)
-      machine.log(`${row.case}/${row.capture}: ${row.reason} (${row.difference})`);
+  const runs = [];
+  for (const cases of work.isSplit ? work.cases.map((name) => [name]) : [work.cases]) {
+    const { status, runFolder } = await hostLevelCapture(paths, machine.host, createScratchFolder)({
+      label: work.isSplit ? `${label}: ${cases[0]}` : label,
+      cases,
+      captures: work.captures,
+      candidateExecutable: executable,
+      options,
+      hasTrees: work.hasTrees,
+    });
+    for (const row of readResults(runFolder).results) {
+      if (!row.passed)
+        machine.log(`${row.case}/${row.capture}: ${row.reason} (${row.difference})`);
+    }
+    const name = basename(runFolder);
+    cpSync(runFolder, join(folder, runsFolder, name), {
+      recursive: true,
+      filter: (path) => isTaken(relative(runFolder, path)),
+    });
+    rmSync(runFolder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    runs.push({ status, run: name });
   }
-  const name = basename(run.runFolder);
-  cpSync(run.runFolder, join(folder, runsFolder, name), {
-    recursive: true,
-    filter: (path) => {
-      const [top] = relative(run.runFolder, path).split(/[\\/]/);
-      return !leftBehind.includes(top!);
-    },
-  });
-  return { kind: "capture", status: run.status, run: name };
+  return { kind: "capture", app: await sha256File(executable), runs };
 }
 
 async function tests(
@@ -70,14 +80,8 @@ async function tests(
   { label }: RemoteRequest,
   { project, filter }: { readonly project: string; readonly filter: string | null },
 ): Promise<RemoteAnswer["result"]> {
-  const { paths, host } = machine;
-  const goalHost = new ProcessGoalHost(
-    paths,
-    host,
-    hostAttemptBuild(paths, host),
-    hostLevelCapture(paths, host, createScratchFolder),
-  );
-  const outcome = await goalHost.test({
+  const { paths } = machine;
+  const outcome = await goalHost(machine).test({
     label,
     source: paths.repositoryRoot,
     project,

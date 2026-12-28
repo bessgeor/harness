@@ -117,6 +117,8 @@ type Runs = {
   readonly folder: string;
   readonly app: string;
   readonly label: string;
+  /** The library counted when the app is a copy of the original, which a remote machine can make too. */
+  readonly countedLibrary?: string;
 };
 
 /**
@@ -141,6 +143,7 @@ export class CoverageService {
       folder: this.keptFolder(input, "original", sha256Text(JSON.stringify(original))),
       app: input.app,
       label: "coverage",
+      countedLibrary: goal.measure.library,
     };
     const manifest = readDocument(
       join(input.threadFolder, "inventory", "coverage-manifest.json"),
@@ -325,6 +328,7 @@ export class CoverageService {
           captures: null,
           candidateExecutable: join(runs.app, executable()),
           options,
+          ...counted(runs),
           ...(input.signal === undefined ? {} : { signal: input.signal }),
         });
         const matched = readMethodRuns(runFolder).filter((item) => due.includes(item.case));
@@ -360,8 +364,9 @@ export class CoverageService {
   private async saves(
     input: CoverageInput,
     suite: readonly PlannedCase[],
-    { folder, app, label }: Runs,
+    runs: Runs,
   ): Promise<Saves> {
+    const { folder, app, label } = runs;
     const characters = suite.filter((item) => !item.name.includes("@"));
     const key = sha256Lines(characters.map(caseSha256)).slice(0, 32);
     const path = join(folder, `saves-${key}.json`);
@@ -372,6 +377,7 @@ export class CoverageService {
       suite,
       executable: join(app, executable()),
       options: input.options,
+      ...counted(runs),
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     };
     mkdirSync(request.folder, { recursive: true });
@@ -487,6 +493,9 @@ export class CoverageService {
     return { report, reached };
   }
 }
+
+const counted = ({ countedLibrary }: Runs) =>
+  countedLibrary === undefined ? {} : { countedLibrary };
 
 /**
  * Every capture of the thread's runs with whether two runs of the original showed the same. One

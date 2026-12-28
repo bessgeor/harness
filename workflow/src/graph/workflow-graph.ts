@@ -50,7 +50,8 @@ export interface WorkflowSteps {
   /** How many cases a step captures at once: one per desktop lane. */
   readonly captureLanes: number;
   build(options: RunOptions, buildCandidate: boolean, signal?: AbortSignal): Promise<InputFingerprints>;
-  capture(context: StepContext, item: PlannedCase): Promise<StepOutcome>;
+  /** Captures a case; `waiting` are the planned ones after it that no step captured yet. */
+  capture(context: StepContext, item: PlannedCase, waiting?: readonly PlannedCase[]): Promise<StepOutcome>;
   compare(context: StepContext, capture: StepOutcome): Promise<StepOutcome>;
   triage(input: TriageInput, store: BaseStore): Promise<TriageSummary>;
   /** Captures the clusters only one case shows once more and drops those that do not come back. */

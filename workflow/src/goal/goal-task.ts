@@ -13,14 +13,17 @@ export function wholePlan(plan: GoalPlan): GoalPlan {
 const line = (text: string) => text.trim().replace(/\s+/g, " ");
 const items = (texts: readonly string[]) => texts.map(line).filter((text) => text.length > 0);
 
+/** The tests with these full names, as `dotnet test --filter` takes them. */
+export const testFilter = (names: readonly string[]): string =>
+  names.map((name) => `FullyQualifiedName=${name}`).join("|");
+
 /** The one command that shows a task is done: it runs the tests its plan names. */
 export function verifyCommand(tests: readonly PlannedTest[]): string {
   const projects = [...new Set(tests.map((test) => test.project))];
   return projects
     .map((project) => {
       const names = tests.filter((test) => test.project === project).map((test) => test.name);
-      const filter = names.map((name) => `FullyQualifiedName=${name}`).join("|");
-      return `dotnet test ${project} -c Release --filter "${filter}"`;
+      return `dotnet test ${project} -c Release --filter "${testFilter(names)}"`;
     })
     .join(" && ");
 }

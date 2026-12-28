@@ -3,9 +3,13 @@ import { join } from "node:path";
 import type { z } from "zod";
 import type { BaseStore } from "@langchain/langgraph-checkpoint";
 import type { Block } from "../blocks/block-lists.js";
-import { goalPrograms } from "../blocks/goal-blocks.js";
+import { requireGoalBlocks } from "../blocks/goal-blocks.js";
 import type { PlannedCase } from "../cases/case-plan.js";
-import { heldReason, type CoverageInput, type CoverageService } from "../coverage/coverage-service.js";
+import {
+  heldReason,
+  type CoverageInput,
+  type CoverageService,
+} from "../coverage/coverage-service.js";
 import { libraryFolder } from "../compiled-source.js";
 import { requireRecordedSource, requireSameSource } from "../diagnosis/candidate-source.js";
 import type { QuotaWaiter } from "../diagnosis/quota-waiter.js";
@@ -35,6 +39,7 @@ import {
 import { finishBlocks } from "./goal-block-runs.js";
 import { goalHistory, mayPrepare, plannedTests, tunedSize } from "./goal-history.js";
 import type { GoalHost } from "./goal-host.js";
+import { guardsNow } from "./guard-runs.js";
 import { runGoalJob, type GoalJobDependencies } from "./goal-jobs.js";
 import {
   goalJobInputPath,
@@ -177,13 +182,13 @@ export class GoalService {
    */
   async prepare(input: GoalPrepareInput): Promise<GoalUpdate> {
     const { threadId, options, signal } = input;
-    if (options.goal == null)
-      throw new Error("The goal stage ran in a thread without a goal.");
+    if (options.goal == null) throw new Error("The goal stage ran in a thread without a goal.");
     const settings = { ...options.goal, file: this.current(options.goal.file, GoalFileSchema) };
     const { file } = settings;
-    if (settings.coverage != null) return { goal: await this.cover(input, file, settings.coverage) };
+    if (settings.coverage != null)
+      return { goal: await this.cover(input, file, settings.coverage) };
     if (file.step === "discover") throw new Error(`The goal ${file.name} has nothing to cover.`);
-    goalPrograms(file, this.dependencies.blocks);
+    requireGoalBlocks(file, this.dependencies.blocks);
     await this.dependencies.host.prepare(file, signal);
     const first = input.accepted ?? (await this.firstAccepted(input));
     const start = startOf(file, settings.comparison == null ? "assess" : "cover");
@@ -265,14 +270,7 @@ export class GoalService {
       case "audit":
         return { goal: await this.audit(input, store) };
       case "test_baseline":
-        return {
-          goal: await testBaseline(
-            this.dependencies,
-            input,
-            join(this.folder(input.threadId), "baseline"),
-            plannedTests(await goalHistory(store, input.goal.goal.name)),
-          ),
-        };
+        return { goal: await this.baseline(input, store) };
       case "slice":
         return this.dependencies.engine(input, store);
       case "plan_step":
@@ -419,15 +417,32 @@ export class GoalService {
     return assessReport(goal.goal, commit, report, output);
   }
 
+  /** What the accepted source does before the thread's first step, which none may make worse. */
+  private async baseline(input: GoalInput, store: BaseStore): Promise<GoalState> {
+    const { goal } = input;
+    const folder = join(this.folder(input.threadId), "baseline");
+    const { starts, harm } = await guardsNow(this.dependencies, input, store, folder);
+    if (harm.length > 0) {
+      const reason = `a guard of the goal does not hold before any step: ${harm.join("\n")}`;
+      return { ...goal, status: "unmet", reason };
+    }
+    const planned = plannedTests(await goalHistory(store, goal.goal.name));
+    const tested = await testBaseline(this.dependencies, input, folder, planned);
+    return goal.goal.guards === undefined ? tested : { ...tested, guardStarts: starts };
+  }
+
   /**
-   * Runs the goal's own blocks and has an agent look for what the measure cannot see, before the
+   * Runs the goal's own blocks and guards and has an agent look for what the measure cannot see, before the
    * goal is called met.
    */
   private async audit(input: GoalInput, store: BaseStore): Promise<GoalState> {
     const { goal, threadId, options, signal } = input;
-    const found = await finishBlocks(this.dependencies, input, this.folder(threadId));
+    const folder = join(this.folder(threadId), "finish");
+    const { harm } = await guardsNow(this.dependencies, input, store, folder);
+    const blocked = await finishBlocks(this.dependencies, input, this.folder(threadId));
+    const found = [...harm, ...blocked];
     if (found.length > 0) {
-      const summary = "A block that the goal names for its end did not pass.";
+      const summary = "A block or a guard that the goal names did not pass at its end.";
       const audit = { verdict: "revise" as const, summary, findings: found };
       return { ...goal, audit, next: "assess" };
     }

@@ -36,6 +36,7 @@ import { laneDefinitions } from "./lanes/lane-settings.js";
 import { startAgentWithRider } from "./lanes/rider-dispatch.js";
 import { stopAppsUnder } from "./host/stray-apps.js";
 import { gitHubDesktop } from "./remote-desktop/host-remote-desktop.js";
+import { RoundDesktop } from "./remote-desktop/round-desktop.js";
 import { createScratchFolder } from "./host/scratch-folder.js";
 import { processBranchGit } from "./git/branch-git.js";
 import { headBranch, integrate } from "./git/integration.js";
@@ -96,10 +97,13 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
   const stepStore = new StepStore(paths.steps);
   const elsewhere = profile.remoteDesktop === undefined ? null
     : { desktop: gitHubDesktop(paths, profile.remoteDesktop.atOnce, now, log), log, isFree: (stop?: AbortSignal) => lanes.isFree(stop) };
-  const levelCapture = hostLevelCapture(paths, host, createScratchFolder, elsewhere);
+  // One look is enough for a round: it takes a free desktop case by case, as it always did.
+  const round = elsewhere === null ? null
+    : new RoundDesktop({ paths, desktop: elsewhere.desktop, isFree: (stop) => lanes.isFree(stop, 1), git: processBranchGit(repositoryRoot), now, log });
+  const levelCapture = hostLevelCapture(paths, host, createScratchFolder, elsewhere, round);
   const goalHost = new ProcessGoalHost(paths, host, hostAttemptBuild(paths, host), levelCapture, stopAppsUnder, elsewhere);
   const steps = new HostSteps(paths, host,
-    new CaptureStep({ paths, host, store: stepStore, log, now, createScratchFolder, changedInputs }),
+    new CaptureStep({ paths, host, store: stepStore, log, now, createScratchFolder, changedInputs, ...(round === null ? {} : { round }) }),
     new CompareStep({ paths, compare: pooledPictures(paths, host), store: stepStore, log, now, changedInputs }), stepStore, now, createScratchFolder, goalHost);
 
   // Diagnosis and repair share the model pools and the count of quota waits.
@@ -147,7 +151,7 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
     mkdirSync(folders.root, { recursive: true });
     discoveryCheckpointer = openCheckpointSaver(folders.checkpoints);
     const discovery = new RunnerDiscovery(composeDiscovery({
-      repositoryRoot, paths, folders, registry: registryPaths(repositoryRoot), git: processGit(repositoryRoot), host: hostDiscovery(paths, host, steps, createScratchFolder),
+      repositoryRoot, paths, folders, registry: registryPaths(repositoryRoot), git: processGit(repositoryRoot), host: hostDiscovery(paths, host, steps, createScratchFolder, round),
       agents, quota, createScratchFolder, checkpointer: discoveryCheckpointer, store, now, log,
     }), log, (threadId, pause) => recordThreadPause(paths.threadFolder(threadId), pause));
     const loop = new LoopService({

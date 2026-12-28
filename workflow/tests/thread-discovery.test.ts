@@ -35,8 +35,9 @@ test("the discovery thread takes the workflow thread as its baseline, the fixtur
   });
   const works = { ...options, goal: goalOptions };
   strictEqual(threadDiscoveryOptions("wf-1", works).goal, "plain-model");
-  const covers = { ...works, goal: { ...goalOptions, coverage: { name: "coverage" } as CoverageGoal } };
+  const covers = { ...works, goal: { ...goalOptions, coverage: { name: "coverage", measure: { library: "Model.dll" } } as CoverageGoal } };
   strictEqual(threadDiscoveryOptions("wf-1", covers).goal, "coverage", "it discovers for the goal that comes first");
+  strictEqual(threadDiscoveryOptions("wf-1", covers).countedLibrary, "Model.dll", "its candidate is a copy of the original");
   const { tuning: _none, ...older } = options;
   strictEqual("tuning" in threadDiscoveryOptions("wf-1", older), false);
 });

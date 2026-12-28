@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { QuotaWaiter } from "../src/diagnosis/quota-waiter.js";
+import type { PersonWish } from "../src/engine/goal-approval.js";
 import { defineGoal } from "../src/engine/intent-loop.js";
 import { answerQuestions, askedQuestions } from "../src/engine/person-questions.js";
 import { assignments, researchHandoff, researchQuestions } from "../src/engine/research-handoff.js";
@@ -13,6 +14,7 @@ import { fixtureGoal, type GoalReplies } from "./goal-fixtures.js";
 import {
   audit,
   auditFile,
+  decisionsFile,
   evidence,
   intent,
   intentFile,
@@ -69,7 +71,7 @@ async function goal(replies: GoalReplies = {}) {
     say: (answer: string) =>
       answerQuestions(records, [{ question: question.question, answer }], "2026-12-27"),
     asked: () => askedQuestions(records).map(({ question, answer }) => [question, answer]),
-    define: () =>
+    define: (wish: PersonWish | null = null) =>
       defineGoal(
         dependencies,
         {
@@ -82,6 +84,7 @@ async function goal(replies: GoalReplies = {}) {
           records,
         },
         new AbortController().signal,
+        wish,
       ),
   };
 }
@@ -196,4 +199,37 @@ test("a handoff keeps any question as it is written", () => {
   deepEqual(researchQuestions(text), asked);
   const read = assignments(researchHandoff(asked, [["stack"], ["stack", "domain"]]));
   deepEqual(read, { domain: ["Plain?"], stack: asked, pitfalls: [], similar: [] });
+});
+
+test("a person's wish may bring a question, and has to change something", async () => {
+  const isWish = (call: JobCall) => call.prompt.includes("What the person said");
+  let wishes = 0;
+  const run = await goal({
+    "goal-decide": (call, attempt) => {
+      if (!isWish(call)) return intentReplies["goal-decide"]!(call, attempt);
+      wishes++;
+      if (wishes === 1) return asks;
+      const read = (path: string) => readFileSync(join(call.workspace.folder, path), "utf8");
+      const more = wishes === 2 ? "" : "\nWithout the options.\n";
+      return leaves(call, { [decisionsFile]: read(decisionsFile) + more }, wrote());
+    },
+  });
+  await run.define();
+  const shown = { intent: run.read(intentFile), decisions: run.read(decisionsFile) };
+  const wish = { id: "0123456789ab", said: "Leave the options out.", ...shown };
+  const first = run.calls.length;
+  deepEqual((await run.define(wish)).questions, [question]);
+  deepEqual((await run.define(wish)).questions, [question]);
+  equal(run.calls.length, first + 1);
+  run.say("No, never.");
+  equal((await run.define(wish)).reason, null);
+  // The one that left everything as it was went back, and nothing was researched again.
+  deepEqual(run.kinds().slice(first), ["goal-decide", "goal-decide", "goal-decide"]);
+  match(run.calls[first + 1]!.prompt, /No, never\./);
+  match(run.calls[first + 2]!.prompt, /neither file differs/);
+  match(run.read(decisionsFile), /Without the options/);
+  deepEqual(run.phase(), ["decide", "done"]);
+  // Done once, it is not done again, and another wish is another piece of work.
+  equal((await run.define(wish)).reason, null);
+  equal(run.calls.length, first + 3);
 });

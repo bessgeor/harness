@@ -35,6 +35,17 @@ export type RemoteDesktopDependencies = {
   readonly log: (line: string) => void;
 };
 
+/** A run that a remote machine took, whose folder lies here among the others. */
+export type BroughtRun = { readonly status: 0 | 1 | 2; readonly runFolder: string };
+
+/** What a remote machine captured: in which environment, and with which second app. */
+export type RemoteCaptures = {
+  readonly environment: string;
+  /** The SHA-256 of the second app's executable. */
+  readonly app: string;
+  readonly runs: readonly BroughtRun[];
+};
+
 /** What the harness's part of a remote run is made of. */
 const harnessFolders = ["contracts", "parity", "workflow/src", "package-lock.json"];
 
@@ -60,8 +71,19 @@ export class RemoteDesktop {
   }
 
   /** A level capture with the app built from `commit`; the run's folder is brought here. */
-  async capture(request: LevelCaptureRequest, commit: string) {
-    const { options, cases, captures, label, signal } = request;
+  async capture(request: LevelCaptureRequest, commit: string): Promise<BroughtRun> {
+    return (await this.captures(request, commit)).runs[0]!;
+  }
+
+  /**
+   * The cases of a request in one run, or with `isSplit` in one of their own each, with the app
+   * built from `commit` or a counting copy of the original. The runs' folders are brought here.
+   */
+  async captures(
+    request: LevelCaptureRequest & { readonly isSplit?: boolean },
+    commit: string,
+  ): Promise<RemoteCaptures> {
+    const { options, cases, captures, label, signal, countedLibrary, isSplit = false } = request;
     const { repositoryRoot } = this.dependencies.paths;
     const caseFile = relative(repositoryRoot, options.caseFile).replaceAll("\\", "/");
     if (isAbsolute(caseFile) || caseFile.startsWith("../"))
@@ -74,18 +96,35 @@ export class RemoteDesktop {
       hasOverlay: options.settingsOverlay !== null,
       threshold: options.threshold,
       isOriginalStored: options.canonicalCache !== null,
+      app:
+        countedLibrary === undefined
+          ? { kind: "built" }
+          : { kind: "counting", library: countedLibrary },
+      hasTrees: request.hasTrees === true,
+      isSplit,
     };
     const files = { [caseFile]: readFileSync(options.caseFile, "utf8") };
     return this.work(label, work, commit, files, signal, ({ result, environment }, folder) => {
       if (result.kind !== "capture") throw new RemoteFailure(`${label}: the answer is of no capture`);
-      const brought = join(folder, runsFolder, result.run);
-      const missing = captureOutputs.filter((name) => !existsSync(join(brought, name)));
-      if (missing.length > 0) throw new RemoteFailure(`${label}: ${missing.join(", ")} is missing`);
-      const runFolder = join(repositoryRoot, "out", "runs", result.run);
-      if (existsSync(runFolder)) throw new RemoteFailure(`${label}: ${runFolder} exists already`);
-      noteMachine(brought, environment);
-      renameSync(brought, runFolder);
-      return { status: result.status as 0 | 1 | 2, runFolder };
+      const expected = isSplit ? cases.length : 1;
+      if (result.runs.length !== expected)
+        throw new RemoteFailure(`${label}: ${result.runs.length} runs came for ${expected}`);
+      const runs = result.runs.map(({ status, run }) => {
+        const brought = join(folder, runsFolder, run);
+        const missing = captureOutputs.filter((name) => !existsSync(join(brought, name)));
+        if (missing.length > 0)
+          throw new RemoteFailure(`${label}: ${missing.join(", ")} is missing`);
+        const runFolder = join(repositoryRoot, "out", "runs", run);
+        if (existsSync(runFolder)) throw new RemoteFailure(`${label}: ${runFolder} exists already`);
+        return { status: status as 0 | 1 | 2, brought, runFolder };
+      });
+      // Only a whole answer leaves anything here.
+      for (const { brought, runFolder } of runs) {
+        noteMachine(brought, environment);
+        renameSync(brought, runFolder);
+      }
+      const taken = runs.map(({ status, runFolder }) => ({ status, runFolder }));
+      return { environment, app: result.app, runs: taken };
     });
   }
 

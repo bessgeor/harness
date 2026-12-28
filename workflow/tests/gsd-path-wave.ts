@@ -7,6 +7,8 @@ import { QuotaWaiter } from "../src/diagnosis/quota-waiter.js";
 import { captureNames } from "../src/cases/case-plan.js";
 import { readBlocks } from "../src/blocks/block-lists.js";
 import type { GoalBlocks } from "../src/blocks/goal-blocks.js";
+import type { GuardStarts } from "../src/goal/guard-runs.js";
+import type { Guard } from "../src/goal/guards.js";
 import { gitVariables } from "../src/engine/git-variables.js";
 import type { TaskRequest } from "../src/engine/task-desk.js";
 import { taskBuilder, type Wave } from "../src/engine/task-work.js";
@@ -50,6 +52,8 @@ export type WaveScripts = {
   readonly blocks?: (project: string) => void;
   /** Those that the goal names. */
   readonly named?: GoalBlocks;
+  /** What the goal protects, and what its guards counted at the start. */
+  readonly guards?: { readonly named: readonly Guard[]; readonly starts: GuardStarts };
 };
 
 /** The rounds of a wave's tasks over a scratch repository, with scripted agents and host. */
@@ -57,7 +61,11 @@ export async function wave(replies: GoalReplies = {}, scripts: WaveScripts = {})
   const sources = repository();
   scripts.blocks?.(sources);
   const goalFile =
-    scripts.named === undefined ? fixtureGoal : { ...fixtureGoal, blocks: scripts.named };
+    {
+      ...fixtureGoal,
+      ...(scripts.named === undefined ? {} : { blocks: scripts.named }),
+      ...(scripts.guards === undefined ? {} : { guards: [...scripts.guards.named] }),
+    };
   const git = (...args: string[]) =>
     execFileSync("git", ["-C", sources, ...args], { encoding: "utf8" }).trim();
   git("add", "-A");
@@ -130,6 +138,7 @@ export async function wave(replies: GoalReplies = {}, scripts: WaveScripts = {})
       goal: goalFile, status: "working", reason: null, next: "assess", waiting: null,
       spentMs: 0, assessment, first: assessment, audit: null, auditRecords: [], step: null,
       steps: [], testBaseline: {}, savesBaseline: null,
+      ...(scripts.guards === undefined ? {} : { guardStarts: scripts.guards.starts }),
     } satisfies GoalState,
     sizeLimit: 400,
     planOf: (task: string) => scripts.plans?.[task] ?? goalPlan(),

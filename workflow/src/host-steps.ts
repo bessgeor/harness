@@ -90,8 +90,8 @@ export class HostSteps implements WorkflowSteps {
       if (status !== 0) throw new SetupError(`The ${project} build failed (exit ${status}).`);
     }
   }
-  capture(context: StepContext, item: PlannedCase): Promise<StepOutcome> {
-    return this.captureStep.run(context, item);
+  capture(context: StepContext, item: PlannedCase, waiting: readonly PlannedCase[] = []): Promise<StepOutcome> {
+    return this.captureStep.run(context, item, waiting);
   }
 
   compare(context: StepContext, capture: StepOutcome): Promise<StepOutcome> {

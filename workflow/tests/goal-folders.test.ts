@@ -8,6 +8,7 @@ import {
   approvalGap,
   engineProject,
   personRequest,
+  refuseWish,
 } from "../src/engine/goal-approval.js";
 import { answerQuestions, askQuestions } from "../src/engine/person-questions.js";
 import { processBranchGit } from "../src/git/branch-git.js";
@@ -109,12 +110,14 @@ test("a goal of the engine stays with the loop, which leaves it out while a pers
       at: "2026-12-28T12:00:00.000Z",
     });
   equal(folders.goalsForLoop(paths)[0], "other");
+  // A wish is work for the engine, as a consent is.
   said(false);
+  equal(folders.goalsForLoop(paths)[0], "model");
+  refuseWish(place, "It cannot be done.");
   equal(folders.goalsForLoop(paths)[0], "other");
   said(true);
   equal(folders.goalsForLoop(paths)[0], "model");
   // What a person has not seen yet is for the engine to ask about.
-  said(false);
   writeFileSync(join(written, "intent/INTENT.md"), "Another.");
   equal(folders.goalsForLoop(paths)[0], "model");
 });

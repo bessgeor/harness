@@ -6,7 +6,12 @@ import { test } from "node:test";
 import { processBranchGit } from "../src/git/branch-git.js";
 import { Worktrees } from "../src/git/worktrees.js";
 import type { GoalDependencies } from "../src/goal/goal-service.js";
-import type { CoverageGoal, ModelMeasure, SourceGoal } from "../src/goal/goal-file.js";
+import {
+  SourceGoalSchema,
+  type CoverageGoal,
+  type ModelMeasure,
+  type SourceGoal,
+} from "../src/goal/goal-file.js";
 import type { CoverageOutcome } from "../src/coverage/coverage-report.js";
 import { listRecords } from "../src/evals/eval-record.js";
 import { goalHistory, tunedSize } from "../src/goal/goal-history.js";
@@ -20,7 +25,7 @@ import type { GoalDocument } from "../src/goal/goal-report.js";
 import type { GoalOutcome } from "../src/loop/outcome.js";
 import type { GoalOptions } from "../src/options/run-options.js";
 import { sha256Text } from "../src/steps/fingerprint.js";
-import { addBlock, blockHead, refusing } from "./block-fixtures.js";
+import { addBlock, blockHead, counting, refusing } from "./block-fixtures.js";
 import { repository, scratch } from "./diagnosis-fixtures.js";
 import {
   diagnosisHarness,
@@ -492,7 +497,7 @@ test("a step without a test its plan names goes back, and a later step has to ke
   match(second!.reason!, /Windows\.csproj did not run and pass.*Windows\.Inner\+Tests\.Saves/);
   const prompts = (kind: string) =>
     run.agents.calls.filter((call) => call.kind === kind).map((call) => call.prompt);
-  match(prompts("goal-dev")[1]!, /did not run and pass, and the task or an accepted one/);
+  match(prompts("goal-dev")[1]!, /did not run and pass, and the task, an accepted one/);
   for (const prompt of [prompts("goal-plan")[1]!, prompts("goal-dev")[2]!])
     match(prompt, /have to stay and to pass under their names: .*Windows\.Inner\+Tests\.Saves/);
   const task = readFileSync(join(run.root, "threads", run.threadId(), "goal", "goal-1-task.md"));
@@ -757,6 +762,74 @@ test("a goal is not met while a block for its end finds something, and no audit 
   equal(await done.start(), 1, done.lines.join("\n"));
   equal(done.goal().status, "met");
   equal(done.kinds().at(-1), "goal-audit");
+});
+
+/** A goal that may not get more of the word, as `words` counts it in the changed file. */
+const guarded = (word: string, taken: "task" | "wave" | "finish") => {
+  const check = { block: "words", measure: { word }, number: "words.found", better: "less" };
+  const guard = { name: "words", about: "Few words.", why: "Moved code repeats them.", check, taken };
+  return SourceGoalSchema.parse({ ...fixtureGoal, guards: [guard] });
+};
+const words = (project: string) => addBlock(project, "words", "measure", counting(manager));
+
+test("a change that makes a guard's number worse goes back with both numbers, and every job knows the guard", async () => {
+  for (const taken of ["task", "wave"] as const) {
+    const run = goalHarness({
+      blocks: words,
+      options: { file: guarded("extra", taken) },
+      replies: saying("extra extra", "good"),
+    });
+    equal(await run.start(), 1, run.lines.join("\n"));
+    equal(run.goal().status, "met");
+    deepStrictEqual([run.goal().steps[0]!.outcome, run.goal().steps[0]!.rounds], ["promoted", 2]);
+    const [first, second] = run.agents.calls.filter((call) => call.kind === "goal-dev");
+    match(first!.prompt, /- words: Few words\. \(Moved code repeats them\.\)/);
+    match(second!.prompt, /DID NOT PASS: guard /);
+    match(second!.prompt, /it was 0 at the goal's start, and it is 2 now; less is better/);
+    match(second!.prompt, /- The word is there, 2\./);
+    // A task's guards are counted before its review, those of the whole after it.
+    const reviews = run.kinds().filter((kind) => kind === "goal-review").length;
+    equal(reviews, taken === "task" ? 1 : 2);
+    equal(run.goalHost!.tests.filter((item) => item.desktop).length, 2, "the baseline and the last");
+  }
+});
+
+test("a guard for the goal's end keeps it unmet, also in a later thread, whose start is worse", async () => {
+  const file = guarded("extra", "finish");
+  const scenario = { blocks: words, options: { file, steps: 1 } };
+  const run = goalHarness({ ...scenario, replies: saying("extra") });
+  equal(await run.start(), 1, run.lines.join("\n"));
+  deepStrictEqual([run.goal().status, run.goal().steps[0]!.outcome], ["unmet", "promoted"]);
+  match(run.goal().audit![0]!, /^words, Few words\.: it was 0 at the goal's start, and it is 1 now/);
+  equal(run.kinds().includes("goal-audit"), false);
+
+  const [kept] = await run.store.search(["goal-guard", "plain-model"]);
+  equal(kept!.value.value, 0);
+  const later = goalHarness({ ...scenario, replies: saying("good") });
+  await later.store.put(kept!.namespace, kept!.key, { value: -1, commit: "c" });
+  equal(await later.start(), 1, later.lines.join("\n"));
+  deepStrictEqual([later.goal().status, later.kinds()], ["unmet", []]);
+  match(later.goal().reason, /a guard of the goal does not hold before any step: words/);
+});
+
+test("a guard's test has to be there from the start and in every step", async () => {
+  const check = { project: "tests/Unit.csproj", test: "Unit.Speed.Starts" };
+  const guard = { name: "speed", about: "It starts.", why: "Moved code.", check, taken: "task" };
+  const file = SourceGoalSchema.parse({ ...fixtureGoal, guards: [guard] });
+  const lacking = goalHarness({ options: { file } });
+  equal(await lacking.start(), 1, lacking.lines.join("\n"));
+  deepStrictEqual(lacking.kinds(), []);
+  match(lacking.goal().reason, /before any step.*\n?.*Unit\.Speed\.Starts/);
+
+  const run = goalHarness({
+    options: { file },
+    script: { test: (_request, n) => passedTests(3, ...(n === 3 ? [] : [check.test])) },
+    replies: saying("early", "good"),
+  });
+  equal(await run.start(), 1, run.lines.join("\n"));
+  deepStrictEqual([run.goal().steps[0]!.outcome, run.goal().steps[0]!.rounds], ["promoted", 2], run.goal().steps[0]!.reason ?? "");
+  const [, second] = run.agents.calls.filter((call) => call.kind === "goal-dev");
+  match(second!.prompt, /or a guard names them: Unit\.Speed\.Starts/);
 });
 
 test("a block that breaks stops the thread, which goes on once it is repaired", async () => {
