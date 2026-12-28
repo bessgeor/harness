@@ -31,6 +31,7 @@ type NamingGoal = {
   readonly name: string;
   readonly areas: readonly string[];
   readonly blocks?: GoalBlocks | undefined;
+  readonly measure: { readonly tool: string };
   readonly guards?: readonly Guard[] | undefined;
 };
 
@@ -77,14 +78,18 @@ function requireOutOfReach({ name, areas }: NamingGoal): void {
 /**
  * The blocks of packs and of the project that run at each place of a goal beside the standard ones.
  * A name that is unknown or for another place, a place whose standard block is left out, and steps
- * that could change the blocks that judge them are setup errors. `read` is only asked when the goal
- * names blocks.
+ * that could change the blocks that judge or measure them are setup errors. `read` is only asked
+ * when the goal names blocks, or is measured by one.
  */
 export function goalPrograms(
   goal: NamingGoal,
   read: () => ReadonlyMap<string, Block>,
 ): Readonly<Record<GoalPlace, readonly ProgramBlock[]>> {
-  const blocks: ReadonlyMap<string, Block> = goal.blocks === undefined ? new Map() : read();
+  // The harness has a check of a compiled library of its own, which no list has to name.
+  const isOwnMeasure = goal.measure.tool !== "model-closure";
+  const blocks: ReadonlyMap<string, Block> =
+    goal.blocks === undefined && !isOwnMeasure ? new Map() : read();
+  if (isOwnMeasure) blockFor(blocks, goal.measure.tool, "measure");
   const at = (place: GoalPlace) => programsAt(goal, place, blocks);
   const programs = {
     "build-task": at("build-task"),
@@ -92,7 +97,8 @@ export function goalPrograms(
     "close-wave": at("close-wave"),
     finish: at("finish"),
   };
-  if (Object.values(programs).some((given) => given.length > 0)) requireOutOfReach(goal);
+  const hasPrograms = isOwnMeasure || Object.values(programs).some((given) => given.length > 0);
+  if (hasPrograms) requireOutOfReach(goal);
   return programs;
 }
 

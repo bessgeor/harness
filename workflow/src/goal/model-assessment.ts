@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { SourceGoal } from "./goal-file.js";
+import { isModelMeasure, type SourceGoal } from "./goal-file.js";
 
 /** The report of `Parity.ModelClosure`. */
 export const ClosureReportSchema = z.object({
@@ -34,9 +34,20 @@ export const ClosureReportSchema = z.object({
 });
 export type ClosureReport = z.infer<typeof ClosureReportSchema>;
 
-/** How far a built source is from the goal, as its compiled code shows. */
+/** The report of any other block for `measure`: each use that is left, and what it lies in. */
+export const UsesReportSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  uses: z.array(z.strictObject({ in: z.string().min(1), says: z.string().min(1) })),
+});
+export type UsesReport = z.infer<typeof UsesReportSchema>;
+
+export type MeasureReport = ClosureReport | UsesReport;
+
+/** How far a built source is from the goal, as its measure shows. */
 export type ModelAssessment = {
   readonly commit: string;
+  /** Whether a block other than the check of a compiled library measured it; its places are types. */
+  readonly isPlain?: true;
   /** Forbidden uses in the types the root depends on. */
   readonly uses: number;
   readonly types: number;
@@ -54,23 +65,38 @@ export type ModelAssessment = {
   readonly report: string;
 };
 
+/** How often each name is there, the most first. */
+function counted(names: readonly string[]): ModelAssessment["byType"] {
+  const counts = new Map<string, number>();
+  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return [...counts]
+    .map(([type, uses]) => ({ type, uses }))
+    .sort((left, right) => right.uses - left.uses || (left.type < right.type ? -1 : 1));
+}
+
 export function assessReport(
   goal: SourceGoal,
   commit: string,
-  report: ClosureReport,
+  report: MeasureReport,
   path: string,
 ): ModelAssessment {
-  const counts = new Map<string, number>();
-  for (const { type } of report.findings) counts.set(type, (counts.get(type) ?? 0) + 1);
+  const { measure } = goal;
+  if ("uses" in report) {
+    if (isModelMeasure(measure)) throw new Error(`${goal.name} is measured on its library.`);
+    const byType = counted(report.uses.map((use) => use.in));
+    return {
+      commit, isPlain: true, uses: report.uses.length, types: byType.length, targetFramework: "",
+      onTarget: true, byType, implementers: [], report: path,
+    };
+  }
+  if (!isModelMeasure(measure)) throw new Error(`${goal.name} is not measured on a library.`);
   return {
     commit,
     uses: report.findings.length,
     types: report.types.length,
     targetFramework: report.targetFramework,
-    onTarget: report.targetFramework.startsWith(goal.measure.targetFramework),
-    byType: [...counts]
-      .map(([type, uses]) => ({ type, uses }))
-      .sort((left, right) => right.uses - left.uses || (left.type < right.type ? -1 : 1)),
+    onTarget: report.targetFramework.startsWith(measure.targetFramework),
+    byType: counted(report.findings.map(({ type }) => type)),
     implementers: report.implementers.map((item) => `${item.type} (${item.implements})`),
     report: path,
   };
@@ -85,6 +111,7 @@ export function remaining(assessment: ModelAssessment): number {
 }
 
 export function describeAssessment(assessment: ModelAssessment): string {
+  if (assessment.isPlain) return `${assessment.uses} uses left in ${assessment.types} places`;
   return (
     `${assessment.uses} forbidden uses in ${assessment.byType.length} of ${assessment.types} ` +
     "types, " +
@@ -104,10 +131,14 @@ export function noProgress(
       "framework"
     );
   }
+  if (after.isPlain && after.uses > before.uses)
+    return `the measure counts ${after.uses} uses, more than the ${before.uses} before`;
   if (after.uses > before.uses) {
     return `the model has ${after.uses} forbidden uses, more than the ${before.uses} before`;
   }
   if (preparatory || remaining(before) === 0 || remaining(after) < remaining(before)) return null;
+  if (after.isPlain)
+    return `the measure still counts ${after.uses} uses, as before, and the task is not preparatory`;
   return (
     `the model still has ${after.uses} forbidden uses, as before, and the task is not ` +
     "preparatory"

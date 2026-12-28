@@ -10,7 +10,7 @@ import { z } from "zod";
 import { countedLibrary } from "../coverage/coverage-goal.js";
 import { noRemotePlace } from "../remote-desktop/remote-request.js";
 import type { RoundDesktop } from "../remote-desktop/round-desktop.js";
-import { adapter } from "../adapter.js";
+import { adapter, originalApp } from "../adapter.js";
 import { appOptions } from "./app-options.js";
 import { listFiles, sha256File } from "./fingerprint.js";
 import { captureInputs, changedInputs } from "./input-fingerprints.js";
@@ -51,7 +51,7 @@ export type CaptureSelection = { readonly cases: readonly string[]; readonly cap
 export function captureArguments(
   paths: WorkflowPaths, options: RunOptions, selection: CaptureSelection, runFolderFile: string, candidateExecutable: string | null = null, uiTrees = false,
 ): string[] {
-  const args = [join(paths.captureTools, "Parity.Capture.dll"), ...appOptions,
+  const args = [join(paths.captureTools, "Parity.Capture.dll"), ...appOptions(),
     "--case", selection.cases.join(","), "--case-file", options.caseFile, "--repo-root", paths.repositoryRoot, "--run-folder-file", runFolderFile];
   if (candidateExecutable !== null) args.push("--candidate-exe", candidateExecutable);
   if (selection.captures !== null) args.push("--capture", selection.captures.join(","));
@@ -236,7 +236,7 @@ export class CaptureStep {
     }
     const request = {
       label: `capture ${items.length} cases from ${item.name}`, cases: items.map(({ name }) => name), captures: item.captureFilter,
-      candidateExecutable: join(this.dependencies.paths.candidateApp, adapter.executable), options, hasTrees: true, isSplit: true,
+      candidateExecutable: join(this.dependencies.paths.candidateApp, originalApp().executable), options, hasTrees: true, isSplit: true,
       ...(library === null ? {} : { countedLibrary: library }), ...(signal === undefined ? {} : { signal }),
     };
     const taken = context.fingerprints.remoteEnvironment === undefined ? await round.capture(request) : await round.captureThere(request);
@@ -276,7 +276,7 @@ export async function readEnvironmentFingerprint(
       const file = join(scratch.path, `environment-${index}.txt`);
       const exit = await host.run({
         resource: "cpu", lane, label: host.lanes.length === 1 ? label : `${label} on ${lane}`, command: "dotnet",
-        args: [join(paths.captureTools, "Parity.Capture.dll"), ...appOptions, "--environment-fingerprint-file", file], ...(signal === undefined ? {} : { signal }),
+        args: [join(paths.captureTools, "Parity.Capture.dll"), ...appOptions(), "--environment-fingerprint-file", file], ...(signal === undefined ? {} : { signal }),
       });
       if (exit !== 0 || !existsSync(file)) throw new SetupError(`The capture runner could not fingerprint the environment of desktop lane ${lane} (exit ${exit}).`);
       const fingerprint = readFileSync(file, "utf8").trim();

@@ -6,12 +6,13 @@ import type { JobKind } from "../src/agents/agent-job.js";
 import {
   CoverageGoalSchema,
   goalsFolder,
+  isModelMeasure,
   SourceGoalSchema,
   type CoverageGoal,
   type SourceGoal,
 } from "../src/goal/goal-file.js";
 import type {
-  ClosureRequest,
+  GoalMeasureRequest,
   GoalHost,
   StepPlace,
   TestOutcome,
@@ -204,7 +205,9 @@ export class FakeGoalHost implements GoalHost {
     return this.script.place?.(this.places.length) ?? "here";
   }
 
-  async closure(request: ClosureRequest): Promise<ClosureReport | string> {
+  async measure(request: GoalMeasureRequest): Promise<ClosureReport | string> {
+    const { measure } = request.goal;
+    if (!isModelMeasure(measure)) throw new Error("this host measures a library");
     this.closures.push(request.label);
     const built = this.widening.builds.find((build) => join(build.output, "bin") === request.app);
     // The candidate the thread captured has no build of the widening's.
@@ -213,11 +216,11 @@ export class FakeGoalHost implements GoalHost {
       name,
       text: readFileSync(join(core, name), "utf8"),
     }));
-    const [forbidden] = request.goal.measure.forbiddenNamespaces;
+    const [forbidden] = measure.forbiddenNamespaces;
     const word = new RegExp(forbidden!.split(".").at(-1)!, "g");
     const report: ClosureReport = {
       schemaVersion: 1,
-      root: request.goal.measure.root,
+      root: measure.root,
       assemblies: ["Core"],
       types: files.map((file) => file.name),
       targetFramework: files.some((file) => file.text.includes("netstandard"))

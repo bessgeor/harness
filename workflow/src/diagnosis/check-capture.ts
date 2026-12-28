@@ -3,7 +3,7 @@ import type { HostRunner } from "../host/host-runner.js";
 import type { ScratchFolder } from "../host/scratch-folder.js";
 import type { RunOptions } from "../options/run-options.js";
 import type { WorkflowPaths } from "../paths.js";
-import { adapter } from "../adapter.js";
+import { adapter, originalApp } from "../adapter.js";
 import type { RoundDesktop } from "../remote-desktop/round-desktop.js";
 import { hostLevelCapture } from "../widening/level-capture.js";
 
@@ -25,5 +25,5 @@ export type CheckCapture = (request: CheckCaptureRequest) => Promise<{ readonly 
  */
 export function hostCheckCapture(paths: WorkflowPaths, host: HostRunner, createScratchFolder: (prefix: string, parent?: string) => ScratchFolder, round: RoundDesktop | null = null): CheckCapture {
   const capture = hostLevelCapture(paths, host, createScratchFolder, null, round);
-  return (request) => capture({ ...request, label: "diagnosis check capture", candidateExecutable: join(paths.candidateApp, adapter.executable) });
+  return (request) => capture({ ...request, label: "diagnosis check capture", candidateExecutable: join(paths.candidateApp, originalApp().executable) });
 }

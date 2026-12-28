@@ -1,9 +1,9 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { readDocument } from "../steps/read-document.js";
-import type { CoverageGoal, GoalFile, SourceGoal } from "./goal-file.js";
+import { isModelMeasure, type CoverageGoal, type GoalFile, type SourceGoal } from "./goal-file.js";
 import { GoalRecordSchema, goalRecordPath, goalSha256, readGoals } from "./met-goal.js";
-import { assessReport, remaining, type ClosureReport } from "./model-assessment.js";
+import { assessReport, remaining, type MeasureReport } from "./model-assessment.js";
 
 /** The goals the repository records as met, and what is wrong with a record. */
 export type Guarded = {
@@ -40,23 +40,26 @@ export function readGuarded(repositoryRoot: string): Guarded {
 const shown = 20;
 
 /** What a build does against the met goal, or null when it keeps it. */
-export function brokenGoal(goal: SourceGoal, report: ClosureReport): string | null {
+export function brokenGoal(goal: SourceGoal, report: MeasureReport): string | null {
   const assessment = assessReport(goal, "", report, "");
   if (remaining(assessment) === 0) return null;
-  const { findings } = report;
-  const lines = findings
-    .slice(0, shown)
-    .map(({ type, member, kind, target }) => `  ${type}.${member}: ${kind} ${target}`);
+  const { measure } = goal;
+  const uses =
+    "uses" in report
+      ? report.uses.map((use) => `${use.in}: ${use.says}`)
+      : report.findings.map(
+          ({ type, member, kind, target }) => `${type}.${member}: ${kind} ${target}`,
+        );
   return [
     `The goal ${goal.name} was met, and this change breaks it: ${goal.title}.`,
-    ...(assessment.onTarget
+    ...(assessment.onTarget || !isModelMeasure(measure)
       ? []
       : [
-          `  ${goal.measure.assembly} targets ${report.targetFramework || "nothing"}, ` +
-            `not ${goal.measure.targetFramework}`,
+          `  ${measure.assembly} targets ${assessment.targetFramework || "nothing"}, ` +
+            `not ${measure.targetFramework}`,
         ]),
-    ...lines,
-    ...(findings.length > shown ? [`  and ${findings.length - shown} more`] : []),
+    ...uses.slice(0, shown).map((use) => `  ${use}`),
+    ...(uses.length > shown ? [`  and ${uses.length - shown} more`] : []),
   ].join("\n");
 }
 
@@ -66,7 +69,7 @@ export function brokenGoal(goal: SourceGoal, report: ClosureReport): string | nu
  */
 export async function checkGuarded(
   repositoryRoot: string,
-  closure: (goal: SourceGoal) => ClosureReport | Promise<ClosureReport>,
+  closure: (goal: SourceGoal) => MeasureReport | Promise<MeasureReport>,
   brokenWays: (goal: CoverageGoal) => string | null,
 ): Promise<{ readonly kept: readonly string[]; readonly problems: readonly string[] }> {
   const { goals, problems } = readGuarded(repositoryRoot);

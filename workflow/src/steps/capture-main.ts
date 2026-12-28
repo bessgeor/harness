@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { harnessRoot } from "../harness-root.js";
+import { readAtStart } from "../host/setup-exit.js";
 import { projectRoot } from "../project-root.js";
 import { appOptions } from "./app-options.js";
 
@@ -11,7 +12,7 @@ const run = spawnSync(
   "dotnet",
   [
     ...["run", "--project", project, "-c", "Release", "--"],
-    ...appOptions,
+    ...readAtStart(appOptions),
     ...["--repo-root", projectRoot],
     ...process.argv.slice(2),
   ],

@@ -1,6 +1,6 @@
 import type { ReviewOutput } from "../repair/review.js";
 import { authorRules, reviewerRules, type ReviewRule } from "../repair/review-rules.js";
-import type { SourceGoal } from "./goal-file.js";
+import { isModelMeasure, type SourceGoal } from "./goal-file.js";
 import { sizeTolerance } from "./goal-guard.js";
 import type { GoalHistoryEntry } from "./goal-history.js";
 import { maximumPlannedTests, type GoalPlan } from "./goal-schemas.js";
@@ -9,7 +9,7 @@ import { sentenceId, taskFile } from "./goal-task.js";
 import { guardLines } from "./guards.js";
 import { describeAssessment, type ModelAssessment } from "./model-assessment.js";
 import { describeStyle } from "./style-report.js";
-import { adapter } from "../adapter.js";
+import { adapter, hasOriginal } from "../adapter.js";
 import { app } from "../app-text.js";
 
 /** Bumped when a prompt changes, so records of different prompts are told apart. */
@@ -56,18 +56,37 @@ export function situation(goal: SourceGoal, version = goalPromptVersion): string
   ];
 }
 
+/** Where a source stands by the measure of a block other than the check of a library. */
+function plainlyMeasured(
+  use: string,
+  assessment: ModelAssessment,
+  paths: GoalJobPaths,
+): string[] {
+  const places = assessment.byType.slice(0, 30).map((item) => `${item.type} ${item.uses}`);
+  return [
+    "",
+    "WHERE THE SOURCE STANDS (measured, not claimed):",
+    describeAssessment(assessment),
+    `A use is ${use}`,
+    `${paths.context}/model.json lists every use.`,
+    `The places with the most uses: ${places.join(", ") || "none"}.`,
+  ];
+}
+
 export function measured(
   goal: SourceGoal,
   assessment: ModelAssessment,
   paths: GoalJobPaths,
 ): string[] {
+  const { measure } = goal;
+  if (!isModelMeasure(measure)) return plainlyMeasured(measure.use, assessment, paths);
   return [
     "",
     "WHERE THE COMPILED CODE STANDS (measured, not claimed):",
     describeAssessment(assessment),
-    `A use is a member of a type that ${goal.measure.root} depends on, directly or through ` +
+    `A use is a member of a type that ${measure.root} depends on, directly or through ` +
       "others, that names a type of",
-    `${goal.measure.forbiddenNamespaces.join(", ")}, or holds markup or such a name in a ` +
+    `${measure.forbiddenNamespaces.join(", ")}, or holds markup or such a name in a ` +
       `string. ${paths.context}/model.json lists every use.`,
     "What could bring such a type in without naming it is a use, too: a value taken in as object, " +
       "dynamic or another",
@@ -259,8 +278,10 @@ export function developPrompt(
     "- You cannot build or run anything. The loop builds the app, measures the compiled code " +
       "and runs the tests after you, and gives",
     "  you the errors. So check names, callers and usings with a search before you finish.",
-    `- The language is the C# of the project files: look at ${adapter.libraryProject} and at ` +
-      "the code around your change.",
+    hasOriginal(adapter)
+      ? `- The language is the C# of the project files: look at ${adapter.libraryProject} and at ` +
+        "the code around your change."
+      : "- Write in the language and the style of the code around your change.",
     "- Behaviour stays the same, down to the order and format of what is saved.",
     "- Keep the tests: adapt those the change moves things for, and add tests for new " +
       "classes that hold logic. None may be dropped,",
@@ -278,8 +299,10 @@ export function developPrompt(
           "  A full run of all tests is triggered later in the process, so you need not start all " +
             "of them.",
         ]),
-    "- Do not get around the measure: no XML behind interfaces, delegates, reflection or " +
-      "strings the model uses.",
+    isModelMeasure(goal.measure)
+      ? "- Do not get around the measure: no XML behind interfaces, delegates, reflection or " +
+        "strings the model uses."
+      : "- Do not get around the measure: what it counts may not stay in a form that it misses.",
     ...authorRules(rules),
     "",
     'Answer "changed" with a summary of the whole step, or "stuck" with the reason when the ' +
@@ -333,9 +356,16 @@ export function goalReviewPrompt(brief: ReviewBrief, paths: GoalJobPaths): strin
       "whether it goes on to the comparison with the",
     `released app. Read the changed source in ${paths.source} (read only), not only the ` +
       "diff, and check:",
-    "- Does it do the task, and bring the goal closer in fact and not only in the measure? " +
-      "XML behind an interface, a delegate,",
-    "  reflection, strings or a renamed copy is no progress.",
+    ...(isModelMeasure(goal.measure)
+      ? [
+          "- Does it do the task, and bring the goal closer in fact and not only in the measure? " +
+            "XML behind an interface, a delegate,",
+          "  reflection, strings or a renamed copy is no progress.",
+        ]
+      : [
+          "- Does it do the task, and bring the goal closer in fact and not only in the measure? " +
+            "What the measure counts, kept in a form that it misses, is no progress.",
+        ]),
     "- Can it change what is loaded, saved, calculated or shown, in any case the test " +
       "characters may not have?",
     "- Is every point under Acceptance criteria true in the code, and do the tests under " +
@@ -382,20 +412,24 @@ export function auditPrompt(
     ...situation(goal),
     ...measured(goal, assessment, paths),
     "",
-    "The compiled code meets the goal's measure. Before the goal is called met, find what " +
+    `${isModelMeasure(goal.measure) ? "The compiled code" : "The source"} meets the goal's measure. Before the goal is called met, find what ` +
       "the measure cannot see. Read the source in",
     `${paths.source} (read only):`,
-    "- Does the model, or anything it depends on, still read or write XML in another way: an " +
-      "interface or delegate it calls, an object",
-    "  it passes on, text it builds or takes apart, reflection, a copy of an XML class, " +
-      "names of elements it hands to a loader?",
+    ...(isModelMeasure(goal.measure)
+      ? [
+          "- Does the model, or anything it depends on, still read or write XML in another way: an " +
+            "interface or delegate it calls, an object",
+          "  it passes on, text it builds or takes apart, reflection, a copy of an XML class, " +
+            "names of elements it hands to a loader?",
+        ]
+      : ["- Is what the measure counts still there in a form that it does not count?"]),
     "- Is a sentence of the goal not true?",
     "- Were rules or data moved out of the model that belong to it?",
     'Answer "approve" when every sentence of the goal is true, or "revise" with findings ' +
       "that name the file, the member and what is wrong.",
     "The preferences are no part of this decision.",
     "",
-    "For the summary, files of the library that are longer than preferred:",
+    `For the summary, files${isModelMeasure(goal.measure) ? " of the library" : ""} that are longer than preferred:`,
     ...(style.length === 0 ? ["none"] : style),
   ].join("\n");
 }

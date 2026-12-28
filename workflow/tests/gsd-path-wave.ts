@@ -118,7 +118,7 @@ export async function wave(replies: GoalReplies = {}, scripts: WaveScripts = {})
   } as Partial<GoalDependencies> as GoalDependencies);
   const start = git("rev-parse", "HEAD");
   const output = join(root, "model.json");
-  const report = await host.closure({ label: "before", app: "", goal: fixtureGoal, output });
+  const report = await host.measure({ label: "before", app: "", source: sources, goal: fixtureGoal, output });
   if (typeof report === "string") throw new Error(report);
   const assessment = assessReport(fixtureGoal, start, report, output);
   const shared = {

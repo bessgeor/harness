@@ -36,6 +36,11 @@ export type GoalEngineDependencies = Omit<PhaseDependencies, "engine" | "store">
     readonly goals: string;
     /** The home folder that GSD Path's scripts see. */
     readonly home: string;
+    /**
+     * Where GSD Path puts the tasks' worktrees, those of each project folder apart. It refuses a
+     * folder inside the repository.
+     */
+    readonly taskWorktrees: string;
     readonly threadFolder: (threadId: string) => string;
     readonly caseNames: (caseFile: string) => readonly string[];
     readonly openEngine: (
@@ -56,8 +61,8 @@ const mostDisturbances = 3;
  * checkpoints when the step runs again.
  */
 export function goalEngine(dependencies: GoalEngineDependencies) {
-  const { repositoryRoot, goals, home, threadFolder, caseNames, openEngine, git, worktrees, log } =
-    dependencies;
+  const { repositoryRoot, goals, home, threadFolder, caseNames, openEngine } = dependencies;
+  const { git, worktrees, taskWorktrees, log } = dependencies;
 
   return async (input: GoalInput, store: BaseStore): Promise<GoalUpdate> => {
     const { goal: given, threadId, options, fingerprints, accepted, widenings } = input;
@@ -89,7 +94,7 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
 
     const open = async (folder: string) => {
       const proofs = join(folder, "proofs");
-      const engine = await openEngine({ home, worktrees: join(folder, "worktrees"), proofs });
+      const engine = await openEngine({ home, worktrees: taskWorktrees, proofs });
       return { proofs, engine, dependencies: { ...dependencies, engine, store, git, worktrees } };
     };
 

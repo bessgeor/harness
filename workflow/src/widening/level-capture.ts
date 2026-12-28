@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { adapter } from "../adapter.js";
+import { adapter, originalApp } from "../adapter.js";
 import type { HostRunner } from "../host/host-runner.js";
 import type { ScratchFolder } from "../host/scratch-folder.js";
 import type { RunOptions } from "../options/run-options.js";
@@ -48,7 +48,7 @@ export function hostLevelCapture(paths: WorkflowPaths, host: HostRunner, createS
   const here: LevelCapture = (request) => runCaptureRunner({
     paths, host, createScratchFolder, options: request.options, selection: { cases: request.cases, captures: request.captures },
     // The thread's own app is the one the runner takes unless another is named.
-    ...(request.candidateExecutable === join(paths.candidateApp, adapter.executable) ? {} : { candidateExecutable: request.candidateExecutable }),
+    ...(request.candidateExecutable === join(paths.candidateApp, originalApp().executable) ? {} : { candidateExecutable: request.candidateExecutable }),
     subject: request.label, uiTrees: request.hasTrees === true,
     ...(request.signal === undefined ? {} : { signal: request.signal }),
   });

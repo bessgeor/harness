@@ -56,6 +56,7 @@ import { workflowPaths } from "./paths.js";
 import { hostAttemptBuild, hostNarrowCheck } from "./repair/attempt-host.js";
 import { RepairService } from "./repair/repair-service.js";
 import { CaptureStep, readEnvironmentFingerprint } from "./steps/capture-step.js";
+import { pooledPictures } from "./steps/pooled-pictures.js";
 import { CompareStep, reportPath } from "./steps/compare-step.js";
 import { readCaseDetails } from "./steps/case-details.js";
 import { readDocument } from "./steps/read-document.js";
@@ -105,7 +106,7 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
   const goalHost = new ProcessGoalHost(paths, host, hostAttemptBuild(paths, host), levelCapture, stopAppsUnder, elsewhere);
   const steps = new HostSteps(paths, host,
     new CaptureStep({ paths, host, store: stepStore, log, now, createScratchFolder, changedInputs, ...(round === null ? {} : { round }) }),
-    new CompareStep({ paths, host, store: stepStore, log, now, changedInputs }), stepStore, now, createScratchFolder, goalHost, round);
+    new CompareStep({ paths, compare: pooledPictures(paths, host), store: stepStore, log, now, changedInputs }), stepStore, now, createScratchFolder, goalHost, round);
 
   // Diagnosis and repair share the model pools and the count of quota waits.
   const agents = agentRunners(process.env, memory, modelSlots(process.env));
@@ -166,7 +167,7 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
     const engineCheckpoints = engineCheckpointer;
     const goal: GoalService = new GoalService({
       engine: (input, jobs) => goalEngine({
-        repositoryRoot, goals: paths.engineGoals, home: join(paths.engine, "home"), threadFolder: paths.threadFolder, openEngine: openGsdPath, goal, agents, quota, worktrees, host: goalHost, blocks: () => readBlocks(paths.harnessRoot, repositoryRoot), guarded: () => guardedHere(paths),
+        repositoryRoot, goals: paths.engineGoals, home: join(paths.engine, "home"), taskWorktrees: join(localDataFolder(process.env), "engine"), threadFolder: paths.threadFolder, openEngine: openGsdPath, goal, agents, quota, worktrees, host: goalHost, blocks: () => readBlocks(paths.harnessRoot, repositoryRoot), guarded: () => guardedHere(paths),
         git: branchGit, checkpointer: engineCheckpoints, caseNames: (caseFile) => allCases(caseFile).map((item) => item.name), createScratchFolder, now, log,
       })(input, jobs),
       repositoryRoot, threadFolder: paths.threadFolder, agents, quota, widening, worktrees,

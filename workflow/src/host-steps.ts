@@ -24,7 +24,7 @@ import { runRetake, type RetakeInput, type RetakeSummary } from "./triage/retake
 import { runTriage } from "./triage/triage.js";
 import type { RoundDesktop } from "./remote-desktop/round-desktop.js";
 import { hostLevelCapture } from "./widening/level-capture.js";
-import { adapter } from "./adapter.js";
+import { originalApp } from "./adapter.js";
 
 const toolProjects = ["Parity.Capture", "Parity.Compare"];
 
@@ -77,7 +77,7 @@ export class HostSteps implements WorkflowSteps {
     });
     if (status !== 0) throw new SetupError(`The candidate build failed (exit ${status}); nothing was captured.`);
     recordCandidateSource(this.paths, compiled);
-    recordCandidateSha256(this.paths, await sha256File(join(this.paths.candidateApp, adapter.executable)));
+    recordCandidateSha256(this.paths, await sha256File(join(this.paths.candidateApp, originalApp().executable)));
   }
 
   /** A thread that only covers captures the original beside a copy of it that notes its methods, and no build. */
@@ -121,7 +121,7 @@ export class HostSteps implements WorkflowSteps {
         if (changed.length > 0) throw new SetupError(`Retake: inputs changed since the thread started (${changed.join(", ")}); start a new thread.`);
       },
       capture: (request) => capture({
-        ...request, label: "retake capture", candidateExecutable: join(this.paths.candidateApp, adapter.executable),
+        ...request, label: "retake capture", candidateExecutable: join(this.paths.candidateApp, originalApp().executable),
         ...(remoteEnvironment === undefined ? {} : { remoteEnvironment }),
       }),
       threadFolder: this.paths.threadFolder(input.threadId), now: this.now,

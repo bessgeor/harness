@@ -38,7 +38,7 @@ import { ReviewOutputSchema, reviewPrompt, reviewPromptVersion, revisionPrompt, 
 import type { AgentChoice, AgentFailure, AgentResult } from "../agents/agent-job.js";
 import type { EvalRecord } from "../evals/eval-record.js";
 import { changesOutsideSource, removeWorkspace, stageWorkspace, workspaceIn, WorktreeGuard, type AttemptWorkspace } from "./workspace.js";
-import { adapter } from "../adapter.js";
+import { originalApp } from "../adapter.js";
 import { compiledFolders } from "../compiled-source.js";
 
 export type RepairDependencies = {
@@ -642,7 +642,7 @@ export class RepairService {
     const manifest = readSealedManifest(input.diagnosis);
     const judged = await checkNarrowly(this.dependencies.narrowCheck, {
       label: `${label} check`, cases: manifest.cluster.cases, captures: manifest.cluster.captures,
-      candidateExecutable: join(workspace.build, "bin", adapter.executable), options: input.options,
+      candidateExecutable: join(workspace.build, "bin", originalApp().executable), options: input.options,
       ...(input.remoteEnvironment === undefined ? {} : { remoteEnvironment: input.remoteEnvironment }), ...(input.signal === undefined ? {} : { signal: input.signal }),
     });
     const check = { execution: judged.execution, rows: judged.rows };

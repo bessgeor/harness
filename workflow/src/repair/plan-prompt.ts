@@ -5,7 +5,7 @@ import { maximumChangedLines, maximumFiles } from "./patch-guard.js";
 import { blockerClosure, maximumSubtasks, planPromptVersion, subtaskPromptVersion, type PlanOutput, type Subtask } from "./plan-schemas.js";
 import { evidence, repairSituation, type RepairBrief, type RepairPaths } from "./repair-prompt.js";
 
-const [inputsHead, inputsTail] = breakBefore(inputsPhrase, 2);
+const inputs = () => breakBefore(inputsPhrase(), 2);
 
 function rules(): string[] {
   return [
@@ -18,6 +18,7 @@ function rules(): string[] {
 
 /** The prompt of a plan job: divide the fix of the confirmed cause into subtasks with their files and blockers, changing nothing. */
 export function planPrompt(brief: RepairBrief, paths: RepairPaths): string {
+  const [inputsHead, inputsTail] = inputs();
   return [
     `PROMPT_VERSION=${sizedPromptVersion(planPromptVersion, brief.manifest)}`,
     ...repairSituation(),
@@ -46,6 +47,7 @@ export function planPrompt(brief: RepairBrief, paths: RepairPaths): string {
 export function subtaskPrompt(brief: RepairBrief, plan: PlanOutput, task: Subtask, paths: RepairPaths): string {
   // The copy holds the changes of every subtask this one waits for, directly or through others.
   const blockers = [...(blockerClosure(plan.tasks).get(task.id) ?? [])].sort((left, right) => left - right);
+  const [inputsHead, inputsTail] = inputs();
   return [
     `PROMPT_VERSION=${sizedPromptVersion(subtaskPromptVersion, brief.manifest)}`,
     ...repairSituation(),

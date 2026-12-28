@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { adapter } from "../adapter.js";
+import { originalApp } from "../adapter.js";
 import type { BranchGit } from "../git/branch-git.js";
 import { recordedCandidateSha256 } from "../diagnosis/candidate-source.js";
 import { SetupError } from "../host/setup-error.js";
@@ -184,7 +184,7 @@ export class RoundDesktop {
     const user = { userSettings: true };
     const edits =
       git(["status", "--porcelain", "--", "parity/fixtures"], user) +
-      git(["status", "--porcelain", "-uno", "--", adapter.originalFolder], user);
+      git(["status", "--porcelain", "-uno", "--", originalApp().originalFolder], user);
     const blocker =
       edits.trim() === ""
         ? desktop.blocker(commit, options)
