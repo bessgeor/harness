@@ -2,9 +2,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { JobKind } from "../agents/agent-job.js";
 import { GoalChangeSchema, validateChange, type GoalChange } from "../goal/goal-schemas.js";
-import { SetupError } from "../host/setup-error.js";
 import { isExpected, NotMerged, StillWaiting, type MergeDependencies } from "../publication/merge-once-passed.js";
 import { heldBack, readRepairs, recordRepair, signatureOf, type LoopFailure, type Repair } from "./failure.js";
+import { fetchProgram, type HeldProgram } from "./passed-program.js";
 import { reachOf, selfDevPrompt, SelfPlanSchema, selfPlanPrompt, selfPromptVersion, selfReviewPrompt, validateSelfPlan, type SelfPlan } from "./self-prompts.js";
 import { commitSelfChange, mergeSelfChange, openSelfChange, selfBranch, settleProposals, waitForOthers, type SelfChange } from "./self-publication.js";
 import { repairRecord, specsIn, treeWithArchived, treeWithOpen } from "./self-record.js";
@@ -55,7 +55,7 @@ export type RepairResult = {
 };
 
 /**
- * After a failure of the loop: takes a newer program from the default branch when there is one; else finds the cause,
+ * After a failure of the loop: takes a newer program from the default branch when there is one that CI passed on; else finds the cause,
  * repairs it within the loop's reach, publishes the repair as a pull request, merges it once CI passed and brings it into
  * the checkout. A cause in the code that judges the loop only gets a proposal: a pull request that the loop leaves open, and
  * that the result names in `waitsFor`. What fails is the result, never an error; only an interruption is one.
@@ -84,16 +84,9 @@ export async function repairAfter(dependencies: SelfRepairDependencies, failure:
     end("merged", null);
   };
   const waits = (pullRequest: string, before = ""): RepairResult => ({ goOn: false, reason: `${before}${waitsForReview(pullRequest)}`, waitsFor: pullRequest });
-  const fetched = () => {
-    const branch = host.defaultBranch();
-    const commit = host.fetch(branch);
-    if (commit === null) throw new SetupError(`The remote repository has no branch ${branch}.`);
-    return { branch, commit };
-  };
-  const update = () => {
-    const { branch, commit } = fetched();
-    dependencies.update(commit, branch);
-  };
+  const fetched = () => fetchProgram(dependencies.git, host, dependencies.bringsProgram);
+  /** The loop goes on with its own program, and waits only when the same failure comes back. */
+  const holds = (held: HeldProgram, before = "", waitsFor = held.commit): RepairResult => ({ goOn: false, reason: `${before}${held.reason}`, waitsFor, ...(held.state === "unknown" ? { isUnknown: true } : {}) });
   try {
     const [plans, writes, reviews] = roles.map(([, kind]) => settings.jobs[kind]);
     if (writes!.provider === reviews!.provider && writes!.model === reviews!.model) return { goOn: false, reason: "the profile gives self-dev and self-review the same model" };
@@ -126,13 +119,20 @@ export async function repairAfter(dependencies: SelfRepairDependencies, failure:
     const merges: Repair[] = [];
     const proposals = settleProposals(host, readRepairs(selfFolder), now, (item) => (item.outcome === "merged" ? void merges.push(item) : recordRepair(selfFolder, item)));
     const recordMerges = () => merges.forEach((item) => recordRepair(selfFolder, item));
-    const { branch, commit: base } = fetched();
+    const { branch, commit: base, held: newer } = fetched();
     const blocker = dependencies.blocker(base, branch);
     if (blocker !== null) return proposals.length === 0 ? { goOn: false, reason: blocker } : waits(proposals.at(-1)!.pullRequest!, `${blocker}; and `);
     if (dependencies.bringsProgram(base)) {
-      update();
-      recordMerges();
+      dependencies.update(base, branch);
+      if (newer === null) recordMerges();
       return { goOn: true, reason: `${branch} held a newer program, which the loop now runs` };
+    }
+    if (newer !== null) {
+      // The newer program may hold the repair of this failure: no other one is paid for before CI has judged it.
+      const isRepaired = readRepairs(selfFolder).some((item) => item.signature === signature && item.outcome === "merged");
+      if (merges.length > 0) return holds(newer, "a proposal was merged, but ", merges.at(-1)!.pullRequest!);
+      if (newer.state !== "failed" || isRepaired) return holds(newer);
+      log(`Before the repair: ${newer.reason}.`);
     }
     recordMerges();
     if (unfinished !== null) return { goOn: false, reason: unfinished };
@@ -179,8 +179,11 @@ export async function repairAfter(dependencies: SelfRepairDependencies, failure:
     record({ commit, outcome: "waiting" });
     await publish(change, commit, branch);
     if (reachOf(plan) === "proposal") return waits((repair as Repair).pullRequest!);
-    update();
-    return { goOn: true, reason: `${(repair as Repair).pullRequest} repaired "${plan.title}"` };
+    const repaired = `${(repair as Repair).pullRequest} repaired "${plan.title}"`;
+    const merged = fetched();
+    if (merged.held !== null) return holds(merged.held, `${repaired}, but `);
+    dependencies.update(merged.commit, merged.branch);
+    return { goOn: true, reason: repaired };
   } catch (error) {
     if (signal?.aborted === true) throw error;
     const known = error instanceof Ended || error instanceof NotMerged || isExpected(error);

@@ -14,6 +14,7 @@ import { keptOpen, leftWork, objectionTo, unpushed, type Objection } from "./abi
 import { countedItems, judgeTrial, writeTrialCases, type TrialResult } from "./ability-trial.js";
 import { readRepairs, recordRepair } from "./failure.js";
 import { inTree } from "./self-checks.js";
+import { fetchProgram } from "./passed-program.js";
 import type { Feedback } from "./self-prompts.js";
 import { pullOf, settleProposals, waitForOthers } from "./self-publication.js";
 import { abilityRecord, specsIn, treeWithOpen } from "./self-record.js";
@@ -320,10 +321,8 @@ export async function developAbility(dependencies: AbilityDependencies, request:
     if (request.only !== "takeIn") for (const item of readAbilities(selfFolder).filter((other) => other.outcome === "running")) recordAbility(selfFolder, { ...item, outcome: "blocked", reason: "it was interrupted", endedUtc: now().toISOString() });
     const gap = request.isEarlier === true ? null : readGap(dependencies.threadFolder(request.thread), request.thread);
     const fetched = () => {
-      const branch = host.defaultBranch();
-      const base = host.fetch(branch);
-      if (base === null) throw new SetupError(`The remote repository has no branch ${branch}.`);
-      return { branch, base, blocker: dependencies.blocker(base, branch) };
+      const { branch, commit: base, held } = fetchProgram(git, host, dependencies.bringsProgram);
+      return { branch, base, held, blocker: dependencies.blocker(base, branch) };
     };
     const takeIn = (branch: string, base: string): RepairResult => {
       dependencies.update(base, branch);
@@ -339,8 +338,13 @@ export async function developAbility(dependencies: AbilityDependencies, request:
     const later = (reason: string): RepairResult => ({ goOn: false, reason: `${reason}, which the loop takes in between two threads`, awaitsProgram: true });
     if (merges.length > 0 && isBeside) return later("a proposal was merged");
     if (merges.length > 0) {
-      const { branch, base, blocker } = fetched();
+      const { branch, base, held, blocker } = fetched();
       if (blocker !== null) return { goOn: false, reason: `a merged proposal cannot be taken in: ${blocker}` };
+      // Without CI's word on the newest program the proposal counts as open, except that an older one is taken.
+      if (held !== null) {
+        if (dependencies.bringsProgram(base)) return takeIn(branch, base);
+        return { goOn: false, reason: held.reason, waitsFor: held.commit, ...(held.state === "unknown" ? { isUnknown: true } : {}) };
+      }
       const result = dependencies.bringsProgram(base) ? takeIn(branch, base) : { goOn: true, reason: "the merged proposal is in the program already" };
       for (const write of merges) write();
       return result;
@@ -349,8 +353,9 @@ export async function developAbility(dependencies: AbilityDependencies, request:
     if (request.only === "takeIn") {
       const goesOn = { goOn: false, reason: "its work on the program goes on beside the next thread" };
       if (due() !== null) return goesOn;
-      const { branch, base, blocker } = fetched();
-      return blocker === null && dependencies.bringsProgram(base) ? takeIn(branch, base) : goesOn;
+      const { branch, base, held, blocker } = fetched();
+      if (blocker === null && dependencies.bringsProgram(base)) return takeIn(branch, base);
+      return held === null ? goesOn : { goOn: false, reason: held.reason };
     }
     const approved = readAbilities(selfFolder).find((item) => item.outcome === "waiting");
     if (approved !== undefined) {
@@ -370,12 +375,16 @@ export async function developAbility(dependencies: AbilityDependencies, request:
     if (open.length > 0) return waits(open.at(-1)!.pullRequest!);
     const reason = due();
     if (gap === null || reason !== null) return { goOn: false, reason: reason! };
-    const { branch, base, blocker: found } = fetched();
+    const { branch, base, held, blocker: found } = fetched();
     const bringsProgram = dependencies.bringsProgram(base);
     if (bringsProgram && isBeside) return later(`${branch} holds a newer program`);
+    // It may have the ability already, which is known soon. One that CI refused holds up nothing.
+    if (!bringsProgram && held !== null && held.state !== "failed" && isBeside) return later(held.reason);
+    if (!bringsProgram && held?.state === "pending") return { goOn: false, reason: held.reason, waitsFor: held.commit };
     // What a thread is doing in the checkout is no obstacle to work that leaves it alone.
     const blocker = isBeside ? null : found;
     if (blocker === null && bringsProgram) return takeIn(branch, base);
+    if (held !== null) log(`Ability work goes on with the program here: ${held.reason}.`);
     for (;;) {
       const reason = due();
       if (reason !== null) return { goOn: false, reason };

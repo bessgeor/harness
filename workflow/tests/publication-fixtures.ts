@@ -14,7 +14,7 @@ function write(folder: string, files: Record<string, string>): void {
 }
 
 /** A repository with a bare `origin` whose default branch is `main`, the loop's branch `loop/x`, and a GitHub that answers from memory. */
-export function publishingRepository(files: Record<string, string>, options: { gate?: (commit: string) => GateState; log?: string } = {}) {
+export function publishingRepository(files: Record<string, string>, options: { gate?: (commit: string) => GateState; /** The same for what the default branch holds, where it passes by default. */ mainGate?: () => GateState; log?: string } = {}) {
   const root = scratch("workflow-publication-");
   const origin = join(root, "origin.git");
   const folder = join(root, "repository");
@@ -65,6 +65,7 @@ export function publishingRepository(files: Record<string, string>, options: { g
   /** What `ci/change-origin.mjs` asks of every commit the harness pushes. */
   const saysOrigin = (branch: string) =>
     equal(plain("log", "-1", "--format=%(trailers:key=Change-Origin,valueonly)", plain("ls-remote", origin, `refs/heads/${branch}`).split("\t")[0]!), "evolution", branch);
+  const isOnMain = (commit: string) => execFileSync("git", ["rev-list", "main"], { cwd: origin, encoding: "utf8" }).split("\n").includes(commit);
   const gh = (args: readonly string[], input?: string): string => {
     const value = (name: string) => args[args.indexOf(name) + 1]!;
     calls.push(args.slice(0, 2).join(" "));
@@ -72,7 +73,8 @@ export function publishingRepository(files: Record<string, string>, options: { g
     if (args[0] === "repo") return JSON.stringify({ nameWithOwner: "o/r", defaultBranchRef: { name: "main" } });
     if (args[0] === "api" && args[1]!.endsWith("/logs")) return options.log ?? "";
     if (args[0] === "api") {
-      const state = (options.gate ?? (() => "passed"))(/commits\/([0-9a-f]+)\//.exec(args[1]!)![1]!);
+      const asked = /commits\/([0-9a-f]+)\//.exec(args[1]!)![1]!;
+      const state = isOnMain(asked) ? (options.mainGate?.() ?? "passed") : (options.gate?.(asked) ?? "passed");
       const run = { id: 1, name: "gate", app: { slug: "github-actions" }, status: state === "pending" ? "in_progress" : "completed", conclusion: state === "pending" ? null : state === "passed" ? "success" : "failure" };
       return JSON.stringify({ check_runs: [run, ...(state === "failed" ? [{ ...run, id: 2, name: "dotnet" }] : [])] });
     }
