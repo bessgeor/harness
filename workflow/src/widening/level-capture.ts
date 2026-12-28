@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { adapter } from "../adapter.js";
 import type { HostRunner } from "../host/host-runner.js";
 import type { ScratchFolder } from "../host/scratch-folder.js";
 import type { RunOptions } from "../options/run-options.js";
@@ -45,7 +47,9 @@ export function hostLevelCapture(paths: WorkflowPaths, host: HostRunner, createS
   remote: RemoteWork | null = null, round: Pick<RoundDesktop, "capture" | "captureIn"> | null = null): LevelCapture {
   const here: LevelCapture = (request) => runCaptureRunner({
     paths, host, createScratchFolder, options: request.options, selection: { cases: request.cases, captures: request.captures },
-    candidateExecutable: request.candidateExecutable, subject: request.label, uiTrees: request.hasTrees === true,
+    // The thread's own app is the one the runner takes unless another is named.
+    ...(request.candidateExecutable === join(paths.candidateApp, adapter.executable) ? {} : { candidateExecutable: request.candidateExecutable }),
+    subject: request.label, uiTrees: request.hasTrees === true,
     ...(request.signal === undefined ? {} : { signal: request.signal }),
   });
   return async (request) => {
