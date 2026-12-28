@@ -5,6 +5,7 @@ import { test } from "node:test";
 import type { CaptureResult } from "../../contracts/generated/typescript/parity-capture-results.js";
 import { blockFilesComparer } from "../src/blocks/compare-files.js";
 import { harnessRoot } from "../src/harness-root.js";
+import { addBlock } from "./block-fixtures.js";
 import type { PlannedCase } from "../src/cases/case-plan.js";
 import { goalSha256, metGoalsFolder, recordMet } from "../src/goal/met-goal.js";
 import { goalsReady } from "../src/goal/goals-here.js";
@@ -663,6 +664,29 @@ test("a goal of discoveries can be worked on by itself, and a goal waits for any
   write({ ...alone, name: "b", approved: { date: "2027-01-01", pullRequest: 10 } });
   write({ ...alone, name: "c", approved: { date: "2027-01-01", pullRequest: 9 } });
   deepStrictEqual(goalsReady(paths), ["later", "c", "b", "a"]);
+});
+
+test("a coverage goal names the blocks that run here, and is refused where others run", () => {
+  const root = scratch();
+  const path = join(writeGoals(root), "coverage.json");
+  const goal = JSON.parse(readFileSync(path, "utf8")) as object;
+  const naming = (blocks: object, name = "coverage") => {
+    writeFileSync(path, JSON.stringify({ ...goal, blocks }));
+    const start = parseArguments(["--goal", name]);
+    if (start.kind !== "start") throw new Error("expected a start");
+    return () => resolveRunOptions(start.arguments, {}, { LOCALAPPDATA: root }, root);
+  };
+  addBlock(root, "reader", "read-fixtures", "say({});");
+  const own = { "read-fixtures": "reader", "compare-files": "same-text" };
+  const all = { ...own, "compare-pictures": "picture-differences" };
+  deepStrictEqual(naming(all)().goal!.coverage!.blocks, all);
+  const another = /coverage names 'other' for compare-files, where this project runs 'same-text'/;
+  throws(naming({ ...all, "compare-files": "other" }), another);
+  // Also for the goal that waits for it.
+  throws(naming({ ...all, "compare-files": "other" }, "character-model"), another);
+  addBlock(root, "lenient", "compare-files", "say({});");
+  throws(naming(all), /names 'same-text' for compare-files, where this project runs 'lenient'/);
+  throws(naming({ finish: ["goal-audit"] }), /finish/);
 });
 
 test("--goal character-model waits for the coverage goal and discovers more, until a thread met it", () => {
