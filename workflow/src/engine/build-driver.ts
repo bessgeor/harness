@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { z } from "zod";
 import { SetupError } from "../host/setup-error.js";
@@ -27,6 +28,13 @@ export type StoppedTask = z.infer<typeof StoppedSchema>;
 export const reasonsOf = (receipt: Receipt): string =>
   receipt.blocked.map((item) => item.reason ?? "no reason").join("; ") || receipt.status;
 
+/**
+ * On Windows a state file cannot be read in the moment in which a task's command replaces it, and
+ * the driver then ends in the middle of a round.
+ */
+const readClash = /PermissionError: \[Errno 13\][^\n]*\.json'\s*$/;
+const mostClashes = 5;
+
 /** The actions of GSD Path's build driver on one project. */
 export class BuildDriver {
   constructor(
@@ -48,6 +56,17 @@ export class BuildDriver {
     }
   }
 
+  /** An action that watches tasks and may run twice; it is done again when it met such a file. */
+  private async watch(signal: AbortSignal, action: string, ...args: string[]): Promise<Receipt> {
+    for (let clash = 1; ; clash++)
+      try {
+        return await this.act(signal, action, ...args);
+      } catch (error) {
+        if (clash >= mostClashes || !readClash.test((error as Error).message)) throw error;
+        await sleep(200, undefined, { signal });
+      }
+  }
+
   private async git(folder: string, ...args: string[]): Promise<string> {
     const options = { cwd: folder, env: this.engine.variables, windowsHide: true };
     return (await promisify(execFile)("git", args, options)).stdout.trim();
@@ -60,13 +79,13 @@ export class BuildDriver {
     const limits = ["--capacity", String(capacity), "--wait", String(this.patience)];
     // The tries that end here were stopped from outside; the harness has its own limit of rounds.
     const child = ["--child-command", command, "--max-attempts", "20"];
-    return this.act(signal, "round", "--wave", String(wave), ...child, ...limits);
+    return this.watch(signal, "round", "--wave", String(wave), ...child, ...limits);
   }
 
   review(wave: number, cycle: number, command: string, signal: AbortSignal): Promise<Receipt> {
     const which = ["--wave", String(wave), "--cycle", String(cycle)];
     const child = ["--child-command", command, "--wait", String(this.patience)];
-    return this.act(signal, "review", ...which, ...child);
+    return this.watch(signal, "review", ...which, ...child);
   }
 
   /** Commits the engine's records, as its driver does after each of its own steps. */
