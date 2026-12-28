@@ -1,6 +1,7 @@
 import { dirname, join } from "node:path";
 import { cpSync, mkdirSync } from "node:fs";
 import { userInfo, hostname } from "node:os";
+import { fileURLToPath } from "node:url";
 import { candidateBuildArguments } from "../steps/candidate-build.js";
 import { CpuPool } from "../host/cpu-pool.js";
 import { defaultLaneSettings, DesktopLane } from "../host/desktop-lane.js";
@@ -13,6 +14,8 @@ import type { RunOptions } from "../options/run-options.js";
 import type { WorkflowPaths } from "../paths.js";
 import { readEnvironmentFingerprint } from "../steps/capture-step.js";
 import { committedOverlay } from "./remote-request.js";
+
+const firstText = fileURLToPath(new URL("./first-text.ps1", import.meta.url));
 
 /** The options of a capture that a remote machine is told; the others only matter to a thread. */
 export type CaptureOptions = Pick<
@@ -67,7 +70,7 @@ export class RemoteMachine {
   async drawFirstText(): Promise<void> {
     await this.done("draw the first text", "powershell", [
       ...["-NoProfile", "-ExecutionPolicy", "Bypass"],
-      ...["-File", join(import.meta.dirname, "first-text.ps1")],
+      ...["-File", firstText],
     ]);
   }
 

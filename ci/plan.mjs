@@ -59,6 +59,7 @@ export const CHECKOUT_READS = {
   "workflow/src/engine/task-command.ts": [], // its folder is the task that GSD Path started it in
   "workflow/src/engine/task-desk.ts": [], // names the file it starts
   "workflow/src/engine/wave-review.ts": [], // names the file it starts
+  "workflow/src/remote-desktop/remote-machine.ts": [], // names the file it starts
   "workflow/src/dashboard/bundle.ts": ["workflow/src/dashboard/client/"],
   "workflow/tests/app-inventory.test.ts": appSource,
   "workflow/tests/app-names.test.ts": ["workflow/src/", "parity/src/"],
