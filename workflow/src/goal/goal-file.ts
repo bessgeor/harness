@@ -117,6 +117,8 @@ export const SourceGoalSchema = z
     blocks: GoalBlocksSchema.optional(),
     /** What work toward the goal may not make worse, also far from what it is about. */
     guards: z.array(GuardSchema).min(1).optional(),
+    /** Ways to look successful without being so, as a job of the harness found them for reviewers. */
+    cheats: z.array(z.string().min(1)).optional(),
   })
   .refine(
     ({ after, statements }) =>

@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { answerRequest, personRequest } from "../src/engine/goal-approval.js";
 import type { SourceGoal } from "../src/goal/goal-file.js";
 import type { GoalDocument } from "../src/goal/goal-report.js";
+import { addBlock, counting } from "./block-fixtures.js";
 import { repository, scratch } from "./diagnosis-fixtures.js";
 import { diagnosisHarness, FakeAgents, twoClusters, type JobCall } from "./diagnosis-harness.js";
 import {
@@ -19,8 +20,10 @@ import { after, first, second, third, writes } from "./gsd-path-build.js";
 import {
   decisionsFile,
   intentFile,
+  guardsFor,
   intentReplies,
   leaves,
+  looksForGuards,
   wrote,
 } from "./gsd-path-intent-replies.js";
 import { planFiles } from "./gsd-path-project.js";
@@ -31,13 +34,14 @@ const goalOfEngine: SourceGoal = { ...fixtureGoal, engine: "gsd-path" };
 const slice = planFiles([first, { ...after, id: "T002" }]);
 
 /** A workflow whose goal is planned and built by GSD Path, in a repository with an origin. */
-function workflow(replies: GoalReplies = {}) {
+function workflow(replies: GoalReplies = {}, prepare: (project: string) => void = () => {}) {
   const sources = repository();
   const git = (...args: string[]) =>
     execFileSync("git", ["-C", sources, ...args], { encoding: "utf8" }).trim();
   mkdirSync(join(sources, "workflow", "goals"), { recursive: true });
   const file = join(sources, "workflow", "goals", `${goalOfEngine.name}.json`);
   writeFileSync(file, JSON.stringify(goalOfEngine));
+  prepare(sources);
   git("add", "-A");
   git("commit", "-q", "-m", "clean");
   const origin = join(scratch("goal-origin-"), "origin.git");
@@ -109,13 +113,26 @@ test("a goal goes from its text to the merged change, with one stop for a person
   match((await run.thread()).reason!, /waits for a person/);
   deepEqual(run.kinds(), []);
 
+  const { guards, open, cheats } = personRequest(run.records)!.guards!;
+  deepEqual([guards.length, open.length, cheats.length], [1, 7, 1]);
+
   run.say(true, "Go on.");
   const before = run.git("rev-parse", "HEAD");
   const goal = await run.thread();
   deepEqual([goal.status, goal.needsPerson], ["met", undefined], run.lines.join("\n"));
   const [step] = goal.steps;
   deepEqual([goal.steps.length, step!.outcome, step!.before, step!.after], [1, "promoted", 1, 0]);
-  deepEqual(run.kinds().slice(0, 2), ["goal-plan", "goal-challenge"]);
+  const calls = run.agents.calls.map(({ kind, prompt }) => ({ kind, prompt }));
+  deepEqual(
+    calls.slice(0, 2).map(({ kind }) => kind),
+    ["goal-plan", "goal-challenge"],
+  );
+  for (const kind of ["goal-plan", "goal-dev", "goal-review"])
+    match(
+      calls.find((call) => call.kind === kind)!.prompt,
+      /- loads: The model still loads\.[^]*- Hide the XML/,
+    );
+  run.kinds();
   // Both tasks are in the repository, as one step and without the engine's records.
   const files = run.git("diff", "--name-only", before, "HEAD").split("\n");
   deepEqual([files.includes(first.files![0]!), files.includes(third)], [true, true]);
@@ -161,7 +178,8 @@ test("what a person wants changed is worked in, and they are asked again", async
   const changed = await run.thread();
   match(changed.reason!, /waits for a person to look at it$/);
   equal(changed.needsPerson, true);
-  deepEqual(run.kinds(), ["goal-decide"]);
+  // The guards were found for the decisions as they were, so they are looked for again.
+  deepEqual(run.kinds(), ["goal-decide", "goal-define"]);
   const second = personRequest(run.records)!;
   deepEqual([second.intent, second.answer], [shown.intent, null]);
   match(second.decisions, /"Leave the options out\."/);
@@ -179,4 +197,90 @@ test("what a person wants changed is worked in, and they are asked again", async
   run.say(true, "Then go on.");
   equal((await run.thread()).status, "met", run.lines.join("\n"));
   equal(run.kinds().includes("goal-decide"), false);
+});
+
+test("a guard that can protect nothing is sent back, three times at most", async () => {
+  const counted = (number: string, more: object = {}) => ({
+    area: "costs",
+    name: "words",
+    about: "The code stays short.",
+    why: "Moved code repeats itself.",
+    count: { block: "words", measure: '{"word":"extra"}', number, better: "less", ...more },
+    test: null,
+    taken: "task",
+  });
+  const answers = [
+    [counted("words.found", { block: "guess" })],
+    [counted("words.chance")],
+    [
+      {
+        ...counted("words.found"),
+        count: null,
+        test: { project: "tests/Unit.csproj", name: "No.Such.Test" },
+      },
+    ],
+  ];
+  let asked = 0;
+  const prompts: string[] = [];
+  const run = workflow(
+    {
+      "goal-define": (call, attempt) => {
+        if (!looksForGuards(call)) return intentReplies["goal-define"]!(call, attempt);
+        prompts.push(call.prompt);
+        return guardsFor(call, answers[asked++]);
+      },
+    },
+    (project) =>
+      addBlock(
+        project,
+        "words",
+        "measure",
+        `
+        say({ output: { words: { found: [], chance: process.hrtime.bigint().toString().length + Math.random() } } });`,
+      ),
+  );
+  match((await run.thread()).reason!, /guards was refused 3 times: .*No\.Such\.Test/);
+  match(prompts[1]!, /there is no block guess that counts/);
+  match(prompts[2]!, /words was \S+ and then \S+ on the same source, so it varies/);
+  equal(personRequest(run.records), null);
+});
+
+test("a guard that was found is counted before the plan, and sends back a task that harms it", async () => {
+  const words = {
+    area: "costs",
+    name: "words",
+    about: "The code stays short.",
+    why: "Moved code repeats itself.",
+    count: { block: "words", measure: '{"word":"extra"}', number: "words.found", better: "less" },
+    test: null,
+    taken: "task",
+  };
+  let sentBack = 0;
+  const run = workflow(
+    {
+      "goal-define": (call, attempt) =>
+        looksForGuards(call)
+          ? guardsFor(call, [words])
+          : intentReplies["goal-define"]!(call, attempt),
+      "goal-dev": (call, attempt) => {
+        const isHarmed = call.prompt.includes("it was 0 at the goal's start, and it is 1 now");
+        if (isHarmed) sentBack++;
+        const reply = writes["goal-dev"]!(call, attempt);
+        const path = join(call.workspace.folder, first.files![0]!);
+        if (call.prompt.includes(first.files![0]!) && existsSync(path)) {
+          const text = readFileSync(path, "utf8").replaceAll("// extra\r\n", "");
+          writeFileSync(path, isHarmed ? text : `${text}// extra\r\n`);
+        }
+        return reply;
+      },
+    },
+    (project) => addBlock(project, "words", "measure", counting(first.files![0]!)),
+  );
+  match((await run.thread()).reason!, /waits for a person/);
+  deepEqual(personRequest(run.records)!.guards!.today, { words: 0 });
+  run.say(true, "Go on.");
+  const goal = await run.thread();
+  deepEqual([goal.status, sentBack], ["met", 1], run.lines.join("\n"));
+  const [kept] = await run.store.search(["goal-guard", goalOfEngine.name]);
+  equal(kept!.value.value, 0);
 });

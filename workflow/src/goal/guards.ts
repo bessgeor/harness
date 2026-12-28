@@ -23,6 +23,8 @@ const shared = {
   about: text,
   /** How work toward the goal could harm that. */
   why: text,
+  /** Whether a job of the harness found it, so that the goal's file does not name it. */
+  found: z.literal(true).optional(),
 };
 
 /**
@@ -92,6 +94,10 @@ export function guardErrors({ measure, acceptance, guards = [] }: GuardedGoal): 
       ),
   ];
 }
+
+/** The goal's guards that a person wrote into its file. */
+export const ownGuards = (guards: readonly Guard[] = []): Guard[] =>
+  guards.filter(({ found }) => found !== true);
 
 export const isWorse = (now: number, start: number, { better }: CountCheck): boolean =>
   better === "less" ? now > start : now < start;
