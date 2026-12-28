@@ -1,20 +1,25 @@
-import { deepStrictEqual, equal, throws } from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { deepStrictEqual, equal, match, ok, throws } from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { adapter, adapterPath, readAdapter } from "../src/adapter.js";
-import { app, appIs, breakBefore, formsPhrase, inputsPhrase } from "../src/app-text.js";
+import { adapterPath, hasOriginal, originalApp, readAdapter } from "../src/adapter.js";
+import { appIs, breakBefore, formsPhrase, inputsPhrase } from "../src/app-text.js";
 import { compiledFolders, compiledFoldersText, isCompiledPath } from "../src/compiled-source.js";
 import { situation } from "../src/diagnosis/prompts.js";
 import { snapshotFolders } from "../src/diagnosis/source-snapshot.js";
+import { harnessRoot } from "../src/harness-root.js";
 import { effectOrder } from "../src/inventory/call-graph.js";
 import { languageFile } from "../src/inventory/language-strings.js";
 import { localDataFolder } from "../src/options/profile.js";
 import { workflowPaths } from "../src/paths.js";
+import { projectVariable } from "../src/project-root.js";
 import type { Patch } from "../src/repair/patch.js";
 import { outsideScope } from "../src/self/self-scope.js";
 import { tunePrompt } from "../src/tuning/propose.js";
+
+const adapter = originalApp();
 
 test("the program takes from the adapter what it knew by heart before, value for value", () => {
   deepStrictEqual(adapter, {
@@ -72,7 +77,7 @@ test("the program takes from the adapter what it knew by heart before, value for
     [true, false],
   );
   deepStrictEqual([...snapshotFolders], ["Chummer", "Core", "bin/data", "bin/lang"]);
-  equal(languageFile, join("bin", "lang", "en-us.xml"));
+  equal(languageFile(), join("bin", "lang", "en-us.xml"));
   equal(workflowPaths(join("C:", "repo")).canonicalApp, join("C:", "repo", "bin"));
   equal(localDataFolder({ LOCALAPPDATA: "local" }), join("local", "ChummerGenSR4"));
   deepStrictEqual(effectOrder, [
@@ -94,11 +99,11 @@ test("the program takes from the adapter what it knew by heart before, value for
 
 test("prompts say about the app, letter for letter, what they said before", () => {
   equal(appIs, "ChummerGenSR4 is a Windows Forms character generator.");
-  equal(inputsPhrase, "bin/data/ and bin/lang/ its data and translations");
-  deepStrictEqual(breakBefore(inputsPhrase, 2), ["bin/data/ and bin/lang/ its data", "and translations"]);
-  deepStrictEqual(breakBefore(inputsPhrase, 1), ["bin/data/ and bin/lang/ its data and", "translations"]);
-  equal(formsPhrase, "build mode in frmCreate, career mode in frmCareer");
-  deepStrictEqual(breakBefore(app.fileFacts, 21), [
+  equal(inputsPhrase(), "bin/data/ and bin/lang/ its data and translations");
+  deepStrictEqual(breakBefore(inputsPhrase(), 2), ["bin/data/ and bin/lang/ its data", "and translations"]);
+  deepStrictEqual(breakBefore(inputsPhrase(), 1), ["bin/data/ and bin/lang/ its data and", "translations"]);
+  equal(formsPhrase(), "build mode in frmCreate, career mode in frmCareer");
+  deepStrictEqual(breakBefore(adapter.app.fileFacts, 21), [
     "the mode it was saved in, its karma and nuyen, its build method and the",
     "build points it was built with (an allowance, not what is left of it), " +
       "and whether magic and resonance are enabled",
@@ -156,6 +161,75 @@ test("an adapter with an unknown value, a missing one or a folder outside is a s
     throws(() => readAdapter(join(folder, "none.json")), /cannot be read/);
   } finally {
     rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+/** The adapter of a project whose app has no windows and no original. */
+function ownApp(): Record<string, unknown> {
+  const { name, shortName, kind, about } = adapter.app;
+  return {
+    schemaVersion: 1,
+    name: "tool",
+    app: { name, shortName, kind, about },
+    compiledFolders: ["src"],
+    inputFolders: [],
+    localDataFolder: "tool",
+  };
+}
+
+test("the values for an app with an original are all there or none is", () => {
+  const folder = mkdtempSync(join(tmpdir(), "adapter-"));
+  try {
+    const path = join(folder, "adapter.json");
+    const read = (value: unknown) => {
+      writeFileSync(path, JSON.stringify(value));
+      return readAdapter(path);
+    };
+    const own = ownApp();
+    const without = read(own);
+    deepStrictEqual(without, own);
+    ok(!hasOriginal(without));
+    throws(() => originalApp(without), /The project tool declares no original app/);
+    equal(originalApp(adapter), adapter);
+
+    const known = Object.keys(own);
+    const values = Object.keys(adapter).filter((key) => !known.includes(key));
+    equal(values.length, 11);
+    for (const key of values) {
+      const message = new RegExp(`is missing, which an app with an original needs\\s+→ at ${key}`);
+      throws(() => read({ ...adapter, [key]: undefined }), message, key);
+      // One of them alone declares the original, too.
+      throws(() => read({ ...own, [key]: adapter[key as keyof typeof adapter] }), /is missing/, key);
+    }
+    for (const key of ["inputs", "fileFacts"]) {
+      const app = { ...adapter.app, [key]: undefined };
+      throws(() => read({ ...adapter, app }), new RegExp(`is missing.*\\s+→ at app\\.${key}`), key);
+    }
+    for (const key of known)
+      throws(() => read({ ...own, [key]: undefined }), /does not match its schema/, key);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("the workflow starts in a project without an original and refuses only to capture", () => {
+  const project = mkdtempSync(join(tmpdir(), "own-app-"));
+  try {
+    mkdirSync(join(project, "workflow"));
+    writeFileSync(join(project, "workflow", "adapter.json"), JSON.stringify(ownApp()));
+    const run = (source: string, ...args: string[]) =>
+      spawnSync(process.execPath, ["--import", "tsx", join(harnessRoot, "workflow", "src", source), ...args], {
+        cwd: harnessRoot,
+        encoding: "utf8",
+        env: { ...process.env, LOCALAPPDATA: project, [projectVariable]: project },
+      });
+    const help = run("main.ts", "--help");
+    equal(help.status, 0, help.stderr);
+    const capture = run("steps/capture-main.ts", "--help");
+    equal(capture.status, 3);
+    match(capture.stderr, /The project tool declares no original app/);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
   }
 });
 

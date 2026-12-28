@@ -4,7 +4,7 @@ import { maximumLocations, maximumPredictions } from "./validation.js";
 import { contextSection, guidanceSection, printsContext, tunedPromptVersion, type Tuning } from "../tuning/tuning.js";
 import { appIs, breakBefore, inputsPhrase } from "../app-text.js";
 
-const [inputsHead, inputsTail] = breakBefore(inputsPhrase, 1);
+const inputs = () => breakBefore(inputsPhrase(), 1);
 
 export type PromptPaths = {
   /** The context folder, which is the job's working folder. */
@@ -16,6 +16,7 @@ export type PromptPaths = {
 
 export function situation(paths: PromptPaths, contextPrinted = true): string[] {
   const folders = paths.compiledFolders.map((folder) => `${folder}/`);
+  const [inputsHead, inputsTail] = inputs();
   return [
     `${appIs} Two executables of it ran the same scenario on the same character file and were captured:`,
     "the canonical executable, which is the reference for correct behaviour and whose source is not available, and the candidate, built from the source snapshot.",

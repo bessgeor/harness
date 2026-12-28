@@ -30,7 +30,7 @@ import type { AcceptedState, ClusterWidening, LevelResult, WideningStage, Wideni
 import { levelSelection, nextLevel, type LevelName } from "./ladder.js";
 import type { LevelCapture, LevelCaptureRequest } from "./level-capture.js";
 import { describeWidening, wideningDocument, writeJson } from "./widening-report.js";
-import { adapter } from "../adapter.js";
+import { originalApp } from "../adapter.js";
 
 export type WideningDependencies = {
   readonly threadFolder: (threadId: string) => string;
@@ -99,7 +99,7 @@ export const maximumLevelRetakes = 3;
  */
 export const maximumBaselineTries = 3;
 
-const executable = (build: string) => join(build, "bin", adapter.executable);
+const executable = (build: string) => join(build, "bin", originalApp().executable);
 
 /** Where a fix commit holds its archived fix change, relative to the repository. */
 const fixArchiveFolder = fixArchiveInRepository();

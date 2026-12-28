@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { adapter } from "./adapter.js";
+import { originalApp } from "./adapter.js";
 import { harnessRoot } from "./harness-root.js";
 
 /** Where the workflow keeps its state and the tools it runs. */
@@ -51,7 +51,10 @@ export function workflowPaths(repositoryRoot: string, harness = harnessRoot): Wo
     engineGoals: engineGoals(workflowFolder),
     engine: join(workflowFolder, "engine"),
     laneScratch: join(workflowFolder, "lane-scratch"),
-    canonicalApp: join(repositoryRoot, ...adapter.originalFolder.split("/")),
+    // Only a project with an original has one, and only its work asks.
+    get canonicalApp() {
+      return join(repositoryRoot, ...originalApp().originalFolder.split("/"));
+    },
     candidateApp: join(repositoryRoot, "out", "candidate", "bin"),
     captureTools: toolFolder("Parity.Capture"),
     compareTools: toolFolder("Parity.Compare"),

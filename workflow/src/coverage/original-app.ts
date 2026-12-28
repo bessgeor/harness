@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { adapter } from "../adapter.js";
+import { originalApp } from "../adapter.js";
 import { recordCandidateSha256, recordCandidateSource } from "../diagnosis/candidate-source.js";
 import { compiledSourceIdentity, processGit } from "../diagnosis/source-snapshot.js";
 import type { HostRunner } from "../host/host-runner.js";
@@ -60,7 +60,7 @@ export async function placeOriginal(
     command: "dotnet",
     args: [
       "build",
-      join(paths.repositoryRoot, adapter.libraryProject),
+      join(paths.repositoryRoot, originalApp().libraryProject),
       "-c",
       "Release",
       "--nologo",
@@ -81,16 +81,16 @@ export async function placeOriginal(
     ...stop,
   });
 
-  const original = join(paths.canonicalApp, adapter.executable);
+  const original = join(paths.canonicalApp, originalApp().executable);
   if (!existsSync(original)) throw new SetupError(`The original app is missing: ${original}`);
-  copyFileSync(original, join(app, adapter.executable));
+  copyFileSync(original, join(app, originalApp().executable));
   await tool.instrument({
     label: "note original methods",
     app,
-    library: adapter.executable,
+    library: originalApp().executable,
     output: lists.original,
     ...stop,
   });
   recordCandidateSource(paths, source);
-  recordCandidateSha256(paths, await sha256File(join(app, adapter.executable)));
+  recordCandidateSha256(paths, await sha256File(join(app, originalApp().executable)));
 }

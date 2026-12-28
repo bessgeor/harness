@@ -1,5 +1,5 @@
 import { SetupError } from "../host/setup-error.js";
-import { appOptions } from "../steps/app-options.js";
+import { appOptionNames } from "../steps/app-options.js";
 
 export const nodeNames = ["capture", "compare", "triage", "diagnose"] as const;
 export type NodeName = (typeof nodeNames)[number];
@@ -74,7 +74,7 @@ Exit status: 0 all passed, 1 differences, 2 execution or analysis failures, 3 se
 
 /** Options the workflow sets itself when it runs the capture runner. */
 const workflowOwned = new Set([
-  ...appOptions.filter((option) => option.startsWith("--")), "--candidate-exe", "--runs-dir", "--run-folder-file", "--repo-root",
+  ...appOptionNames, "--candidate-exe", "--runs-dir", "--run-folder-file", "--repo-root",
 ]);
 
 function value(args: readonly string[], index: number): string {

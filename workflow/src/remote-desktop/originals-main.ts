@@ -6,7 +6,7 @@ import { cpSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import { ExecutionCoverageSchema } from "../../../contracts/generated/typescript/parity-execution-coverage.js";
-import { adapter } from "../adapter.js";
+import { originalApp } from "../adapter.js";
 import { fixtureCaseFile, planCases, type PlannedCase } from "../cases/case-plan.js";
 import { writeSuite } from "../cases/suite.js";
 import { registryPaths } from "../discovery/registry.js";
@@ -50,7 +50,7 @@ async function take(stored: string, part: string, machine: number, machines: num
   const log = (line: string) => console.log(line);
   const paths = workflowPaths(projectRoot);
   const root = paths.repositoryRoot;
-  const original = join(paths.canonicalApp, adapter.executable);
+  const original = join(paths.canonicalApp, originalApp().executable);
   const released = await sha256File(original);
   const suite = join(root, "out", "originals", "suite-cases.json");
   writeSuite(fixtureCaseFile(root), registryPaths(root), suite);
@@ -91,7 +91,7 @@ async function take(stored: string, part: string, machine: number, machines: num
         label: `originals ${at + 1} to ${at + some.length}`,
         cases: some.map((item) => item.name),
         captures: null,
-        candidateExecutable: join(copy, adapter.executable),
+        candidateExecutable: join(copy, originalApp().executable),
         options: captureOptions({
           caseFile: suite,
           settingsOverlay: overlay,

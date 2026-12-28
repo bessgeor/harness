@@ -27,7 +27,7 @@ import {
 } from "./save-proof.js";
 import { styleOf } from "./style-report.js";
 import { GoalStepBase } from "./goal-step-base.js";
-import { adapter } from "../adapter.js";
+import { originalApp } from "../adapter.js";
 
 /** Whether a path is one of `entries` or lies in a folder among them. */
 const within = (path: string, entries: readonly string[]) =>
@@ -349,7 +349,7 @@ export class GoalStepProof extends GoalStepBase {
       label,
       folder,
       suite: this.dependencies.allCases(input.options.caseFile),
-      executable: join(app, adapter.executable),
+      executable: join(app, originalApp().executable),
       options: input.options,
       ...(remoteCommit === null ? {} : { remoteCommit }),
       ...(input.signal === undefined ? {} : { signal: input.signal }),

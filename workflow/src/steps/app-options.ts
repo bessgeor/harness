@@ -1,20 +1,31 @@
 import { join } from "node:path";
-import { adapter } from "../adapter.js";
+import { originalApp } from "../adapter.js";
 
-const { registryOptions } = adapter;
+/** The names of the options below, which every start of the capture runner sets itself. */
+export const appOptionNames: readonly string[] = [
+  "--canonical-exe",
+  "--canonical-sha256",
+  "--support-files",
+  "--app-registry-key",
+  "--app-registry-ignored",
+];
 
 /** The capture runner's options that say what the app under test is; every start of it takes them. */
-export const appOptions: readonly string[] = [
-  "--canonical-exe",
-  join(...adapter.originalFolder.split("/"), adapter.executable),
-  "--canonical-sha256",
-  adapter.originalSha256,
-  "--support-files",
-  adapter.supportFiles.join(","),
-  "--app-registry-key",
-  registryOptions.key,
-  // An empty value would read as a missing one.
-  ...(registryOptions.ignored.length === 0
-    ? []
-    : ["--app-registry-ignored", registryOptions.ignored.join(",")]),
-];
+export function appOptions(): readonly string[] {
+  const { executable, originalFolder, originalSha256, supportFiles, registryOptions } =
+    originalApp();
+  return [
+    "--canonical-exe",
+    join(...originalFolder.split("/"), executable),
+    "--canonical-sha256",
+    originalSha256,
+    "--support-files",
+    supportFiles.join(","),
+    "--app-registry-key",
+    registryOptions.key,
+    // An empty value would read as a missing one.
+    ...(registryOptions.ignored.length === 0
+      ? []
+      : ["--app-registry-ignored", registryOptions.ignored.join(",")]),
+  ];
+}

@@ -1,16 +1,18 @@
-import { adapter } from "../adapter.js";
+import { adapter, originalApp } from "../adapter.js";
 import { SetupError } from "../host/setup-error.js";
 import { bodyFacts, type BodyFacts, type Call, type CodeFile, type CodeMethod, type Token } from "./code-parser.js";
 
+/** Those of the app itself, which only one with an original names. */
+const outsideWindows = adapter.outsideWindows ?? [];
 /** Types whose use opens a window or a connection outside the app's forms under test. */
 const effectTypes: readonly string[] = [
-  "OpenFileDialog", "SaveFileDialog", "FolderBrowserDialog", "PrintDocument", "PrintPreviewDialog", ...adapter.outsideWindows, "HttpWebRequest", "WebClient", "HttpClient",
+  "OpenFileDialog", "SaveFileDialog", "FolderBrowserDialog", "PrintDocument", "PrintPreviewDialog", ...outsideWindows, "HttpWebRequest", "WebClient", "HttpClient",
 ];
 /** Static calls that start another program or end the app. */
 const effectMembers: readonly string[] = ["Process.Start", "Application.Exit"];
 /** Every effect in the order a reason lists them. */
 export const effectOrder: readonly string[] = [
-  "OpenFileDialog", "SaveFileDialog", "FolderBrowserDialog", "Process.Start", "PrintDocument", "PrintPreviewDialog", ...adapter.outsideWindows,
+  "OpenFileDialog", "SaveFileDialog", "FolderBrowserDialog", "Process.Start", "PrintDocument", "PrintPreviewDialog", ...outsideWindows,
   "HttpWebRequest", "WebClient", "HttpClient", "Application.Exit", "Close", "Dispose",
 ];
 const closingCalls: ReadonlySet<string> = new Set(["Close", "Dispose"]);
@@ -110,17 +112,17 @@ function closeOf(tokens: readonly Token[], open: number): number {
   return -1;
 }
 
-const languagePrefix: readonly string[] = adapter.languageCall.receiver.split(".").flatMap((part) => [part, "."]);
-
 /**
  * The key token of the language string an operand reads: `[<receiver>.]<method>("<key>")` of the adapter's `languageCall`, optionally
  * followed by `.Replace(…)` calls (see `unreplaced`).
  */
 function languageKey(operand: readonly Token[]): Token | null {
   const tokens = unreplaced(operand);
+  const { receiver, method } = originalApp().languageCall;
+  const languagePrefix = receiver.split(".").flatMap((part) => [part, "."]);
   const prefixed = languagePrefix.every((text, index) => tokens[index]?.text === text);
   const at = prefixed ? languagePrefix.length : 0;
-  if (tokens.length !== at + 4 || tokens[at]!.text !== adapter.languageCall.method || tokens[at + 1]!.text !== "(" || tokens[at + 3]!.text !== ")") return null;
+  if (tokens.length !== at + 4 || tokens[at]!.text !== method || tokens[at + 1]!.text !== "(" || tokens[at + 3]!.text !== ")") return null;
   const key = tokens[at + 2]!;
   return key.kind === "literal" && key.value !== undefined ? key : null;
 }
