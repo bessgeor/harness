@@ -109,6 +109,7 @@ async function main([originals, folder]: readonly string[]): Promise<void> {
   mkdirSync(target, { recursive: true });
   const machine = new RemoteMachine(paths, (line) => console.log(line));
   await machine.buildTools();
+  await machine.drawFirstText();
   const environment = await machine.environment("environment before");
   const { work } = request;
   const result =
