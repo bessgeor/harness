@@ -5,4 +5,4 @@
 - [x] Captures, retake, check, repair checks and widening run in the thread's place
 - [x] Discovery and the comparison that ends coverage choose their place
 - [x] Tests, and `AGENTS.md`
-- [ ] A run on GitHub with an app that was sent
+- [x] A run on GitHub with an app that was sent
