@@ -15,6 +15,7 @@ export const goalPhases = [
   "assess",
   "audit",
   "test_baseline",
+  "slice",
   "plan_step",
   "challenge",
   "develop",

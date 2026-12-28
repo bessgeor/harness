@@ -70,6 +70,8 @@ export type GoalDependencies = GoalJobDependencies & {
   >;
   /** The goals that were met and that no step may break. */
   readonly guarded: () => readonly SourceGoal[];
+  /** Plans and builds a step of a goal that names an engine. */
+  readonly engine: (input: GoalInput, store: BaseStore) => Promise<GoalUpdate>;
   /** The met coverage goals whose ways a step's source and the thread's cases break, with what. */
   readonly brokenWays: (
     source: string,
@@ -263,6 +265,8 @@ export class GoalService {
             plannedTests(await goalHistory(store, input.goal.goal.name)),
           ),
         };
+      case "slice":
+        return this.dependencies.engine(input, store);
       case "plan_step":
         return { goal: await this.jobs.plan(input, store) };
       case "challenge":
@@ -385,7 +389,9 @@ export class GoalService {
         `${step.sizeLimit} lines` +
         `${mayPrepare(history) ? "" : ", which must lower the number of uses"}.`,
     );
-    return { ...measured, step, next: "plan_step" };
+    // What an audit found lies beyond the measure, which the engine plans by.
+    const isEngines = goal.goal.engine !== undefined && goal.audit === null;
+    return { ...measured, step, next: isEngines ? "slice" : "plan_step" };
   }
 
   private async measure({ goal, accepted, threadId, signal }: GoalInput): Promise<ModelAssessment> {
