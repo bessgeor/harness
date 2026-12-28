@@ -117,7 +117,22 @@ namespace Parity.Contracts.ParityCases
     /// when no tooltip shows; a tree view's tooltip is the note of its selected node, and one
     /// that only repeats the node's name, as a tree shows for a name it cuts off, fails too. The
     /// capture that shows a tooltip counts for that tooltip only, as the tooltip hides part of
-    /// the window.
+    /// the window. pointerClick and doubleClick press the primary mouse button, which no other
+    /// action does, and then take the pointer back. pointerClick uses control and, for a tree
+    /// view, item: one press on that node, which must not be selected before and must be
+    /// selected afterwards; without item it presses the middle of a picture, and the active
+    /// window must change, as a dialog opens, closes or is replaced. Without item every control
+    /// that is not a picture is refused before the pointer moves, such as a label, link, button
+    /// or text box; a picture is told as a plain window with no window inside it that UI
+    /// Automation calls a pane or image, so an empty panel or a control that draws itself cannot
+    /// be told from one. doubleClick uses control and item: a double press on that node of a
+    /// tree view or row of a list box or list view (a row's text is that of its first column),
+    /// and the active window must change too. The node or row is brought into view first; of
+    /// several with the same text the first is pressed. Neither the control nor an item may be
+    /// blank, and the control may not hold '='. Both fail when the control or the row is
+    /// missing, when the control does not take the action, when the mouse does not reach that
+    /// place on it, and when the press has no effect; a pop-up menu that such a press opened is
+    /// closed.
     /// </summary>
     public partial class CaseAction
     {
@@ -134,8 +149,9 @@ namespace Parity.Contracts.ParityCases
         public string? Control { get; set; }
 
         /// <summary>
-        /// The name of a list, combo box, tree or menu item, without accelerator ampersands. For
-        /// openMenu and invokeMenu, the way to a menu item: such names joined by ' &gt; '.
+        /// The name of a list, combo box, tree or menu item, without accelerator ampersands; for
+        /// pointerClick and doubleClick the text of a row as the control has it. For openMenu and
+        /// invokeMenu, the way to a menu item: such names joined by ' &gt; '.
         /// </summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         [JsonPropertyName("item")]
@@ -177,7 +193,7 @@ namespace Parity.Contracts.ParityCases
     /// </summary>
     public enum MessageBoxButton { Abort, Cancel, Ignore, No, Ok, Retry, Yes };
 
-    public enum CaseActionType { AnswerMessageBox, Capture, Click, ContextMenu, Hover, Include, InvokeMenu, OpenMenu, SaveReload, SelectItem, SelectTab, SetValue, Wait, WaitFor };
+    public enum CaseActionType { AnswerMessageBox, Capture, Click, ContextMenu, DoubleClick, Hover, Include, InvokeMenu, OpenMenu, PointerClick, SaveReload, SelectItem, SelectTab, SetValue, Wait, WaitFor };
 
     public partial class ParityCases
     {
@@ -307,6 +323,8 @@ namespace Parity.Contracts.ParityCases
                     return CaseActionType.Click;
                 case "contextMenu":
                     return CaseActionType.ContextMenu;
+                case "doubleClick":
+                    return CaseActionType.DoubleClick;
                 case "hover":
                     return CaseActionType.Hover;
                 case "include":
@@ -315,6 +333,8 @@ namespace Parity.Contracts.ParityCases
                     return CaseActionType.InvokeMenu;
                 case "openMenu":
                     return CaseActionType.OpenMenu;
+                case "pointerClick":
+                    return CaseActionType.PointerClick;
                 case "saveReload":
                     return CaseActionType.SaveReload;
                 case "selectItem":
@@ -347,6 +367,9 @@ namespace Parity.Contracts.ParityCases
                 case CaseActionType.ContextMenu:
                     JsonSerializer.Serialize(writer, "contextMenu", options);
                     return;
+                case CaseActionType.DoubleClick:
+                    JsonSerializer.Serialize(writer, "doubleClick", options);
+                    return;
                 case CaseActionType.Hover:
                     JsonSerializer.Serialize(writer, "hover", options);
                     return;
@@ -358,6 +381,9 @@ namespace Parity.Contracts.ParityCases
                     return;
                 case CaseActionType.OpenMenu:
                     JsonSerializer.Serialize(writer, "openMenu", options);
+                    return;
+                case CaseActionType.PointerClick:
+                    JsonSerializer.Serialize(writer, "pointerClick", options);
                     return;
                 case CaseActionType.SaveReload:
                     JsonSerializer.Serialize(writer, "saveReload", options);

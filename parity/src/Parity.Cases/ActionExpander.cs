@@ -104,6 +104,13 @@ public sealed class ActionExpander
             case CaseActionType.Hover:
                 Allow(action, location, control: true);
                 return new HoverAction(action.Control!);
+            case CaseActionType.PointerClick:
+                // Without an item the press is on the middle of a picture.
+                AllowPointer(action, location, item: action.Item is not null);
+                return new PointerClickAction(action.Control!, action.Item);
+            case CaseActionType.DoubleClick:
+                AllowPointer(action, location, item: true);
+                return new DoubleClickAction(action.Control!, action.Item!);
             default:
                 throw new InvalidDataException($"{location}: action type {action.Type} cannot be mapped.");
         }
@@ -125,6 +132,20 @@ public sealed class ActionExpander
         {
             throw new InvalidDataException(
                 $"{location}: '{Wire(action.Type)}' takes a path of item texts joined by '{MenuPath.Separator}', none of them empty: '{action.Item}'.");
+        }
+    }
+
+    /// <summary>
+    /// Requires a control, and an item where the action takes one. Neither may be blank, and the control may not hold '=',
+    /// which parts it from the item where an action is named; an item may hold one.
+    /// </summary>
+    private static void AllowPointer(CaseAction action, string location, bool item)
+    {
+        Allow(action, location, control: true, item: item);
+        if (action.Control!.Contains('=') || string.IsNullOrWhiteSpace(action.Control) || (item && string.IsNullOrWhiteSpace(action.Item)))
+        {
+            throw new InvalidDataException(
+                $"{location}: '{Wire(action.Type)}' takes no '=' in 'control', and neither 'control' nor 'item' may be blank.");
         }
     }
 
@@ -195,6 +216,8 @@ public sealed class ActionExpander
         CaseActionType.AnswerMessageBox => "answerMessageBox",
         CaseActionType.SaveReload => "saveReload",
         CaseActionType.Hover => "hover",
+        CaseActionType.PointerClick => "pointerClick",
+        CaseActionType.DoubleClick => "doubleClick",
         _ => type.ToString(),
     };
 }

@@ -148,7 +148,7 @@ namespace Parity.Contracts.CaptureTiming
         public string? Target { get; set; }
     }
 
-    public enum Operation { Activate, AnswerMessageBox, Capture, Click, Close, ContextMenu, Hover, InvokeMenu, Launch, OpenMenu, SaveReload, SelectItem, SelectTab, SetValue, UiTree, Wait, WaitForLabel };
+    public enum Operation { Activate, AnswerMessageBox, Capture, Click, Close, ContextMenu, DoubleClick, Hover, InvokeMenu, Launch, OpenMenu, PointerClick, SaveReload, SelectItem, SelectTab, SetValue, UiTree, Wait, WaitForLabel };
 
     public enum Side { Candidate, Canonical };
 
@@ -225,6 +225,8 @@ namespace Parity.Contracts.CaptureTiming
                     return Operation.Close;
                 case "contextMenu":
                     return Operation.ContextMenu;
+                case "doubleClick":
+                    return Operation.DoubleClick;
                 case "hover":
                     return Operation.Hover;
                 case "invokeMenu":
@@ -233,6 +235,8 @@ namespace Parity.Contracts.CaptureTiming
                     return Operation.Launch;
                 case "openMenu":
                     return Operation.OpenMenu;
+                case "pointerClick":
+                    return Operation.PointerClick;
                 case "saveReload":
                     return Operation.SaveReload;
                 case "selectItem":
@@ -273,6 +277,9 @@ namespace Parity.Contracts.CaptureTiming
                 case Operation.ContextMenu:
                     JsonSerializer.Serialize(writer, "contextMenu", options);
                     return;
+                case Operation.DoubleClick:
+                    JsonSerializer.Serialize(writer, "doubleClick", options);
+                    return;
                 case Operation.Hover:
                     JsonSerializer.Serialize(writer, "hover", options);
                     return;
@@ -284,6 +291,9 @@ namespace Parity.Contracts.CaptureTiming
                     return;
                 case Operation.OpenMenu:
                     JsonSerializer.Serialize(writer, "openMenu", options);
+                    return;
+                case Operation.PointerClick:
+                    JsonSerializer.Serialize(writer, "pointerClick", options);
                     return;
                 case Operation.SaveReload:
                     JsonSerializer.Serialize(writer, "saveReload", options);

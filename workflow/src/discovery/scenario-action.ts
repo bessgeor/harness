@@ -17,5 +17,8 @@ export const ScenarioActionSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("hover"), control: z.string().min(1) }),
   z.strictObject({ type: z.literal("openMenu"), control: z.string().min(1), item: z.string().min(1) }),
   z.strictObject({ type: z.literal("invokeMenu"), control: z.string().min(1), item: z.string().min(1) }),
+  // Without an item the press is on a picture, else on the tree node of that text.
+  z.strictObject({ type: z.literal("pointerClick"), control: z.string().min(1), item: z.string().min(1).optional() }),
+  z.strictObject({ type: z.literal("doubleClick"), control: z.string().min(1), item: z.string().min(1) }),
 ]);
 export type ScenarioAction = z.infer<typeof ScenarioActionSchema>;

@@ -9,11 +9,16 @@ import type { InventoryClass, InventoryControl, SourceInventory } from "../inven
 import { sha256FileSync } from "../steps/fingerprint.js";
 import { knownTabTexts, type LanguageString } from "./known-texts.js";
 
-/** The WinForms types each acting action takes, as the capture runner reaches them through UI Automation. */
+/**
+ * The WinForms types each acting action takes, as the capture runner reaches them: through UI Automation, or for
+ * `pointerClick` and `doubleClick` with the mouse.
+ */
 export const actingTypes = {
   setValue: ["TextBox", "MaskedTextBox", "RichTextBox", "NumericUpDown", "ComboBox"],
   click: ["Button", "CheckBox", "RadioButton"],
   selectItem: ["ComboBox", "ListBox", "ListView", "TreeView"],
+  pointerClick: ["TreeView", "PictureBox"],
+  doubleClick: ["TreeView", "ListBox", "ListView"],
 } as const satisfies Record<string, readonly string[]>;
 
 const VocabularyControlSchema = z.strictObject({

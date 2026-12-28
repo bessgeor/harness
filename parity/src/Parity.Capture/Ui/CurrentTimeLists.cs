@@ -16,6 +16,9 @@ internal sealed class CurrentTimeLists(TimeProvider time)
 
     /// <summary>The size of an <c>LVITEM</c> of a 64-bit process, the larger one.</summary>
     private const int ItemSize = 88;
+
+    /// <summary>The memory <see cref="Read"/> needs in the list's process: the item and its text.</summary>
+    internal const int MemorySize = ItemSize + (TextLength * sizeof(char));
     private static readonly TimeSpan Rounding = TimeSpan.FromMinutes(1);
 
     /// <summary>
@@ -31,7 +34,7 @@ internal sealed class CurrentTimeLists(TimeProvider time)
             return capture();
         }
 
-        using AppMemory memory = new(window, ItemSize + (TextLength * sizeof(char)));
+        using AppMemory memory = new(window, MemorySize);
         List<(IntPtr List, int Row, int Column, string Text)> changed = [];
         string shown = CurrentTimePickers.Shown.ToString("g", CultureInfo.CurrentCulture);
         try
@@ -82,7 +85,8 @@ internal sealed class CurrentTimeLists(TimeProvider time)
         && value >= appStart - Rounding
         && value <= time.GetLocalNow().DateTime + Rounding;
 
-    private static string Read(AppMemory memory, IntPtr list, int row, int column)
+    /// <summary>The text of a list view's cell, through memory of <see cref="MemorySize"/> in the list's process.</summary>
+    internal static string Read(AppMemory memory, IntPtr list, int row, int column)
     {
         if (!memory.TryWrite(0, Item(memory, column)))
         {

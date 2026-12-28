@@ -43,6 +43,12 @@ internal sealed class TimedAppSession(IAppSession inner, TimedUiDriver driver) :
 
     public void Hover(string control) => driver.Measure(Operation.Hover, control, () => inner.Hover(control));
 
+    public void PointerClick(string control, string? item) => driver.Measure(
+        Operation.PointerClick, item is null ? control : $"{control}={item}", () => inner.PointerClick(control, item));
+
+    public void DoubleClick(string control, string item) =>
+        driver.Measure(Operation.DoubleClick, $"{control}={item}", () => inner.DoubleClick(control, item));
+
     public Bitmap Capture() => driver.Measure(Operation.Capture, null, inner.Capture);
 
     public IReadOnlyList<Parity.Contracts.UiTree.UiNode> DescribeTree() => driver.Measure(Operation.UiTree, null, inner.DescribeTree);

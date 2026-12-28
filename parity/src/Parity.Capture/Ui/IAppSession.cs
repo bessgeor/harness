@@ -54,6 +54,16 @@ internal interface IAppSession : IDisposable
     /// </summary>
     void Hover(string control);
 
+    /// <summary>
+    /// Presses the primary mouse button once on the node <paramref name="item"/> of a tree view of the active window, which
+    /// must not be selected before and must be after; without an item on the middle of a picture, after which another window
+    /// must be active. The pointer goes back.
+    /// </summary>
+    void PointerClick(string control, string? item);
+
+    /// <summary>Double-clicks a node or row of a tree view, list box or list view, after which another window must be active.</summary>
+    void DoubleClick(string control, string item);
+
     Bitmap Capture();
 
     /// <summary>Moves the focus as a capture does, without taking one; the app can open a window when a control loses it.</summary>

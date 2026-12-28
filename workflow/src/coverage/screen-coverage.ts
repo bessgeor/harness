@@ -6,6 +6,7 @@ import type {
   ManifestInteraction,
 } from "../inventory/coverage-manifest-document.js";
 import { menuPathProofs, type MenuPathProofs } from "../inventory/menu-paths.js";
+import { pointerAction } from "../inventory/pointer-proofs.js";
 import { isProvable } from "../inventory/reach.js";
 import type {
   InventoryClass,
@@ -160,7 +161,7 @@ function blockerOf(
 ): string | null {
   if (interaction.status === "deferred") return interaction.reason;
   if (interaction.status === "exercised") return null;
-  if (isSelection(item, source) || isProvable(item, source, paths)) return null;
+  if (isSelection(item, source) || isProvable(item, source, paths) || pointerAction(item, source) !== null) return null;
   return `${cannotDo} ${interaction.event}`;
 }
 

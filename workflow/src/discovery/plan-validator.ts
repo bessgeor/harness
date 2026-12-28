@@ -74,8 +74,20 @@ type PlanActionEntry = {
 /** The events of a control that takes the focus, as `setValue` and `contextMenu` give it. */
 const focusEvents: readonly string[] = ["Enter", "GotFocus"];
 
+/**
+ * The events a press of the mouse button may raise: of the pointer coming and going, of the button, of a drag it starts, and
+ * of the node or row it lands on, which it selects and may open or close.
+ */
+const pressEvents: readonly string[] = [
+  ...focusEvents, "MouseEnter", "MouseHover", "MouseMove", "MouseLeave", "MouseDown", "MouseUp", "Click", "MouseClick",
+  "NodeMouseHover", "NodeMouseClick", "ItemDrag", "BeforeExpand", "AfterExpand", "BeforeCollapse", "AfterCollapse",
+  "BeforeSelect", "AfterSelect", "SelectedIndexChanged", "SelectedValueChanged", "ItemSelectionChanged",
+];
+
 /** The events an acting action may raise on a control, which decide the forms it opens, its message boxes and whether it is unsafe. */
-const raisedEvents: Readonly<Record<"setValue" | "click" | "selectItem", readonly string[]>> = {
+const raisedEvents: Readonly<Record<keyof typeof actingTypes, readonly string[]>> = {
+  pointerClick: pressEvents,
+  doubleClick: [...pressEvents, "DoubleClick", "MouseDoubleClick", "NodeMouseDoubleClick", "ItemActivate"],
   // A value typed into the focused control and left with Tab.
   setValue: [...focusEvents, "TextChanged", "ValueChanged", "SelectedIndexChanged", "SelectedValueChanged", "KeyDown", "KeyPress", "KeyUp", "Leave", "Validating", "Validated", "LostFocus"],
   click: ["Click", "CheckedChanged", "CheckStateChanged"],
@@ -150,7 +162,22 @@ function takes(action: PlanAction, control: VocabularyControl, item: Pick<Vocabu
   if (type === "setValue" && control.type === "ComboBox" && control.dropDownStyle === "DropDownList") {
     return "is a ComboBox with DropDownStyle DropDownList, which does not take setValue";
   }
-  return item.bindings.filter((binding) => binding.control === control.name && raisedEvents[type].includes(binding.event));
+  const raised = item.bindings.filter((binding) => binding.control === control.name && raisedEvents[type].includes(binding.event));
+  return type === "pointerClick" || type === "doubleClick" ? pressReason(action, control, raised) ?? raised : raised;
+}
+
+/**
+ * Why a control of a fitting type does not take a `pointerClick` or `doubleClick`, or null: a press on a tree view names a
+ * node and one on a picture names nothing, and either is planned only for the binding it proves.
+ */
+function pressReason(action: PlanAction, control: VocabularyControl, raised: readonly VocabularyBinding[]): string | null {
+  const picture = control.type === "PictureBox";
+  if (action.type === "pointerClick" && picture !== (action.item === null)) {
+    return picture ? "is a PictureBox, on which pointerClick takes no item" : `is a ${control.type}, on which pointerClick needs the text of a node as item`;
+  }
+  const event = action.type === "doubleClick" ? "DoubleClick" : picture ? "Click" : "MouseDown";
+  if (raised.some((binding) => binding.event === event && (!picture || binding.opens.length > 0))) return null;
+  return `has no ${event} binding${picture ? " that opens a window" : ""}, which ${action.type} would prove`;
 }
 
 /** The events a path raises: of the menu strip it starts on, of a context menu, of an item whose drop-down opens and of an invoked one. */
@@ -242,15 +269,16 @@ function resolvePath(action: PlanAction, where: string, state: PlanState): { cla
 }
 
 /**
- * The rule of `setValue`, `click`, `selectItem`, `contextMenu`, `openMenu` and `invokeMenu`: a control of the window that takes
- * the action, no unsafe binding raised, and the windows it may leave. The inventory knows what a binding's code can do, not what it does in a
- * case: a binding that opens a form may also not open it, and a click that closes a dialog may instead show a message box
- * and leave the dialog open.
+ * The rule of `setValue`, `click`, `selectItem`, `contextMenu`, `openMenu`, `invokeMenu`, `pointerClick` and `doubleClick`: a
+ * control of the window that takes the action, no unsafe binding raised, and the windows it may leave. The inventory knows
+ * what a binding's code can do, not what it does in a case: a binding that opens a form may also not open it, and a click or
+ * double click that closes a dialog may instead show a message box and leave the dialog open.
  */
 const acting: Rule = (action, where, state, vocabulary) => {
   const reasons = action.type === "setValue" ? textReasons(where, "value", action.value) : action.type === "click" ? [] : textReasons(where, "item", action.item);
   const path = action.type === "openMenu" || action.type === "invokeMenu";
-  const lacksText = (action.type === "setValue" && action.value === null) || ((action.type === "selectItem" || path) && action.item === null);
+  const lacksText = (action.type === "setValue" && action.value === null)
+    || ((action.type === "selectItem" || action.type === "doubleClick" || path) && action.item === null);
   if (action.control === null || lacksText) return same(state, reasons);
   const resolved = path ? resolvePath(action, where, state) : resolveControl(action, where, top(state), vocabulary);
   if ("reasons" in resolved) return { reasons: [...reasons, ...resolved.reasons] };
@@ -264,8 +292,9 @@ const acting: Rule = (action, where, state, vocabulary) => {
   const stays: PlanState = { stack: [...below, { ...top(state), classes: resolved.classes }], messageBox: prompts };
   // A menu that is only shown is closed again with nothing invoked, so the plan stays in its window.
   if (action.type === "openMenu" || (action.type === "contextMenu" && action.item === null)) return { next: [stays] };
-  const closes = action.type === "click"
-    && (resolved.controls.some((control) => control.dialogResult !== null && control.dialogResult !== "None") || resolved.raised.some((binding) => binding.closes));
+  // A button can close its dialog by its DialogResult alone; a double click closes one only by its code.
+  const closes = (action.type === "click" && resolved.controls.some((control) => control.dialogResult !== null && control.dialogResult !== "None"))
+    || ((action.type === "click" || action.type === "doubleClick") && resolved.raised.some((binding) => binding.closes));
   const known = new Map(vocabulary.classes.map((item) => [item.name, item]));
   const opened = [...new Set(resolved.raised.flatMap((binding) => binding.opens))].sort().flatMap((name) => known.get(name) ?? []);
   if (closes) {
@@ -357,6 +386,11 @@ export const planActions: Readonly<Record<PlanActionType, PlanActionEntry>> = {
   hover: { fields: ["control"], rule: hovering, caseAction: (action) => ({ type: "hover", control: action.control! }) },
   openMenu: { fields: ["control", "item"], rule: acting, caseAction: (action) => ({ type: "openMenu", control: action.control!, item: action.item! }) },
   invokeMenu: { fields: ["control", "item"], rule: acting, caseAction: (action) => ({ type: "invokeMenu", control: action.control!, item: action.item! }) },
+  pointerClick: {
+    fields: ["control"], optional: ["item"], rule: acting,
+    caseAction: (action) => ({ type: "pointerClick", control: action.control!, ...(action.item === null ? {} : { item: action.item }) }),
+  },
+  doubleClick: { fields: ["control", "item"], rule: acting, caseAction: (action) => ({ type: "doubleClick", control: action.control!, item: action.item! }) },
 };
 
 /**
@@ -455,9 +489,11 @@ export function selectedTabNames(actions: readonly { readonly type: string; read
 }
 
 /** The actions that act on a control by its name, `hover` with the pointer only. */
-const controlActions: ReadonlySet<string> = new Set(["setValue", "click", "selectItem", "contextMenu", "hover", "openMenu", "invokeMenu"]);
+const controlActions: ReadonlySet<string> = new Set([
+  "setValue", "click", "selectItem", "contextMenu", "hover", "openMenu", "invokeMenu", "pointerClick", "doubleClick",
+]);
 
-/** The controls some actions act on (`setValue`, `click`, `selectItem`, `contextMenu`, `hover`, `openMenu`, `invokeMenu`), in order, each once. */
+/** The controls some actions act on (`controlActions`), in order, each once. */
 export function actedControlNames(actions: readonly { readonly type: string; readonly control?: string | null | undefined }[]): string[] {
   return [...new Set(actions.filter((action) => controlActions.has(action.type) && typeof action.control === "string").map((action) => action.control!))];
 }

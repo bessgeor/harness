@@ -156,6 +156,12 @@ internal sealed class SideExecutor(IUiDriver driver)
             case HoverAction hover:
                 session.Hover(hover.Control);
                 break;
+            case PointerClickAction press:
+                session.PointerClick(press.Control, press.Item);
+                break;
+            case DoubleClickAction doubled:
+                session.DoubleClick(doubled.Control, doubled.Item);
+                break;
             case CaptureAction capture:
                 string path = capturePath(capture.CaptureName);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);

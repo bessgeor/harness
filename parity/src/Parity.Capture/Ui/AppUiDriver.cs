@@ -22,6 +22,7 @@ internal sealed class AppUiDriver(
     SaveReloader reloader,
     MessageRoundTrip roundTrip,
     HoverActions hovers,
+    PointerActions presses,
     Func<DialogSafeCaller> newCaller) : IUiDriver
 {
     public IAppSession Launch(string executablePath, string characterPath, UiTiming timing)
@@ -50,6 +51,7 @@ internal sealed class AppUiDriver(
             reloader,
             roundTrip,
             hovers,
+            presses,
             newCaller());
         try
         {
