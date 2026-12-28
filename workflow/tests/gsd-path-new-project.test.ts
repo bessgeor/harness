@@ -1,14 +1,15 @@
 import { deepEqual, equal, match, rejects } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { openProject } from "../src/engine/engine-project.js";
+import { openProject, openSlice } from "../src/engine/engine-project.js";
 import { openGsdPath } from "../src/engine/gsd-path.js";
 import { PhaseDriver } from "../src/engine/phase-driver.js";
 import { processBranchGit } from "../src/git/branch-git.js";
 import { Worktrees } from "../src/git/worktrees.js";
 import { scratch } from "./diagnosis-fixtures.js";
+import { decidedFiles, planFiles } from "./gsd-path-project.js";
 
 const signal = new AbortController().signal;
 
@@ -34,6 +35,7 @@ async function repository() {
   git("remote", "add", "origin", origin);
   git("push", "-q", "origin", "trunk");
   const project = join(root, "plain-model");
+  const slice = join(root, "slice-1");
   const inner = processBranchGit(folder);
   const engine = await openGsdPath({
     home: join(root, "home"),
@@ -48,6 +50,10 @@ async function repository() {
     engine,
     open: () => openProject(dependencies, project, signal),
     state: () => new PhaseDriver(engine, project).state(signal),
+    slice,
+    openSlice: (commit: string) =>
+      openSlice(dependencies, slice, { commit, goal: project }, signal),
+    sliceState: () => new PhaseDriver(engine, slice).state(signal),
   };
 }
 
@@ -102,4 +108,47 @@ test("a repository that publishes the engine's records is refused", async () => 
   run.commit(".project/STATE.md");
   run.git("push", "-q", "origin", "trunk");
   await rejects(run.open(), /trunk holds \.project already/);
+});
+
+const lay = (project: string, files: Readonly<Record<string, string>>) => {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(project, path)), { recursive: true });
+    writeFileSync(join(project, path), text);
+  }
+};
+
+test("a slice starts from the accepted source with the goal's decisions, ready to be planned", async () => {
+  const run = await repository();
+  await run.open();
+  lay(run.project, decidedFiles);
+  // What was accepted so far is not published yet.
+  run.commit("Accepted.cs");
+  const accepted = run.git("rev-parse", "HEAD");
+  equal(await run.openSlice(accepted), run.slice);
+  const { phase, status, branch, milestone } = await run.sliceState();
+  deepEqual([phase, status, branch, milestone], ["decide", "done", "gsd-path/M002", "m1"]);
+  equal(run.git("rev-parse", "gsd-path/M002"), accepted);
+  const intent = ".project/intent/INTENT.md";
+  equal(readFileSync(join(run.slice, intent), "utf8"), decidedFiles[intent]);
+  // One that goes on keeps what it has.
+  const driver = new PhaseDriver(run.engine, run.slice);
+  await driver.move("planning started", "plan", "active", signal);
+  lay(run.slice, planFiles([{ id: "T001" }]));
+  await driver.approvePlan(accepted, signal);
+  await run.openSlice(accepted);
+  const planned = await run.sliceState();
+  deepEqual([planned.phase, planned.status], ["plan", "done"]);
+  equal((await run.state()).phase, "decide");
+});
+
+test("a slice whose start was interrupted goes on, and none starts before the decisions", async () => {
+  const run = await repository();
+  await run.open();
+  const accepted = run.git("rev-parse", "HEAD");
+  await rejects(run.openSlice(accepted), /has no decisions yet/);
+  equal((await run.sliceState()).phase, "inspect");
+  lay(run.project, decidedFiles);
+  await run.openSlice(accepted);
+  const { phase, status } = await run.sliceState();
+  deepEqual([phase, status], ["decide", "done"]);
 });
