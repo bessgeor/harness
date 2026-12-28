@@ -33,6 +33,8 @@ export interface PullRequestHost {
   /** Replaces a pull request's title and body. */
   describe(number: number, text: { readonly title: string; readonly body: string }): void;
   view(number: number): PullRequest;
+  /** The pull request with this address, which may lie in another repository. */
+  at(address: string): PullRequest;
   /** What members of the repository wrote under a pull request, reviews and then comments, each oldest first; others' words are left out. */
   remarks(number: number): readonly { readonly id: string; readonly body: string }[];
   /** The ends of the logs of the CI jobs that failed, were cancelled or took too long on a commit: text from a machine that ran the change, so untrusted. */
@@ -140,6 +142,8 @@ export function gitHubHost(git: BranchGit, gh: Gh): PullRequestHost {
     open: ({ branch, base, title, body }) => view(gh(["pr", "create", ...named(), "--head", branch, "--base", base, "--title", title, "--body-file", "-"], body).trim().split(/\s+/).at(-1)!),
     describe: (number, { title, body }) => void gh(["pr", "edit", String(number), ...named(), "--title", title, "--body-file", "-"], body),
     view,
+    // The address names its repository, so no other one is named beside it.
+    at: (address) => toPullRequest(PullRequestSchema.parse(JSON.parse(gh(["pr", "view", address, "--json", fields])))),
     remarks: (number) => {
       const { reviews, comments } = RemarksSchema.parse(JSON.parse(gh(["pr", "view", String(number), ...named(), "--json", "reviews,comments"])));
       return [...reviews, ...comments].filter((item) => /^(?:OWNER|MEMBER|COLLABORATOR)$/.test(item.authorAssociation) && item.body.trim().length > 0).map(({ id, body }) => ({ id, body: body.trim() }));
