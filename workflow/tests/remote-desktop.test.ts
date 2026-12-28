@@ -19,6 +19,9 @@ import {
   type RemoteAnswer,
   type RemoteRequest,
 } from "../src/remote-desktop/remote-request.js";
+import { RoundDesktop } from "../src/remote-desktop/round-desktop.js";
+import { isTaken } from "../src/remote-desktop/remote-machine.js";
+import { recordCandidateSha256 } from "../src/diagnosis/candidate-source.js";
 import { overlayDifference } from "../src/remote-desktop/same-settings.js";
 import { repository, scratch } from "./diagnosis-fixtures.js";
 import { environmentOf } from "./widening-fixtures.js";
@@ -35,6 +38,13 @@ const passed: RemoteAnswer["result"] = {
   kind: "tests",
   outcome: { passed: true, tests: 2, names: ["A.B"] },
 };
+
+const app = "b".repeat(64);
+const captured = (statuses: readonly (0 | 1 | 2)[]): RemoteAnswer["result"] => ({
+  kind: "capture",
+  app,
+  runs: statuses.map((status, index) => ({ status, run: `20261001-${index + 1}` })),
+});
 
 type Script = {
   /** What the `n`-th run answers, from 1. */
@@ -107,10 +117,12 @@ function project(script: Script = {}) {
       const answer = { id: script.id ?? request.id, environment, result };
       writeFileSync(join(folder, "answer.json"), JSON.stringify(answer));
       if (result.kind === "capture") {
-        const run = join(folder, "runs", result.run);
-        mkdirSync(run, { recursive: true });
-        for (const name of ["summary", "results", "coverage"])
-          writeFileSync(join(run, `${name}.json`), "{}");
+        for (const { run: name } of result.runs) {
+          const run = join(folder, "runs", name);
+          mkdirSync(run, { recursive: true });
+          for (const file of ["summary", "results", "coverage"])
+            writeFileSync(join(run, `${file}.json`), "{}");
+        }
       }
       return "";
     }
@@ -175,7 +187,7 @@ test("a request goes out as one commit on what GitHub has, and leaves nothing be
 });
 
 test("a capture's run is brought here with the environment that took it", async () => {
-  const run = project({ result: () => ({ kind: "capture", status: 1, run: "20261001-1" }) });
+  const run = project({ result: () => captured([1]) });
   const request = {
     label: "goal-1 character",
     cases: ["build-a"],
@@ -197,11 +209,107 @@ test("a capture's run is brought here with the environment that took it", async 
     hasOverlay: false,
     threshold: null,
     isOriginalStored: true,
+    app: { kind: "built" },
+    hasTrees: false,
+    isSplit: false,
   });
   // The same run a second time would replace evidence.
   await rejects(run.desktop.capture(request, run.commit), /exists already/);
   const outside = { ...request, options: { ...request.options, caseFile: "/elsewhere/cases.json" } };
   await rejects(run.desktop.capture(outside, run.commit), RemoteFailure);
+});
+
+/** A round on a project whose commit GitHub has, with a clock and a desktop that a person uses. */
+function round(script: Script = {}) {
+  const run = project(script);
+  git(run.root, "push", "-q", "origin", "HEAD:refs/heads/main");
+  git(run.root, "fetch", "-q", "origin");
+  const paths = workflowPaths(run.root, run.root);
+  mkdirSync(paths.candidateApp, { recursive: true });
+  recordCandidateSha256(paths, app);
+  const state = { free: false, now: started };
+  const desktop = new RoundDesktop({
+    paths,
+    desktop: run.desktop,
+    isFree: async () => state.free,
+    git: processBranchGit(run.root),
+    now: () => new Date(state.now),
+    log: (line) => run.lines.push(line),
+  });
+  const overlay = join(run.root, committedOverlay);
+  const request = {
+    label: "capture 2 cases from build-a",
+    cases: ["build-a", "build-b"],
+    captures: null,
+    options: { ...options(run.root), settingsOverlay: overlay },
+    countedLibrary: "Model.dll",
+    hasTrees: true,
+    isSplit: true,
+  };
+  return { ...run, paths, state, desktop, request };
+}
+
+test("a round's cases go out together while the desktop is taken, and each comes back as a run of its own", async () => {
+  const run = round({ result: () => captured([0, 1]) });
+  run.state.free = true;
+  equal(await run.desktop.capture(run.request), null);
+  deepStrictEqual([run.pushed.length, run.desktop.environment()], [0, null]);
+  run.state.free = false;
+  const taken = await run.desktop.capture(run.request);
+  const runs = join(run.root, "out", "runs");
+  deepStrictEqual(taken?.runs, [
+    { status: 0, runFolder: join(runs, "20261001-1") },
+    { status: 1, runFolder: join(runs, "20261001-2") },
+  ]);
+  for (const { runFolder } of taken!.runs) equal(machineOf(runFolder), environment);
+  equal(run.desktop.environment(), environment);
+  const { work } = run.pushed[0]!.request;
+  deepStrictEqual(work.kind === "capture" && [work.app, work.hasTrees, work.isSplit], [
+    { kind: "counting", library: "Model.dll" },
+    true,
+    true,
+  ]);
+});
+
+test("a round stays here for a while when no remote machine answers, and for good when one made another copy", async () => {
+  const silent = round({ conclusion: () => "failure" });
+  equal(await silent.desktop.capture(silent.request), null);
+  equal(await silent.desktop.capture(silent.request), null);
+  equal(silent.pushed.length, 2);
+  silent.state.now += 61 * 60_000;
+  equal(await silent.desktop.capture(silent.request), null);
+  equal(silent.pushed.length, 4);
+
+  const short = round({ result: () => captured([0]) });
+  equal(await short.desktop.capture(short.request), null);
+  match(short.lines.join("\n"), /1 runs came for 2/);
+  deepStrictEqual(readdirSync(join(short.root, "out", "runs")), []);
+
+  const other = round({ result: () => captured([0, 0]) });
+  recordCandidateSha256(other.paths, "c".repeat(64));
+  equal(await other.desktop.capture(other.request), null);
+  match(other.lines.at(-1)!, /made another copy of the original/);
+  equal(other.desktop.environment(), null);
+  other.state.now += 24 * 60 * 60_000;
+  equal(await other.desktop.capture(other.request), null);
+  equal(other.pushed.length, 1);
+});
+
+test("a round with characters that no commit has stays here, and says so once", async () => {
+  const run = round({ result: () => captured([0, 0]) });
+  mkdirSync(join(run.root, "parity", "fixtures", "characters"), { recursive: true });
+  writeFileSync(join(run.root, "parity", "fixtures", "characters", "new.chum"), "new");
+  equal(await run.desktop.capture(run.request), null);
+  equal(await run.desktop.capture(run.request), null);
+  equal(run.lines.filter((line) => line.includes("have edits here")).length, 1);
+  equal(run.pushed.length, 0);
+});
+
+test("a run leaves its apps and fixtures behind, but not what the counting app noted", () => {
+  const taken = ["", "results.json", "captures/a/candidate/x.png", "apps", "apps/candidate", "apps\\candidate\\reach\\1-2.txt"];
+  const left = ["fixtures", "fixtures/a.chum", "apps/canonical", "apps/candidate/App.exe", "apps/candidate/data/reach"];
+  deepStrictEqual(taken.filter((path) => !isTaken(path)), []);
+  deepStrictEqual(left.filter(isTaken), []);
 });
 
 test("a run that fails, answers another request or is stopped brings no result", async () => {

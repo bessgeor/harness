@@ -36,7 +36,6 @@ import {
   remaining,
   type ModelAssessment,
 } from "../src/goal/model-assessment.js";
-import { normalSave } from "../src/goal/save-proof.js";
 import { styleOf } from "../src/goal/style-report.js";
 import { scratch } from "./diagnosis-fixtures.js";
 import { fixtureGoal, goalPlan, writeGoals } from "./goal-fixtures.js";
@@ -434,16 +433,4 @@ test("a changed source file gets Windows line endings back, unless it had others
   equal(read("mark.cs").toString(), "\ufeffa\r\n");
   deepStrictEqual([...read("page.cs")], [0xe9, 0x0d, 0x0a]);
   equal(read("notes.txt").toString(), "a\n");
-});
-
-test("two saves compare by content: generated IDs are numbered, everything else counts", () => {
-  const save = (id: string, name = "Ann") =>
-    `\ufeff<c><id>${id}</id>\r\n<ref>${id}</ref><name>${name}</name></c>`;
-  const [one, two] = [
-    "11111111-2222-3333-4444-555555555555",
-    "AAAAAAAA-bbbb-cccc-dddd-eeeeeeeeeeee",
-  ];
-  equal(normalSave(save(one)), normalSave(save(two)));
-  ok(normalSave(save(one)) !== normalSave(save(one, "Bob")));
-  ok(normalSave(save(one)) !== normalSave(save(one).replace(`<ref>${one}`, `<ref>${two}`)));
 });

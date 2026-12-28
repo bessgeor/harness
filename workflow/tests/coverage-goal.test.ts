@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { test } from "node:test";
 import type { CaptureResult } from "../../contracts/generated/typescript/parity-capture-results.js";
+import { blockFilesComparer } from "../src/blocks/compare-files.js";
+import { harnessRoot } from "../src/harness-root.js";
 import type { PlannedCase } from "../src/cases/case-plan.js";
 import { goalSha256, metGoalsFolder, recordMet } from "../src/goal/met-goal.js";
 import { goalsReady } from "../src/goal/goals-here.js";
@@ -214,6 +216,7 @@ function fixture(
   const captures: LevelCaptureRequest[] = [];
   const instrumented: string[] = [];
   const host: CoverageHost = {
+    compareFiles: blockFilesComparer(harnessRoot, root),
     prepareInstrument: async () => script.tool,
     async instrument(request) {
       equal(readFileSync(join(request.app, request.library), "utf8"), "library");
@@ -335,6 +338,8 @@ test("on the original alone the cases count for the screens they show, the actio
   // The thread's captures say it all: only the test characters are saved, and no build runs.
   deepStrictEqual([labels(run), run.instrumented], [["coverage saves"], []]);
   equal(run.captures[0]!.candidateExecutable, join(run.app, "ChummerGenSR4.exe"));
+  // A remote machine can make that copy itself.
+  equal(run.captures[0]!.countedLibrary, goal.measure.library);
 });
 
 test("what a case does after its last matching capture is not compared", async () => {
