@@ -9,6 +9,7 @@ import { SetupError } from "../host/setup-error.js";
 import { sha256Text } from "../steps/fingerprint.js";
 import { readDocument } from "../steps/read-document.js";
 import { writeDocument } from "../steps/write-document.js";
+import { askedQuestions } from "./person-questions.js";
 import { engineRecords } from "./proofs.js";
 
 const PersonAnswerSchema = z.strictObject({
@@ -41,7 +42,13 @@ export type GoalPlace = {
   readonly name: string;
 };
 
+/** The engine's project folder of a goal, in the harness's records of it. */
+export const engineProject = (records: string) => join(records, "project");
+
 const requestPath = (records: string) => join(records, "person-request.json");
+
+const intentPath = "intent/INTENT.md";
+const decisionsPath = "research/SYNTHESIS.md";
 
 /** The goal as a person has to see it now. */
 function shownGoal({ repositoryRoot, project, name }: GoalPlace): PersonRequest {
@@ -54,8 +61,8 @@ function shownGoal({ repositoryRoot, project, name }: GoalPlace): PersonRequest 
       throw new SetupError(`The goal ${name} has no ${engineRecords}/${path}.`);
     return readFileSync(file, "utf8").replaceAll("\r\n", "\n");
   };
-  const intent = read("intent/INTENT.md");
-  const decisions = read("research/SYNTHESIS.md");
+  const intent = read(intentPath);
+  const decisions = read(decisionsPath);
   return {
     schemaVersion: 1,
     goal: name,
@@ -86,6 +93,22 @@ export function approvalGap(place: GoalPlace): string | null {
   const answer = asked?.key === now.key ? asked.answer : null;
   if (answer === null) return `the goal ${place.name} waits for a person to look at it`;
   return answer.goOn ? null : `a person wants the goal ${place.name} changed: ${answer.said}`;
+}
+
+/**
+ * Whether a person has to say something before the engine can go on with the goal, as far as its
+ * records in the folder `goals` tell: a question is open, or they did not agree to what they were
+ * asked about. Once the goal, its intent or its decisions changed, the engine has to look first.
+ */
+export function needsPerson(repositoryRoot: string, goals: string, name: string): boolean {
+  const records = join(goals, name);
+  if (askedQuestions(records).some(({ answer }) => answer === null)) return true;
+  const project = engineProject(records);
+  const asked = personRequest(records);
+  if (asked === null || asked.answer?.goOn === true) return false;
+  const files = [intentPath, decisionsPath].map((path) => join(project, engineRecords, path));
+  if (!files.every((path) => existsSync(path))) return false;
+  return asked.key === shownGoal({ repositoryRoot, project, records, name }).key;
 }
 
 /** Takes what a person said to the request `key`; one that is not the open request is refused. */

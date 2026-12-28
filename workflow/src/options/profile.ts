@@ -30,6 +30,11 @@ export const ProfileSchema = z.strictObject({
   memory: z.strictObject({ minFreeMegabytes: z.number().int().min(0).optional(), pollSeconds: z.number().positive().max(3600).optional() }).optional(),
   /** The desktop lanes captures run on; one lane on this machine's desktop when absent. */
   lanes: LanesSchema.optional(),
+  /**
+   * Lets the desktop work of a goal's step go to a machine of GitHub while no desktop here is free: at most `atOnce` steps
+   * of this machine at a time, each on one machine. Without it every step waits for a desktop here.
+   */
+  remoteDesktop: z.strictObject({ atOnce: z.number().int().min(1).max(16) }).optional(),
   agents: AgentsProfileSchema.optional(),
   /** The folder of the certificates that unattended runs need. */
   certificates: z.string().min(1).optional(),

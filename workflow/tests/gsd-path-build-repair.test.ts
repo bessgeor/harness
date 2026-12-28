@@ -56,7 +56,7 @@ test("a later wave that only its checks refuse is repaired too", async () => {
     },
   }, {
     test: ({ label }) =>
-      label === "goal wave-2 tests" && isBroken
+      label === "goal goal-1-wave-2 tests" && isBroken
         ? ({ passed: false, stage: "tests", failures: ["It breaks."] } as never)
         : passedTests(),
   });
@@ -72,7 +72,7 @@ test("a wave that stays broken ends the build with what fails", async () => {
   };
   const run = await build([first], replies, {
     test: ({ label }) =>
-      label === "goal wave-1 tests"
+      label === "goal goal-1-wave-1 tests"
         ? ({ passed: false, stage: "tests", failures: ["Never holds."] } as never)
         : passedTests(),
   }, 2);

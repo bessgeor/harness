@@ -92,6 +92,30 @@ export class LanePool {
   }
 
   /**
+   * Whether a command would get a lane now: one that is not paused and that nobody holds. The lane is not kept. Work made
+   * of many short commands gives its lane back between two of them, so a lane counts as free only when it stays so for a while.
+   */
+  async isFree(signal?: AbortSignal, looks = 5): Promise<boolean> {
+    const attempts = this.lanes.map((lane) => ({ lane, attempts: lane.lock.attempts() }));
+    let open = attempts;
+    for (let look = 1; ; look++) {
+      const paused = this.pauses?.paused() ?? new Set<string>();
+      const free: typeof attempts = [];
+      for (const item of open) {
+        if (paused.has(item.lane.name)) continue;
+        const release = await item.attempts.next(signal);
+        if (release === null) continue;
+        await release();
+        free.push(item);
+      }
+      open = free;
+      if (open.length === 0) return false;
+      if (look === looks) return true;
+      await delay(this.pollMilliseconds, signal);
+    }
+  }
+
+  /**
    * Waits until a lane that is not paused is free (or the signal aborts) and holds it. A paused lane is not tried, so
    * it takes no new command while the one it runs goes on; while every lane is paused the command waits and says so.
    */

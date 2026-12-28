@@ -91,7 +91,8 @@ export function goalsForLoop(paths: Paths): string[] {
 /**
  * The goals to work on beside the loop, which works on `current`: those that have a folder already,
  * and then every ready goal whose files no goal before it may touch. A goal that has to find cases
- * is the loop's own, since all cases are in one registry.
+ * is the loop's own, since all cases are in one registry, and so is one of the engine, whose
+ * questions to a person lie in the loop's folder.
  */
 export function goalsBeside(paths: Paths, current: string | null): string[] {
   const goals = readGoals(paths.repositoryRoot);
@@ -107,7 +108,8 @@ export function goalsBeside(paths: Paths, current: string | null): string[] {
     // Its clone knows only what the repository says of the goal before it.
     const after = goal.after === undefined ? undefined : goals.get(goal.after);
     const isPublished = after === undefined || isRecorded(paths.repositoryRoot, after);
-    if (isPublished && taken.every((other) => areApart(goal, other))) beside.push(name);
+    const mayGo = isPublished && goal.engine === undefined;
+    if (mayGo && taken.every((other) => areApart(goal, other))) beside.push(name);
     // One that waits for the files keeps them from the goals approved after it.
     taken.push(goal);
   }
@@ -201,5 +203,6 @@ export function installPackages(folder: string): void {
     encoding: "utf8",
     windowsHide: true,
   });
-  if (status !== 0) throw new SetupError(`npm ci failed in ${folder}: ${stderr.trim().slice(-500)}`);
+  if (status !== 0)
+    throw new SetupError(`npm ci failed in ${folder}: ${stderr.trim().slice(-500)}`);
 }

@@ -85,6 +85,8 @@ const GoalSummarySchema = readsOldWords(z.strictObject({
   breaks: z.array(z.string()).optional(),
   /** What the cases compare with the original app, when the goal waited for that. */
   coverage: CoverageOutcomeSchema.optional(),
+  /** Whether nothing goes on before a person said something. */
+  needsPerson: z.literal(true).optional(),
 }));
 
 /** What a thread changed that the next thread would see, read from its `outcome.json`. */

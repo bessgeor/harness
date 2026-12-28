@@ -42,7 +42,7 @@ import {
   type GoalScript,
 } from "./goal-fixtures.js";
 import { FakeRepairHost } from "./repair-fixtures.js";
-import { FakeWideningHost, type WideningScript } from "./widening-fixtures.js";
+import { environmentOf, FakeWideningHost, type WideningScript } from "./widening-fixtures.js";
 import { showsRules } from "./review-rules-fixtures.js";
 
 function git(root: string, ...args: string[]): string {
@@ -805,4 +805,114 @@ test("a thread without a goal never enters the stage", async () => {
   });
   equal(await without.start(), 1);
   equal((await without.state(without.threadId())).goalWork, null);
+});
+
+/** A step proved on a remote machine whose first level shows a difference that the app had before. */
+function remoteStep(machine?: WideningScript["machine"]) {
+  return goalHarness({
+    // The tests before the first step find the desktop free, and the step finds it taken.
+    script: { place: (n) => (n === 1 ? "here" : "remote") },
+    options: { rounds: 1 },
+    widening: {
+      observe: (_request, caseName, capture) =>
+        caseName === "build-alpha" && capture === "common"
+          ? { passed: false, candidate: [1, 2, 3] }
+          : undefined,
+      ...(machine === undefined ? {} : { machine }),
+    },
+  });
+}
+
+test("a step whose desktop is taken does all its desktop work remotely, against pictures of the same environment", async () => {
+  const run = remoteStep();
+  equal(await run.start(), 1, run.lines.join("\n"));
+  const [step] = run.goal().steps;
+  equal(step!.outcome, "promoted", run.lines.join("\n"));
+  const start = git(run.sources, "rev-parse", "HEAD^1").trim();
+  const [, tip] = run.goalHost!.places;
+  // The unit tests stay here; the window tests before the first step found the desktop free.
+  deepStrictEqual(
+    run.goalHost!.tests.map((item) => item.remoteCommit),
+    [undefined, undefined, undefined, tip],
+  );
+  const asked = run.wideningHost.captures.map((item) => item.request);
+  ok(asked.length > 2);
+  for (const { label, remoteCommit } of asked) {
+    // The thread's own run shows the picture too, and is of this machine: it is taken once more.
+    if (!label.endsWith(" baseline")) equal(remoteCommit, tip, label);
+    else equal(git(run.sources, "rev-parse", `${remoteCommit}^{tree}`), git(run.sources, "rev-parse", `${start}^{tree}`));
+  }
+  equal(asked.filter((item) => item.label.endsWith(" baseline")).length, 1);
+});
+
+test("a baseline is captured until its machine has the level run's environment, and none ends the step without blaming it", async () => {
+  const baselines: string[] = [];
+  const updating = (after: number) => (request: { readonly label: string }) => {
+    if (!request.label.endsWith(" baseline")) return environmentOf("a");
+    baselines.push(request.label);
+    return environmentOf(baselines.length > after ? "a" : "b");
+  };
+  const late = remoteStep(updating(2));
+  equal(await late.start(), 1, late.lines.join("\n"));
+  equal(late.goal().steps[0]!.outcome, "promoted");
+  equal(baselines.length, 3);
+
+  baselines.length = 0;
+  const never = remoteStep(updating(9));
+  equal(await never.start(), 2, never.lines.join("\n"));
+  const [step] = never.goal().steps;
+  equal(step!.outcome, "rejected");
+  match(step!.reason!, /no machine with the environment of the level run took it in 3 tries/);
+  equal(baselines.length, 3);
+});
+
+test("retakes of another environment clear no difference, and blame none on the step", async () => {
+  /** The first `strange` retakes come from a machine of another environment. */
+  const retaken = (strange: number) => goalHarness({
+    script: { place: () => "remote" },
+    options: { rounds: 1 },
+    widening: {
+      observe: (_request, caseName, capture, baseline) =>
+        !baseline && caseName === "build-alpha" && capture === "common"
+          ? { passed: false, candidate: [1, 2, 3] }
+          : undefined,
+      retake: () => undefined,
+      machine: ({ label }) => {
+        const retake = / retake (\d)$/.exec(label);
+        return environmentOf(retake !== null && Number(retake[1]) <= strange ? "b" : "a");
+      },
+    },
+  });
+  const one = retaken(1);
+  equal(await one.start(), 1, one.lines.join("\n"));
+  equal(one.goal().steps[0]!.outcome, "promoted", one.lines.join("\n"));
+  const never = retaken(9);
+  equal(await never.start(), 2, never.lines.join("\n"));
+  const [step] = never.goal().steps;
+  equal(step!.outcome, "rejected");
+  match(step!.reason!, /no machine with the environment of the level run took one in 3 tries/);
+});
+
+test("saved characters are compared only with those of the same environment", async () => {
+  /** The app saved the characters like that before the step, too; so many baselines come from another machine. */
+  const saving = (strange: number) => {
+    let baselines = 0;
+    return goalHarness({
+      script: { place: () => "remote", saved: () => "<character><old/></character>" },
+      options: { rounds: 1 },
+      widening: {
+        machine: ({ label }) =>
+          environmentOf(label.endsWith(" saves baseline") && ++baselines <= strange ? "b" : "a"),
+      },
+    });
+  };
+  const late = saving(1);
+  equal(await late.start(), 1, late.lines.join("\n"));
+  equal(late.goal().steps[0]!.outcome, "promoted", late.lines.join("\n"));
+  deepStrictEqual(late.goalHost!.saves, ["goal goal-1 saves", ...Array(2).fill("goal goal-1 saves baseline")]);
+  const never = saving(9);
+  equal(await never.start(), 2, never.lines.join("\n"));
+  const [step] = never.goal().steps;
+  deepStrictEqual([step!.outcome, step!.stage, step!.executionFailure], ["rejected", "saves", true]);
+  match(step!.reason!, /no machine had the environment/);
 });
