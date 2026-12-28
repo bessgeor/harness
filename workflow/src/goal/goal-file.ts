@@ -24,6 +24,22 @@ const ModelMeasureSchema = z.strictObject({
   targetFramework: z.string().min(1),
 });
 
+/** The measure of any other block: the project says what it counts and with which values. */
+const BlockMeasureSchema = z.strictObject({
+  /** The block, by its name in the lists. */
+  tool: z.string().regex(/^(?!model-closure$)[a-z0-9][a-z0-9-]*$/),
+  /** What one use is, for the agents: "A use is" goes before it. */
+  use: z.string().regex(/^\S(?:[^\r\n]*\S)?$/),
+  /** What the block needs to know, passed on as it is. */
+  values: z.record(z.string(), z.json()).optional(),
+});
+
+export type ModelMeasure = z.infer<typeof ModelMeasureSchema>;
+
+/** Whether the harness's check of a compiled library measures the goal. */
+export const isModelMeasure = (measure: SourceGoal["measure"]): measure is ModelMeasure =>
+  measure.tool === "model-closure";
+
 /** What every goal has; `kept` is what can keep a sentence of its kind once the goal is met. */
 function shared<Kept extends z.ZodType>(kept: Kept) {
   return {
@@ -70,7 +86,7 @@ export const SourceGoalSchema = z
     step: z.literal("develop"),
     /** What plans and builds its steps; the harness's own rounds, one task at a time, if absent. */
     engine: z.literal("gsd-path").optional(),
-    measure: ModelMeasureSchema,
+    measure: z.union([ModelMeasureSchema, BlockMeasureSchema]),
     /** What must pass besides the measure. */
     acceptance: z.strictObject({
       /**

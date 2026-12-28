@@ -12,14 +12,16 @@ import { readDocument } from "../steps/read-document.js";
 import { remotelyOrHere } from "../remote-desktop/remote-desktop.js";
 import type { RunOptions } from "../options/run-options.js";
 import type { LevelCapture, RemoteWork } from "../widening/level-capture.js";
-import type { SourceGoal } from "./goal-file.js";
+import { isModelMeasure, type SourceGoal } from "./goal-file.js";
 import { measureGoal } from "./goal-measure.js";
-import type { ClosureReport } from "./model-assessment.js";
+import type { MeasureReport } from "./model-assessment.js";
 
-export type ClosureRequest = {
+export type GoalMeasureRequest = {
   readonly label: string;
   /** The built app's folder, with the goal's library in it. */
   readonly app: string;
+  /** The folder of the source it was built from; the project's where only the app is read. */
+  readonly source: string;
   readonly goal: SourceGoal;
   readonly output: string;
   readonly signal?: AbortSignal;
@@ -63,12 +65,13 @@ export type StepPlace = "here" | "remote";
 export interface GoalHost {
   /** Where desktop work with the app of `commit` goes: here while a desktop is free, else elsewhere. */
   place(commit: string, options: RunOptions, signal?: AbortSignal): Promise<StepPlace>;
-  /** Builds the tool that reads the compiled model. */
-  prepare(signal?: AbortSignal): Promise<void>;
+  /** Builds the harness's own tool that measures the goal, where it is one that has to be built. */
+  prepare(goal: SourceGoal, signal?: AbortSignal): Promise<void>;
   /**
-   * Reads the compiled model; a string says why the build has none, such as a missing root type.
+   * Measures a build with the goal's block; a string says why it cannot be, such as a missing root
+   * type.
    */
-  closure(request: ClosureRequest): Promise<ClosureReport | string>;
+  measure(request: GoalMeasureRequest): Promise<MeasureReport | string>;
   /** Builds the tool that makes a library note which of its methods run, and identifies it. */
   prepareInstrument(signal?: AbortSignal): Promise<string>;
   instrument(request: InstrumentRequest): Promise<void>;
@@ -209,8 +212,8 @@ export class ProcessGoalHost implements GoalHost {
     return join(this.tool(name), "bin", "Release", "net10.0", `${name}.dll`);
   }
 
-  prepare(signal?: AbortSignal): Promise<void> {
-    return this.buildTool("Parity.ModelClosure", signal);
+  async prepare({ measure }: SourceGoal, signal?: AbortSignal): Promise<void> {
+    if (isModelMeasure(measure)) await this.buildTool("Parity.ModelClosure", signal);
   }
 
   private async buildTool(name: string, signal: AbortSignal | undefined): Promise<void> {
@@ -246,7 +249,7 @@ export class ProcessGoalHost implements GoalHost {
       throw new SetupError(`${label} exited with ${status} (see its output above).`);
   }
 
-  closure({ label: _, ...request }: ClosureRequest): Promise<ClosureReport | string> {
+  measure({ label: _, ...request }: GoalMeasureRequest): Promise<MeasureReport | string> {
     const { harnessRoot: harness, repositoryRoot: project } = this.paths;
     return measureGoal({ ...request, harness, project });
   }

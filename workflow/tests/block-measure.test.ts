@@ -42,10 +42,10 @@ function measured(given: object, status: number, hasLibrary = true) {
     command: ["node", files[0], process.execPath, files[1]],
   };
   writeFileSync(join(folder, "blocks.json"), JSON.stringify({ schemaVersion: 1, blocks: [block] }));
-  if (hasLibrary) writeFileSync(join(project, fixtureGoal.measure.assembly), "");
+  if (hasLibrary) writeFileSync(join(project, "Core.dll"), "");
   const output = join(project, "goal", "model.json");
   const measure = () =>
-    measureGoal({ harness: harnessRoot, project, goal: fixtureGoal, app: project, output });
+    measureGoal({ harness: harnessRoot, project, goal: fixtureGoal, app: project, source: project, output });
   return { project, output, measure };
 }
 

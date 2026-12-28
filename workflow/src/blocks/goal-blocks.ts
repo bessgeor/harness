@@ -24,6 +24,7 @@ type NamingGoal = {
   readonly name: string;
   readonly areas: readonly string[];
   readonly blocks?: GoalBlocks | undefined;
+  readonly measure: { readonly tool: string };
 };
 
 /** The blocks of the harness that every goal has at this place. */
@@ -58,14 +59,18 @@ function programsAt(
 /**
  * The blocks of packs and of the project that run at each place of a goal beside the standard ones.
  * A name that is unknown or for another place, a place whose standard block is left out, and steps
- * that could change the blocks that judge them are setup errors. `read` is only asked when the goal
- * names blocks.
+ * that could change the blocks that judge or measure them are setup errors. `read` is only asked
+ * when the goal names blocks, or is measured by one.
  */
 export function goalPrograms(
   goal: NamingGoal,
   read: () => ReadonlyMap<string, Block>,
 ): Readonly<Record<GoalPlace, readonly ProgramBlock[]>> {
-  const blocks: ReadonlyMap<string, Block> = goal.blocks === undefined ? new Map() : read();
+  // The harness has a check of a compiled library of its own, which no list has to name.
+  const isOwnMeasure = goal.measure.tool !== "model-closure";
+  const blocks: ReadonlyMap<string, Block> =
+    goal.blocks === undefined && !isOwnMeasure ? new Map() : read();
+  if (isOwnMeasure) blockFor(blocks, goal.measure.tool, "measure");
   const at = (place: GoalPlace) => programsAt(goal, place, blocks);
   const programs = {
     "build-task": at("build-task"),
@@ -76,7 +81,8 @@ export function goalPrograms(
   const reached = goal.areas.find(
     (area) => area.startsWith(blocksFolder) || blocksFolder.startsWith(area),
   );
-  if (reached !== undefined && Object.values(programs).some((given) => given.length > 0))
+  const hasPrograms = isOwnMeasure || Object.values(programs).some((given) => given.length > 0);
+  if (reached !== undefined && hasPrograms)
     throw new SetupError(
       `The goal ${goal.name} names blocks, and its steps may change them: ${reached} is one of its areas.`,
     );

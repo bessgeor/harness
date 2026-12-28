@@ -21,9 +21,10 @@ function project(): string {
 }
 
 const root = project();
+const measure = { tool: "model-closure" };
 const read = () => readBlocks(harnessRoot, root);
 const programs = (blocks: GoalBlocks, areas: readonly string[] = ["src/"]) =>
-  goalPrograms({ name: "plain", areas, blocks }, read);
+  goalPrograms({ name: "plain", areas, blocks, measure }, read);
 const refused = (message: RegExp, blocks: GoalBlocks, areas?: readonly string[]) =>
   throws(
     () => programs(blocks, areas),
@@ -43,7 +44,7 @@ test("a goal that names no blocks, or only the standard ones, has nothing else t
   const unread = () => {
     throw new Error("nothing asks for the lists");
   };
-  deepEqual(goalPrograms({ name: "plain", areas: ["src/"] }, unread), none);
+  deepEqual(goalPrograms({ name: "plain", areas: ["src/"], measure }, unread), none);
   deepEqual(programs(standard), none);
   deepEqual(Object.values(standard).flat(), coreBlocks.map(({ name }) => name));
 });

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { processBranchGit } from "../src/git/branch-git.js";
 import { Worktrees } from "../src/git/worktrees.js";
 import type { GoalDependencies } from "../src/goal/goal-service.js";
-import type { CoverageGoal, SourceGoal } from "../src/goal/goal-file.js";
+import type { CoverageGoal, ModelMeasure, SourceGoal } from "../src/goal/goal-file.js";
 import type { CoverageOutcome } from "../src/coverage/coverage-report.js";
 import { listRecords } from "../src/evals/eval-record.js";
 import { goalHistory, tunedSize } from "../src/goal/goal-history.js";
@@ -632,7 +632,7 @@ test("a step that breaks a met goal goes back, and one that cannot do without en
   const drawn: SourceGoal = {
     ...fixtureGoal,
     name: "no-drawing",
-    measure: { ...measure, forbiddenNamespaces: ["System.Drawing"], targetFramework: ".NET" },
+    measure: { ...(measure as ModelMeasure), forbiddenNamespaces: ["System.Drawing"], targetFramework: ".NET" },
   };
   const manager = (text: string) =>
     changed({ "Core/XmlManager.cs": `class Manager { /* netstandard */ }\r\n// ${text}\r\n` });
