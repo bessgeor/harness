@@ -74,6 +74,8 @@ function run() {
   const build = spawnSync(msbuild, [
     project,
     "-restore", "-nologo", "-verbosity:minimal", "-p:Configuration=Release",
+    // Else the library and its symbols hold the commit, and the same code is another build after every merge.
+    "-p:EnableSourceControlManagerQueries=false",
     `-p:OutputPath=${outputDir}`,
     `-p:BaseIntermediateOutputPath=${intermediateDir}`,
     ...(options.log === null ? [] : ["-fileLogger", `-fileLoggerParameters:LogFile=${options.log};Verbosity=normal;Encoding=UTF-8`]),
