@@ -14,7 +14,7 @@ import { countGuards, countKey, isWorse, type CountGuard } from "./guards.js";
 /** The number of each guard that counts, as it was before the first change toward the goal. */
 export type GuardStarts = Readonly<Record<string, number>>;
 
-type Counted = {
+export type Counted = {
   readonly guard: CountGuard;
   /** Null when the block could not count it. */
   readonly now: number | null;
@@ -41,7 +41,7 @@ function numberAt(output: unknown, path: string): number | null {
 }
 
 /** Has the blocks count on a checkout of the source that nothing else uses. */
-async function count(
+export async function countNow(
   dependencies: BlockDependencies,
   { goal: { goal }, signal }: GoalInput,
   guards: readonly CountGuard[],
@@ -111,7 +111,7 @@ export async function guardsNow(
   const { goal } = input.goal;
   const commit = acceptedCommit(input.accepted);
   const source = { commit, app: join(input.accepted.build!, "bin"), runs: join(folder, "guards") };
-  const counted = await count(dependencies, input, countGuards(goal.guards), source);
+  const counted = await countNow(dependencies, input, countGuards(goal.guards), source);
   const starts: Record<string, number> = {};
   for (const { guard, now } of counted) {
     const key = sha256Text(countKey(guard));
@@ -133,7 +133,7 @@ export async function harmDone(
   taken: "task" | "wave",
 ): Promise<GoalFeedback | null> {
   const due = countGuards(input.goal.goal.guards).filter((guard) => guard.taken === taken);
-  const counted = await count(dependencies, input, due, {
+  const counted = await countNow(dependencies, input, due, {
     commit: step.tip!,
     app: join(step.folder, "build", "bin"),
     // Beside the step's folder, which the next check empties.

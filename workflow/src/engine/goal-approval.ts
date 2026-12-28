@@ -10,6 +10,7 @@ import { sha256Text } from "../steps/fingerprint.js";
 import { readDocument } from "../steps/read-document.js";
 import { writeDocument } from "../steps/write-document.js";
 import { writeRecord } from "./engine-records.js";
+import { FoundGuardsSchema, foundGuards } from "./found-guards.js";
 import { askedQuestions } from "./person-questions.js";
 import { engineRecords } from "./proofs.js";
 
@@ -29,7 +30,9 @@ const PersonRequestSchema = z.strictObject({
   /** What GSD Path's phases up to Decide left behind, to be shown with a summary. */
   intent: z.string(),
   decisions: z.string(),
-  /** Of all of the goal's file, the intent and the decisions. An answer names it. */
+  /** What nothing may make worse, what is left without a guard and why, and ways to cheat. */
+  guards: FoundGuardsSchema.nullable(),
+  /** Of all of the goal's file, the intent, the decisions and the guards. An answer names it. */
   key: z.string().regex(/^[0-9a-f]{64}$/),
   answer: PersonAnswerSchema.nullable(),
   /** What they last wanted changed and why it was not done; absent when nothing was refused. */
@@ -45,6 +48,13 @@ export type GoalPlace = {
   readonly name: string;
 };
 
+/** The intent and the decisions as they lie in the engine's project now. */
+export function decided(project: string): { readonly intent: string; readonly decisions: string } {
+  const read = (path: string) =>
+    readFileSync(join(project, engineRecords, path), "utf8").replaceAll("\r\n", "\n");
+  return { intent: read(intentPath), decisions: read(decisionsPath) };
+}
+
 /** The engine's project folder of a goal, in the harness's records of it. */
 export const engineProject = (records: string) => join(records, "project");
 
@@ -54,9 +64,10 @@ const intentPath = "intent/INTENT.md";
 const decisionsPath = "research/SYNTHESIS.md";
 
 /** The goal as a person has to see it now. */
-function shownGoal({ repositoryRoot, project, name }: GoalPlace): PersonRequest {
+function shownGoal({ repositoryRoot, project, records, name }: GoalPlace): PersonRequest {
   const goal = readGoalFile(repositoryRoot, name, GoalFileSchema);
-  if (goal.step === "develop") requireGoalBlocks(goal, () => readBlocks(harnessRoot, repositoryRoot));
+  if (goal.step === "develop")
+    requireGoalBlocks(goal, () => readBlocks(harnessRoot, repositoryRoot));
   // A checkout may change line ends, and that is no change of the goal.
   const read = (path: string) => {
     const file = join(project, engineRecords, path);
@@ -66,6 +77,7 @@ function shownGoal({ repositoryRoot, project, name }: GoalPlace): PersonRequest 
   };
   const intent = read(intentPath);
   const decisions = read(decisionsPath);
+  const guards = foundGuards(records);
   return {
     schemaVersion: 1,
     goal: name,
@@ -73,7 +85,8 @@ function shownGoal({ repositoryRoot, project, name }: GoalPlace): PersonRequest 
     statements: goal.statements.map(({ says }) => says),
     intent,
     decisions,
-    key: sha256Text(JSON.stringify([goal, intent, decisions])),
+    guards,
+    key: sha256Text(JSON.stringify([goal, intent, decisions, guards])),
     answer: null,
   };
 }
@@ -131,7 +144,7 @@ export function refuseWish(place: Pick<GoalPlace, "project" | "records">, reason
 /**
  * Whether a person has to say something before the engine can go on with the goal, as far as its
  * records in the folder `goals` tell: a question is open, or they did not say anything yet about
- * what they were asked. Once the goal, its intent or its decisions changed, the engine has to look first.
+ * what they were asked. Once the goal, its intent, decisions or guards changed, the engine has to look first.
  */
 export function needsPerson(repositoryRoot: string, goals: string, name: string): boolean {
   const records = join(goals, name);
