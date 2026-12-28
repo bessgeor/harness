@@ -53,7 +53,8 @@ export function publishingRepository(files: Record<string, string>, options: { g
     theirs("push", "-q", "origin", "main");
     plain("fetch", "-q", "origin", "main:main");
   };
-  const pulls: (PullRequest & { fork?: boolean; title?: string; comments?: readonly { authorAssociation: string; body: string }[] })[] = [];
+  /** One that is `elsewhere` was opened in another repository: only its address leads to it. */
+  const pulls: (PullRequest & { fork?: boolean; elsewhere?: boolean; title?: string; comments?: readonly { authorAssociation: string; body: string }[] })[] = [];
   const calls: string[] = [];
   const lines: string[] = [];
   let clock = 0;
@@ -75,8 +76,10 @@ export function publishingRepository(files: Record<string, string>, options: { g
       const run = { id: 1, name: "gate", app: { slug: "github-actions" }, status: state === "pending" ? "in_progress" : "completed", conclusion: state === "pending" ? null : state === "passed" ? "success" : "failure" };
       return JSON.stringify({ check_runs: [run, ...(state === "failed" ? [{ ...run, id: 2, name: "dotnet" }] : [])] });
     }
+    const other = args[1] === "view" ? pulls.find((pull) => pull.elsewhere === true && pull.url === args[2]) : undefined;
+    if (other !== undefined) return JSON.stringify(json(other));
     equal(value("--repo"), "o/r");
-    if (args[1] === "list") return JSON.stringify([...pulls].reverse().map(json));
+    if (args[1] === "list") return JSON.stringify(pulls.filter((pull) => pull.elsewhere !== true).reverse().map(json));
     if (args[1] === "create") {
       saysOrigin(value("--head"));
       const number = pulls.length + 1;

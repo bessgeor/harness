@@ -215,6 +215,28 @@ test("a proposal closed with a remark leads to another try that knows it", async
   ok(/Twist knobs: not_merged, its proposal was closed without a merge: It twists the wrong way\./.test(prompt) && !prompt.includes("stranger"));
 });
 
+test("a proposal from the repository the harness was in before keeps its end", async () => {
+  const moved = async (state: "OPEN" | "MERGED" | "CLOSED") => {
+    const loop = harness();
+    await loop.develop();
+    const url = "https://example.test/o/before/pull/292";
+    loop.pulls[0] = { ...loop.pulls[0]!, url, elsewhere: true, state, comments: [{ authorAssociation: "OWNER", body: "Of another number." }] };
+    recordAbility(loop.dependencies.selfFolder, { ...readAbilities(loop.dependencies.selfFolder)[0]!, pullRequest: url });
+    return loop;
+  };
+  const merged = await moved("MERGED");
+  match(merged.why()!, /292 was merged or closed/);
+  const result = await merged.develop({ thread: "wf-2" });
+  deepStrictEqual([result.goOn, merged.history()], [true, [["ability-1", "merged"]]], result.reason);
+  const open = await moved("OPEN");
+  equal(open.why(), null);
+  deepStrictEqual([(await open.develop({ isIdle: true })).waitsFor, open.history()], ["https://example.test/o/before/pull/292", [["ability-1", "proposed"]]]);
+  const closed = await moved("CLOSED");
+  await closed.develop({ isIdle: true });
+  const [first] = readAbilities(closed.dependencies.selfFolder);
+  deepStrictEqual([first!.outcome, first!.reason], ["not_merged", "its proposal was closed without a merge"]);
+});
+
 test("an ability that fails or shows nothing in the real app goes back to the developer", async () => {
   const loop = harness({ rounds: [change, { [tool]: "class Twist { }\n" }, { [tool]: "class Twist {  }\n" }], trials: [null, -1, 0, 0, 1] });
   await loop.develop();
