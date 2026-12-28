@@ -1,4 +1,4 @@
-import { deepStrictEqual, equal, match, rejects } from "node:assert/strict";
+import { deepStrictEqual, equal, match, notEqual, rejects } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
@@ -58,6 +58,7 @@ type Script = {
   readonly machine?: (n: number) => string;
   /** GitHub starts the run, and its answer is lost. */
   readonly losesStart?: boolean;
+  readonly atOnce?: number;
   /** So many downloads break off. */
   readonly brokenDownloads?: number;
 };
@@ -95,6 +96,7 @@ function project(script: Script = {}) {
   const lines: string[] = [];
   const pushed: { readonly commit: string; readonly request: RemoteRequest }[] = [];
   let slots = 0;
+  let everTaken = 0;
   let downloads = 0;
   const gh = async (args: readonly string[]) => {
     calls.push(args.join(" "));
@@ -108,16 +110,17 @@ function project(script: Script = {}) {
       return JSON.stringify({ workflow_run_id: pushed.length });
     }
     if (args[0] === "run") {
-      const { request } = pushed.at(-1)!;
+      const n = Number(args[2]);
+      const { request } = pushed[n - 1]!;
       const folder = args[args.indexOf("--dir") + 1]!;
       if (++downloads <= (script.brokenDownloads ?? 0)) {
         mkdirSync(folder, { recursive: true });
         writeFileSync(join(folder, "half"), "");
         throw new Error("connection reset");
       }
-      const result = script.result?.(request, pushed.length) ?? passed;
+      const result = script.result?.(request, n) ?? passed;
       mkdirSync(folder, { recursive: true });
-      const answer = { id: script.id ?? request.id, environment: script.machine?.(pushed.length) ?? environment, result };
+      const answer = { id: script.id ?? request.id, environment: script.machine?.(n) ?? environment, result };
       writeFileSync(join(folder, "answer.json"), JSON.stringify(answer));
       if (result.kind === "capture") {
         for (const { run: name } of result.runs) {
@@ -154,16 +157,18 @@ function project(script: Script = {}) {
     slots: {
       acquire: async () => {
         slots++;
+        everTaken++;
         return () => slots--;
       },
+      tryAcquire: (size) => (size < 1 ? null : () => undefined),
     },
-    atOnce: 1,
+    atOnce: script.atOnce ?? 1,
     createScratchFolder,
     now: () => new Date(started),
     log: (line) => lines.push(line),
   });
   const branches = () => git(remote, "for-each-ref", "--format=%(refname:short)");
-  return { root, remote, published, commit, calls, lines, pushed, desktop, branches, busy: () => slots };
+  return { root, remote, published, commit, calls, lines, pushed, desktop, branches, busy: () => slots, taken: () => everTaken };
 }
 
 const tests = { label: "window tests", source: "", project: "tests/W.csproj", desktop: true, folder: "" };
@@ -275,6 +280,33 @@ test("a round's cases go out together while the desktop is taken, and each comes
     true,
     true,
   ]);
+});
+
+test("a batch beside this machine goes out also while the desktop is free, in the place it holds", async () => {
+  const run = round({ result: () => captured([0, 1]) });
+  run.state.free = true;
+  equal(run.desktop.furtherPlace(), null);
+  notEqual(round({ atOnce: 2 }).desktop.furtherPlace(), null);
+  const taken = await run.desktop.capture({ ...run.request, isBeside: true, hasPlace: true });
+  deepStrictEqual([taken?.runs.length, run.pushed.length, run.taken()], [2, 1, 0]);
+  const silent = round({ conclusion: () => "failure" });
+  equal(await silent.desktop.capture({ ...silent.request, isBeside: true }), null);
+  equal(await silent.desktop.capture({ ...silent.request, isBeside: true }), null);
+  equal(silent.pushed.length, 2);
+});
+
+test("two batches of a round are on their way at once and do not touch each other", async () => {
+  const names = (n: number) => [1, 2].map((run) => ({ status: 0, run: `2026100${n}-${run}` }));
+  const run = round({ result: (_, n) => ({ ...captured([0, 0]), runs: names(n) }) as RemoteAnswer["result"] });
+  const both = await Promise.all(
+    [["build-a", "build-b"], ["build-c", "build-d"]].map((cases) =>
+      run.desktop.capture({ ...run.request, cases, isBeside: true, hasPlace: true }),
+    ),
+  );
+  const folders = both.flatMap((taken) => taken!.runs.map(({ runFolder }) => runFolder));
+  equal(new Set(folders).size, 4);
+  equal(new Set(run.pushed.map(({ request }) => request.id)).size, 2);
+  deepStrictEqual([run.pushed.length, run.branches()], [2, "main"]);
 });
 
 test("a round stays here for a while when no remote machine answers, and for good when one made another copy", async () => {

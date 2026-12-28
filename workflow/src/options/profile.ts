@@ -32,9 +32,12 @@ export const ProfileSchema = z.strictObject({
   lanes: LanesSchema.optional(),
   /**
    * Lets the desktop work of a goal's step go to a machine of GitHub while no desktop here is free: at most `atOnce` steps
-   * of this machine at a time, each on one machine. Without it every step waits for a desktop here.
+   * of this machine at a time, each on one machine. Without it every step waits for a desktop here. A round that only covers
+   * has `batchesPerRound` batches of cases there at once (default 1), and with more than one also captures here meanwhile.
    */
-  remoteDesktop: z.strictObject({ atOnce: z.number().int().min(1).max(16) }).optional(),
+  remoteDesktop: z.strictObject({
+    atOnce: z.number().int().min(1).max(16), batchesPerRound: z.number().int().min(1).max(16).optional(),
+  }).optional(),
   agents: AgentsProfileSchema.optional(),
   /** The folder of the certificates that unattended runs need. */
   certificates: z.string().min(1).optional(),

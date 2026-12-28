@@ -30,7 +30,7 @@ export type RemoteDesktopDependencies = {
   /** The git of the harness's own repository. */
   readonly harnessGit: BranchGit;
   /** The places that all processes of this machine share, and how many there are. */
-  readonly slots: Pick<SharedSlots, "acquire">;
+  readonly slots: Pick<SharedSlots, "acquire" | "tryAcquire">;
   readonly atOnce: number;
   readonly createScratchFolder: (prefix: string, parent?: string) => ScratchFolder;
   readonly now: () => Date;
@@ -80,6 +80,12 @@ export class RemoteDesktop {
     return overlayDifference(settingsOverlay, join(paths.repositoryRoot, committedOverlay));
   }
 
+  /** A place for work that leaves one of them to others, or null when none is free now. */
+  furtherPlace(): (() => void) | null {
+    const { slots, atOnce } = this.dependencies;
+    return slots.tryAcquire(atOnce - 1);
+  }
+
   /** A level capture with the app built from `commit`; the run's folder is brought here. */
   async capture(request: LevelCaptureRequest, commit: string): Promise<BroughtRun> {
     return (await this.captures(request, commit)).runs[0]!;
@@ -91,7 +97,12 @@ export class RemoteDesktop {
    * original. The runs' folders are brought here.
    */
   async captures(
-    request: LevelCaptureRequest & { readonly isSplit?: boolean; readonly sendsApp?: boolean },
+    request: LevelCaptureRequest & {
+      readonly isSplit?: boolean;
+      readonly sendsApp?: boolean;
+      /** Whether the caller holds a place for the work. */
+      readonly hasPlace?: boolean;
+    },
     commit: string,
   ): Promise<RemoteCaptures> {
     const { options, cases, captures, label, signal, countedLibrary, isSplit = false } = request;
@@ -143,7 +154,7 @@ export class RemoteDesktop {
       }
       const taken = runs.map(({ status, runFolder }) => ({ status, runFolder }));
       return { environment, app: result.app, runs: taken };
-    });
+    }, request.hasPlace === true);
   }
 
   /** A run of a test project that opens windows, built from `commit`. */
@@ -168,9 +179,10 @@ export class RemoteDesktop {
     files: RemoteFiles,
     signal: AbortSignal | undefined,
     take: (answer: RemoteAnswer, folder: string) => T,
+    hasPlace = false,
   ): Promise<T> {
     const { paths, runs, harnessGit, slots, atOnce, createScratchFolder, now } = this.dependencies;
-    const release = await slots.acquire(atOnce, label, { signal });
+    const release = hasPlace ? () => undefined : await slots.acquire(atOnce, label, { signal });
     // Beside the runs, so that a run's folder is only renamed.
     const scratch = createScratchFolder("remote-answer-", join(paths.repositoryRoot, "out", "runs"));
     try {

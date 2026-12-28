@@ -9,13 +9,14 @@ import type { WorkflowPaths } from "../paths.js";
 import { z } from "zod";
 import { countedLibrary } from "../coverage/coverage-goal.js";
 import { noRemotePlace } from "../remote-desktop/remote-request.js";
-import type { RoundDesktop } from "../remote-desktop/round-desktop.js";
+import type { RoundCaptureRequest, RoundDesktop } from "../remote-desktop/round-desktop.js";
 import { adapter, originalApp } from "../adapter.js";
 import { appOptions } from "./app-options.js";
 import { listFiles, sha256File } from "./fingerprint.js";
 import { captureInputs, changedInputs } from "./input-fingerprints.js";
 import { captureKey, type StepKey } from "./step-keys.js";
 import { readDocument } from "./read-document.js";
+import { remoteBatch, SideBySide, type Hands, type SideBySideDependencies } from "./side-by-side.js";
 import { finishedStatus, type StepContext, type StepOutcome } from "./step-outcome.js";
 import type { Lookup, StepStore } from "./step-store.js";
 
@@ -33,10 +34,9 @@ export type CaptureDependencies = {
   readonly changedInputs: typeof changedInputs;
   /** Remote machines for captures that may or must be taken there; none in a workflow that keeps all desktop work here. */
   readonly round?: Pick<RoundDesktop, "capture" | "captureThere" | "environment">;
+  /** Set when a covering round may have several batches on remote machines at once, with this machine beside them. */
+  readonly sideBySide?: Omit<SideBySideDependencies, "log">;
 };
-
-/** Cases one remote run takes: enough that its set-up of a few minutes counts little, and a lost run costs half an hour. */
-export const remoteBatch = 60;
 
 /** The cases a capture run covered, from its coverage document. */
 const RunCasesSchema = z.object({ cases: z.array(z.object({ case: z.string() })) });
@@ -118,7 +118,19 @@ export class CaptureStep {
   private batch: Promise<void> | null = null;
   private readonly brought = new Map<string, StepOutcome>();
 
-  constructor(private readonly dependencies: CaptureDependencies) {}
+  private readonly sideBySide: SideBySide | null;
+  /** The captures that drive a desktop here beside batches. */
+  private driving = 0;
+
+  constructor(private readonly dependencies: CaptureDependencies) {
+    const { sideBySide, log } = dependencies;
+    this.sideBySide = sideBySide === undefined ? null : new SideBySide({ ...sideBySide, log });
+  }
+
+  /** Cancels batches that are still under way; called when a thread's run ended, however it did. */
+  async stop(): Promise<void> {
+    await this.sideBySide?.stop();
+  }
 
   /** Captures a case; a remote machine takes some of the `waiting` ones, which come after it, along with it. */
   async run(context: StepContext, item: PlannedCase, waiting: readonly PlannedCase[] = []): Promise<StepOutcome> {
@@ -136,6 +148,9 @@ export class CaptureStep {
     if (changed.length > 0) {
       throw new SetupError(`Inputs changed since the thread started (${changed.join(", ")}); start a new thread.`);
     }
+    const finished = this.sideBySide?.finished(context.threadId, item) ?? null;
+    if (finished !== null) return finished;
+    const isUnderWay = this.sideBySide?.isUnderWay(context.threadId, item) ?? false;
     const environment = context.fingerprints.remoteEnvironment ?? await this.readEnvironment(context, item);
     const stepKey = captureKey(item, await sha256File(item.fixturePath), environment, context.options, context.fingerprints);
     const early = this.brought.get(stepKey.key);
@@ -144,7 +159,7 @@ export class CaptureStep {
       return early;
     }
     const recapture = context.options.recapture && context.mode === "run";
-    const found = recapture ? { found: "none" as const } : await this.lookup(context, item, stepKey.key);
+    const found = recapture || isUnderWay ? { found: "none" as const } : await this.lookup(context, item, stepKey.key);
     if (found.found === "valid") {
       log(`capture ${item.name}: reusing ${found.record.runFolder} from thread ${found.record.threadId} (status ${found.record.status}).`);
       return { case: item.name, status: found.record.status, runFolder: found.record.runFolder, key: found.record.key, reusedFrom: found.record.threadId };
@@ -158,8 +173,13 @@ export class CaptureStep {
 
     const remote = await this.remotely(context, item, waiting, environment);
     if (remote !== null) return remote;
+    return this.here(context, item, stepKey);
+  }
+
+  /** Captures a case on this machine. */
+  private async here(context: StepContext, item: PlannedCase, stepKey: StepKey): Promise<StepOutcome> {
     const { status, runFolder } = await runCaptureRunner({
-      paths, host: this.dependencies.host, createScratchFolder: this.dependencies.createScratchFolder, options: context.options,
+      paths: this.dependencies.paths, host: this.dependencies.host, createScratchFolder: this.dependencies.createScratchFolder, options: context.options,
       selection: { cases: [item.name], captures: item.captureFilter }, subject: `capture ${item.name}`, uiTrees: true,
       ...(context.signal === undefined ? {} : { signal: context.signal }),
     });
@@ -207,6 +227,9 @@ export class CaptureStep {
     const isFixed = context.fingerprints.remoteEnvironment !== undefined;
     if (isFixed && round === undefined) throw new SetupError(noRemotePlace);
     if (round === undefined || (!isFixed && (library === null || item.captureFilter !== null))) return null;
+    if (this.sideBySide !== null && !isFixed && library !== null) {
+      return this.sideBySide.outcome(context.threadId, this.hands(round, library, context), item, waiting, context.signal);
+    }
     const own = (await this.keyIn(environment, context, item)).key;
     // Another lane's case may have started a run that takes this one along.
     while (this.batch !== null) await this.batch.catch(() => undefined);
@@ -219,6 +242,56 @@ export class CaptureStep {
     // Another lane's run may have failed meanwhile; this machine is not the thread's place.
     if (outcome === null && isFixed) throw new SetupError(`capture ${item.name}: no remote machine took it; resume the thread to ask again.`);
     return outcome;
+  }
+
+  private batchRequest(items: readonly PlannedCase[], library: string | null, options: RunOptions, signal: AbortSignal | undefined): RoundCaptureRequest {
+    return {
+      label: `capture ${items.length} cases from ${items[0]!.name}`, cases: items.map(({ name }) => name), captures: items[0]!.captureFilter,
+      candidateExecutable: join(this.dependencies.paths.candidateApp, originalApp().executable), options, hasTrees: true, isSplit: true,
+      ...(library === null ? {} : { countedLibrary: library }), ...(signal === undefined ? {} : { signal }),
+    };
+  }
+
+  /** How the cases of a covering thread are captured side by side; each case's record is written as soon as its run is here. */
+  private hands(round: Pick<RoundDesktop, "capture">, library: string, thread: StepContext): Hands {
+    const { paths, changedInputs: changed } = this.dependencies;
+    const requireInputs = async () => {
+      const names = await changed(paths, thread.options, thread.fingerprints, captureInputs);
+      if (names.length > 0) throw new SetupError(`Inputs changed since the thread started (${names.join(", ")}); start a new thread.`);
+    };
+    return {
+      isKnown: async (item) => {
+        if (thread.options.recapture) return false;
+        const { key } = await this.keyIn(await this.readEnvironment(thread, item), thread, item);
+        return (await this.lookup(thread, item, key)).found === "valid";
+      },
+      here: async (item, signal) => {
+        await requireInputs();
+        const context = { ...thread, signal };
+        // Read again before each case, as no app of this step runs now.
+        if (this.driving === 0) this.reading = null;
+        this.driving++;
+        try {
+          return await this.here(context, item, await this.keyIn(await this.readEnvironment(context, item), context, item));
+        } finally {
+          this.driving--;
+        }
+      },
+      there: async (items, signal, giveBack) => {
+        try {
+          await requireInputs();
+          const taken = await round.capture({ ...this.batchRequest(items, library, thread.options, signal), isBeside: true, hasPlace: giveBack !== null });
+          if (taken === null) return null;
+          const outcomes: StepOutcome[] = [];
+          for (const [index, run] of taken.runs.entries()) {
+            outcomes.push(await this.record(thread, items[index]!, await this.keyIn(taken.environment, thread, items[index]!), run));
+          }
+          return outcomes;
+        } finally {
+          giveBack?.();
+        }
+      },
+    };
   }
 
   private async takeBatch(
@@ -234,11 +307,7 @@ export class CaptureStep {
       if (this.brought.has(key) || (!options.recapture && (await this.lookup(context, next, key)).found === "valid")) continue;
       items.push(next);
     }
-    const request = {
-      label: `capture ${items.length} cases from ${item.name}`, cases: items.map(({ name }) => name), captures: item.captureFilter,
-      candidateExecutable: join(this.dependencies.paths.candidateApp, originalApp().executable), options, hasTrees: true, isSplit: true,
-      ...(library === null ? {} : { countedLibrary: library }), ...(signal === undefined ? {} : { signal }),
-    };
+    const request = this.batchRequest(items, library, options, signal);
     const taken = context.fingerprints.remoteEnvironment === undefined ? await round.capture(request) : await round.captureThere(request);
     if (taken === null) return;
     for (const [index, run] of taken.runs.entries()) {

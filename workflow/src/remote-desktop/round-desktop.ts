@@ -21,7 +21,7 @@ import {
 
 export type RoundDesktopDependencies = {
   readonly paths: WorkflowPaths;
-  readonly desktop: Pick<RemoteDesktop, "captures" | "environment" | "blocker">;
+  readonly desktop: Pick<RemoteDesktop, "captures" | "environment" | "blocker" | "furtherPlace">;
   /** Whether a command would get a desktop of this machine now. */
   readonly isFree: (signal?: AbortSignal) => Promise<boolean>;
   /** Waits, or rejects once the signal aborts. */
@@ -36,6 +36,10 @@ export type RoundDesktopDependencies = {
 export type RoundCaptureRequest = LevelCaptureRequest & {
   /** Whether each case gets a run of its own. */
   readonly isSplit?: boolean;
+  /** Whether it goes to a remote machine also while a desktop is free here, since this machine has other work. */
+  readonly isBeside?: boolean;
+  /** Whether the caller holds a place for it (`furtherPlace`). */
+  readonly hasPlace?: boolean;
 };
 
 const EnvironmentSchema = z.strictObject({ environment: z.string().regex(/^[0-9a-f]{64}$/) });
@@ -82,9 +86,12 @@ export class RoundDesktop {
   async capture(request: RoundCaptureRequest): Promise<RemoteCaptures | null> {
     const { desktop, log } = this.dependencies;
     if (request.countedLibrary !== undefined && this.hasOtherCopy) return null;
-    const taken = await this.whileTaken(request.label, request.options, request.signal, (commit) =>
-      desktop.captures(sending(request), commit),
-    );
+    const work = (commit: string) => desktop.captures(sending(request), commit);
+    const { label, options, signal } = request;
+    const taken =
+      request.isBeside === true
+        ? await this.whileAnswered(label, options, work)
+        : await this.whileTaken(label, options, signal, work);
     if (taken === null) return null;
     const own = recordedCandidateSha256(this.dependencies.paths);
     if (request.countedLibrary !== undefined && taken.app !== own) {
@@ -98,6 +105,11 @@ export class RoundDesktop {
     }
     writeDocument(this.environmentPath(), { environment: taken.environment });
     return taken;
+  }
+
+  /** A place for one more batch of a round, or null when only the one left to other work is free. */
+  furtherPlace(): (() => void) | null {
+    return this.dependencies.desktop.furtherPlace();
   }
 
   /**
@@ -119,8 +131,19 @@ export class RoundDesktop {
     signal: AbortSignal | undefined,
     work: (commit: string) => Promise<T>,
   ): Promise<T | null> {
-    const { isFree, now, log } = this.dependencies;
+    const { isFree, now } = this.dependencies;
     if (now().getTime() < this.restsUntil || (await isFree(signal))) return null;
+    return this.whileAnswered(label, options, work);
+  }
+
+  /** What a remote machine answers, or null when none can do the work or none answered lately. */
+  private async whileAnswered<T>(
+    label: string,
+    options: RunOptions,
+    work: (commit: string) => Promise<T>,
+  ): Promise<T | null> {
+    const { now, log } = this.dependencies;
+    if (now().getTime() < this.restsUntil) return null;
     const { commit, blocker } = this.source(options);
     if (blocker !== null) {
       // Asked again for every case, and told once.
