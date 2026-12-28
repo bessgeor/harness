@@ -21,6 +21,7 @@ import {
   decisionsFile,
   intentFile,
   guardsFor,
+  harm,
   intentReplies,
   leaves,
   looksForGuards,
@@ -208,6 +209,7 @@ test("a guard that can protect nothing is sent back, three times at most", async
     count: { block: "words", measure: '{"word":"extra"}', number, better: "less", ...more },
     test: null,
     taken: "task",
+    harm: harm("extra"),
   });
   const answers = [
     [counted("words.found", { block: "guess" })],
@@ -254,6 +256,7 @@ test("a guard that was found is counted before the plan, and sends back a task t
     count: { block: "words", measure: '{"word":"extra"}', number: "words.found", better: "less" },
     test: null,
     taken: "task",
+    harm: harm("extra"),
   };
   let sentBack = 0;
   const run = workflow(
@@ -277,10 +280,52 @@ test("a guard that was found is counted before the plan, and sends back a task t
     (project) => addBlock(project, "words", "measure", counting(first.files![0]!)),
   );
   match((await run.thread()).reason!, /waits for a person/);
-  deepEqual(personRequest(run.records)!.guards!.today, { words: 0 });
+  const { today, noticed } = personRequest(run.records)!.guards!;
+  deepEqual([today, noticed], [{ words: 0 }, { words: "It writes extra." }]);
   run.say(true, "Go on.");
   const goal = await run.thread();
   deepEqual([goal.status, sentBack], ["met", 1], run.lines.join("\n"));
   const [kept] = await run.store.search(["goal-guard", goalOfEngine.name]);
   equal(kept!.value.value, 0);
+});
+
+test("a guard that misses the harm it is there for is sent back, and nothing of a trial is left", async () => {
+  const answers = [
+    harm("other"),
+    harm("extra", "class Gone {}"),
+    harm("extra", "x", "tests/Unit.cs"),
+  ];
+  const prompts: string[] = [];
+  const run = workflow(
+    {
+      "goal-define": (call, attempt) => {
+        if (!looksForGuards(call)) return intentReplies["goal-define"]!(call, attempt);
+        prompts.push(call.prompt);
+        const guard = {
+          area: "costs",
+          name: "words",
+          about: "The code stays short.",
+          why: "Moved code repeats itself.",
+          count: {
+            block: "words",
+            measure: '{"word":"extra"}',
+            number: "words.found",
+            better: "less",
+          },
+          test: null,
+          taken: "task",
+          harm: answers[prompts.length - 1]!,
+        };
+        return guardsFor(call, [guard]);
+      },
+    },
+    (project) => addBlock(project, "words", "measure", counting("Core/XmlManager.cs")),
+  );
+  const { reason } = await run.thread();
+  match(prompts[1]!, /words: it is 0 with the harm \\?"It writes other\.\\?" and 0 without/);
+  match(prompts[2]!, /the text to replace is 0 times in Core\/XmlManager\.cs, not once/);
+  match(reason!, /tests\/Unit\.cs belongs to a test project/);
+  equal(personRequest(run.records), null);
+  equal(run.git("worktree", "list").includes("harm-words"), false);
+  equal(run.git("show", "HEAD:Core/XmlManager.cs"), "class XmlManager {}");
 });

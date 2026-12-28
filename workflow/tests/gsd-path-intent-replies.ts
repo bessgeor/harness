@@ -87,6 +87,16 @@ export function leaves(
 }
 export const wrote = (research: string[][] = []) => ({ questions: [], research });
 
+/** A change that writes this into a class of the fixture's app. */
+export const harm = (
+  comment: string,
+  old = "class XmlManager {}",
+  file = "Core/XmlManager.cs",
+) => ({
+  says: `It writes ${comment}.`,
+  edits: [{ file, old, new: `${old}\n// ${comment}` }],
+});
+
 /** Guards for these areas, or the fixture's test for all of them; every other area is left open. */
 export function guardsFor(call: JobCall, guards: readonly { readonly area: string }[] = []): Reply {
   const listed = call.prompt.split("nothing can check it yet:\n")[1]!.split("\n\n")[0]!;
@@ -99,6 +109,7 @@ export function guardsFor(call: JobCall, guards: readonly { readonly area: strin
     count: null,
     test: { project: "tests/Unit.csproj", name: "Unit.ModelTests.Loads" },
     taken: "task",
+    harm: harm("harm"),
   };
   const given = guards.length === 0 ? [loads] : guards;
   const open = areas

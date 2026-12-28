@@ -16,6 +16,8 @@ export const FoundGuardsSchema = z.strictObject({
   guards: z.array(GuardSchema).min(1),
   /** What each guard that counts was at then, by its name. */
   today: z.record(z.string(), z.number()),
+  /** What was broken in a copy to see that each guard notices it, by its name. */
+  noticed: z.record(z.string(), text),
   /** What is left without a guard, and why. */
   open: z.array(z.strictObject({ about: text, reason: text })),
   cheats: z.array(text),
@@ -59,7 +61,7 @@ const times = {
 };
 
 /** The guards as a person reads them. */
-export function guardsText({ guards, today, open, cheats }: FoundGuards): string {
+export function guardsText({ guards, today, noticed, open, cheats }: FoundGuards): string {
   return [
     "No change may make these worse. Programs check them:",
     ...guards.map(({ name, about, why, check, taken }) => {
@@ -67,7 +69,7 @@ export function guardsText({ guards, today, open, cheats }: FoundGuards): string
         "test" in check
           ? `the test ${check.test}`
           : `${check.block} counts ${check.number}, ${today[name]} today, ${check.better} is better`;
-      return `- ${about} What could harm it: ${why} (${how}; ${times[taken]})`;
+      return `- ${about} What could harm it: ${why} (${how}; ${times[taken]}; it noticed this in a trial: ${noticed[name]})`;
     }),
     ...(open.length === 0 ? [] : ["", "Left without a guard:"]),
     ...open.map(({ about, reason }) => `- ${about} ${reason}`),

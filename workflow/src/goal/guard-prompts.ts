@@ -24,6 +24,17 @@ export type GuardBrief = {
 
 const text = z.string().min(1);
 
+/** A small change that does what a guard is there to notice. */
+const HarmSchema = z.strictObject({
+  /** What it breaks, in plain words. */
+  says: text,
+  edits: z
+    .array(z.strictObject({ file: text, old: text, new: z.string() }))
+    .min(1)
+    .max(5),
+});
+export type Harm = z.infer<typeof HarmSchema>;
+
 /** The answer of the job that looks for a goal's guards. */
 export const GuardAnswerSchema = z.strictObject({
   outcome: z.enum(["found", "stuck"]),
@@ -47,6 +58,7 @@ export const GuardAnswerSchema = z.strictObject({
         .nullable(),
       test: z.strictObject({ project: text, name: text }).nullable(),
       taken: z.enum(["task", "wave", "finish"]),
+      harm: HarmSchema,
     }),
   ),
   /** The areas without a guard, each with the reason. */
@@ -140,6 +152,10 @@ export function guardPrompt(
       "A test is taken with a task or a wave.",
     "- Do not repeat the goal's own measure, and invent no block and no test. When only a new one " +
       "could check an area, leave the area open and say what is missing.",
+    "- harm: a small change of the app that does what the guard is there to notice, and still " +
+      "builds. The harness makes it in a copy, and the guard has to fail there; then the copy is " +
+      "thrown away. Each edit replaces the text old, which is in the file exactly once, with new. " +
+      `Edit only files under ${goal.areas.join(", ")} and no test. says tells in plain words what it breaks.`,
     "- about says what is protected and why says how work toward this goal could harm it, both in " +
       "plain words for a person who has not read the code.",
     "",

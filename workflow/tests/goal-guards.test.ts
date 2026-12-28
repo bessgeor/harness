@@ -111,6 +111,7 @@ test("an answer covers every area once, and its guards have the form of a goal's
     count: { block: "sizes", measure: '{"of":"app"}', number: "bytes", better: "less" as const },
     test: null,
     taken: "wave" as const,
+    harm: { says: "It grows.", edits: [{ file: "Core/A.cs", old: "a", new: "b" }] },
   };
   const open = brief.areas
     .filter(({ name }) => name !== "costs")
@@ -149,6 +150,7 @@ test("what was found is told apart from what a person wrote, and does not change
     of: "0".repeat(64),
     guards: [GuardSchema.parse({ ...loads, found: true })],
     today: {},
+    noticed: { loads: "It loads nothing." },
     open: [],
     cheats: ["Hide it."],
   };
@@ -164,5 +166,8 @@ test("what was found is told apart from what a person wrote, and does not change
   equal(goalSha256(both), goalSha256(goal));
   equal(goalSha256(withFoundGuards(fixtureGoal, found)), goalSha256(fixtureGoal));
   equal(goalSha256(goal) === goalSha256(fixtureGoal), false);
-  match(guardsText(found), /still loads\. What could harm it: Loading moves\. \(the test Unit/);
+  match(
+    guardsText(found),
+    /still loads\. What could harm it: Loading moves\. \(the test Unit.*noticed this in a trial: It loads nothing/,
+  );
 });
