@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { SourceGoal } from "./goal-file.js";
+import { isCompared, type SourceGoal } from "./goal-file.js";
 import { sizeTolerance } from "./goal-guard.js";
 import type { GoalHistoryEntry } from "./goal-history.js";
 import {
@@ -7,6 +7,7 @@ import {
   keptTestLines,
   measured,
   situation,
+  testNames,
   untrusted,
   type GoalJobPaths,
 } from "./goal-prompts.js";
@@ -79,15 +80,27 @@ export function slicePlanPrompt(
     `- The title of a task has at most ${maximumTitleLength} characters.`,
     "- The front matter of each task file has three more fields:",
     "  preparatory: true or false.",
-    `  tests: a list of one to ${maximumPlannedTests} entries project#Namespace.Class.Method, the ` +
+    `  tests: a list of one to ${maximumPlannedTests} entries ` +
+      (isCompared(goal)
+        ? "project#Namespace.Class.Method, the "
+        : `project#name, with ${testNames(goal)}, the `) +
       "tests that show the task is done, there already or to be written. A change is refused " +
       "while one of them is missing or fails, and later tasks have to keep them.",
     `    The projects: ${tests.map((test) => test.project).join(", ")}`,
-    "  cases: a list of one to three of these cases whose screens show the changed code first:",
-    `    ${brief.cases.join(", ")}`,
+    ...(isCompared(goal)
+      ? [
+          "  cases: a list of one to three of these cases whose screens show the changed code first:",
+          `    ${brief.cases.join(", ")}`,
+        ]
+      : ["  cases: [], since nothing is captured here."]),
     ...keptTestLines(brief.keptTests),
-    "- The harness checks the tasks itself: it builds the app, measures the compiled code, runs " +
-      "the tests and compares screens and saved characters. Write `harness` as the Verify command " +
+    `- The harness checks the tasks itself: ${
+      isCompared(goal)
+        ? "it builds the app, measures the compiled code, runs the tests and compares screens " +
+          "and saved characters"
+        : "it builds the app, measures the source and runs all tests"
+    }. ` +
+      "Write `harness` as the Verify command " +
       "of each task and as the plan's Project verify, and it puts its own checks there.",
     "- The review depth of a wave is full or verify-only.",
     "- Leave the template's comments out of the files.",

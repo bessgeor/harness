@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "name": "tally",
+  "app": {
+    "name": "Tally",
+    "shortName": "Tally",
+    "kind": "a command line tool",
+    "about": "Tally counts the words of text files, a JavaScript tool for Node: src/ is the tool and test/ its tests."
+  },
+  "compiledFolders": ["src"],
+  "inputFolders": [],
+  "localDataFolder": "tally",
+  "commands": {
+    "build": ["node", "build.mjs", "{output}"],
+    "tests": {
+      "all": ["node", "--test", "--test-reporter=junit", "--test-reporter-destination={results}"]
+    },
+    "minutes": 2
+  }
+}

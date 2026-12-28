@@ -45,6 +45,28 @@ const project = {
   localDataFolder: name,
 };
 
+/** A program and its arguments, started without a shell in a checkout of the source. */
+const command = z.array(z.string().min(1)).min(1);
+/** What the harness puts its own paths in the place of. */
+export const outputMark = "{output}";
+export const resultsMark = "{results}";
+const holds = (mark: string) => (given: readonly string[]) =>
+  given.slice(1).some((part) => part.includes(mark));
+
+/** How a project without an original is built and tested; one with an original has the harness's own way. */
+const CommandsSchema = z.strictObject({
+  /** Builds the app into the folder `{output}`; without it nothing is built. */
+  build: command.refine(holds(outputMark), `an argument has to hold ${outputMark}`).optional(),
+  /** The test commands by name. Each writes a JUnit report to the file `{results}`. */
+  tests: z.record(
+    z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
+    command.refine(holds(resultsMark), `an argument has to hold ${resultsMark}`),
+  ),
+  /** After how many minutes a command that has not ended is stopped. */
+  minutes: z.number().int().min(1).max(240),
+});
+export type ProjectCommands = z.infer<typeof CommandsSchema>;
+
 /** What a project says besides whose app has windows and is compared with an original. */
 const original = {
   /** The file name of the app's executable, the original's and every build's. */
@@ -112,6 +134,7 @@ export const AdapterSchema = z
     ...project,
     app: z.strictObject({ ...appWords, ...z.object(originalWords).partial().shape }),
     ...z.object(original).partial().shape,
+    commands: CommandsSchema.optional(),
   })
   .superRefine(({ app, ...given }, context) => {
     const values = [
@@ -120,7 +143,14 @@ export const AdapterSchema = z
         (key) => [["app", key], app[key as keyof typeof originalWords]] as const,
       ),
     ];
-    if (values.every(([, value]) => value === undefined)) return;
+    const isWithout = values.every(([, value]) => value === undefined);
+    if (isWithout !== (given.commands !== undefined)) {
+      const message = isWithout
+        ? "is missing, which an app without an original needs"
+        : "is only for an app without an original";
+      context.addIssue({ code: "custom", path: ["commands"], message });
+    }
+    if (isWithout) return;
     for (const [path, value] of values)
       if (value === undefined)
         context.addIssue({

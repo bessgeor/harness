@@ -1,6 +1,6 @@
 import type { ReviewOutput } from "../repair/review.js";
 import { authorRules, reviewerRules, type ReviewRule } from "../repair/review-rules.js";
-import { isModelMeasure, type SourceGoal } from "./goal-file.js";
+import { isCompared, isModelMeasure, type SourceGoal } from "./goal-file.js";
 import { sizeTolerance } from "./goal-guard.js";
 import type { GoalHistoryEntry } from "./goal-history.js";
 import { maximumPlannedTests, type GoalPlan } from "./goal-schemas.js";
@@ -30,8 +30,11 @@ export function situation(goal: SourceGoal, version = goalPromptVersion): string
     app.about,
     "A loop of agents changes it toward a goal in small steps. Each step is planned, " +
       "written, built, tested and reviewed, and then",
-    "the app is compared with the released one: every saved character and every screen must " +
-      "stay the same.",
+    isCompared(goal)
+      ? "the app is compared with the released one: every saved character and every screen must " +
+        "stay the same."
+      : "every test has to pass again: what the app does stays the same unless the goal says " +
+        "otherwise.",
     "",
     `THE GOAL: ${goal.title}`,
     ...goal.statements.map((item, index) => `- ${sentenceId(index)}: ${item.says}`),
@@ -167,6 +170,12 @@ export function historyLines(history: readonly GoalHistoryEntry[]): string[] {
   );
 }
 
+/** How the tests of a goal's projects are named. */
+export const testNames = (goal: SourceGoal) =>
+  isCompared(goal)
+    ? "its full name, Namespace.Class.Method"
+    : "its name in the test report, without quotes, # or :";
+
 export function planPrompt(brief: PlanBrief, paths: GoalJobPaths): string {
   const { goal, history } = brief;
   return [
@@ -194,13 +203,17 @@ export function planPrompt(brief: PlanBrief, paths: GoalJobPaths): string {
     "- acceptance lists what must be true once the task is done, each point something a " +
       "reviewer can see in the code or a test can show.",
     `- tests names one to ${maximumPlannedTests} tests that show it, there already or to be ` +
-      "written, each with its project and its full name, Namespace.Class.Method. A change is " +
+      `written, each with its project and ${testNames(goal)}. A change is ` +
       "refused while one of them is missing or fails, and later steps have to keep them.",
     `  The projects: ${goal.acceptance.tests.map((test) => test.project).join(", ")}`,
     ...keptTestLines(brief.keptTests),
     "- files lists every file or folder the task touches, new ones too.",
-    "- cases name one to three of these cases whose screens show the changed code first:",
-    `  ${brief.cases.join(", ")}`,
+    ...(isCompared(goal)
+      ? [
+          "- cases name one to three of these cases whose screens show the changed code first:",
+          `  ${brief.cases.join(", ")}`,
+        ]
+      : ["- cases stays empty: nothing is captured here."]),
     "- roadmap lists the steps you expect afterwards, shortest first; the next planner " +
       "starts from the code, not from your list.",
     'Answer "stuck" only when no step is possible that a developer could finish, and say why.',
@@ -269,9 +282,17 @@ export function developPrompt(
     "Write the change of this step in your working folder, which holds the app's source.",
     `- Change only files under ${goal.areas.join(", ")}. The change needs about ` +
       `${step.sizeLimit} lines; more than ${sizeTolerance * step.sizeLimit} are refused.`,
-    "- You cannot build or run anything. The loop builds the app, measures the compiled code " +
-      "and runs the tests after you, and gives",
-    "  you the errors. So check names, callers and usings with a search before you finish.",
+    ...(isCompared(goal)
+      ? [
+          "- You cannot build or run anything. The loop builds the app, measures the compiled code " +
+            "and runs the tests after you, and gives",
+          "  you the errors. So check names, callers and usings with a search before you finish.",
+        ]
+      : [
+          "- You cannot build or run anything. The loop builds the app, measures the source and " +
+            "runs the tests after you, and gives you the errors. So check names and callers with " +
+            "a search before you finish.",
+        ]),
     hasOriginal(adapter)
       ? `- The language is the C# of the project files: look at ${adapter.libraryProject} and at ` +
         "the code around your change."
@@ -287,9 +308,10 @@ export function developPrompt(
     ...(step.askedTests === undefined
       ? []
       : [
-          "- After your round the tests under Verify run, as far as they open no window, and " +
-            "every test that you name in askedTests. Name there whichever you want to see run now, " +
-            "by project and full name; they have to pass, too.",
+          `- After your round the tests under Verify run${
+            isCompared(goal) ? ", as far as they open no window," : ""
+          } and every test that you name in askedTests. Name there whichever you want to see run ` +
+            `now, by project and ${isCompared(goal) ? "full name" : "name"}; they have to pass, too.`,
           "  A full run of all tests is triggered later in the process, so you need not start all " +
             "of them.",
         ]),
@@ -343,13 +365,23 @@ export function goalReviewPrompt(brief: ReviewBrief, paths: GoalJobPaths): strin
       ? diff
       : `${diff.slice(0, maximumDiffCharacters)}\n[cut after ${maximumDiffCharacters} of ` +
         `${diff.length} characters; ${paths.context}/change.diff has all of it]`;
+  // The others run where the step lands.
+  const hasWindowTests = step.askedTests !== undefined && isCompared(goal);
   return [
     ...situation(goal),
     "",
-    `Another agent wrote the change of a step. It builds and ${passedTests(step)}; you decide ` +
-      "whether it goes on to the comparison with the",
-    `released app. Read the changed source in ${paths.source} (read only), not only the ` +
-      "diff, and check:",
+    ...(isCompared(goal)
+      ? [
+          `Another agent wrote the change of a step. It builds and ${passedTests(step)}; you decide ` +
+            "whether it goes on to the comparison with the",
+          `released app. Read the changed source in ${paths.source} (read only), not only the ` +
+            "diff, and check:",
+        ]
+      : [
+          `Another agent wrote the change of a step. It builds and ${passedTests(step)}. Nothing ` +
+            "is compared after you, so what the tests do not see is yours to find. Read the " +
+            `changed source in ${paths.source} (read only), not only the diff, and check:`,
+        ]),
     ...(isModelMeasure(goal.measure)
       ? [
           "- Does it do the task, and bring the goal closer in fact and not only in the measure? " +
@@ -360,10 +392,13 @@ export function goalReviewPrompt(brief: ReviewBrief, paths: GoalJobPaths): strin
           "- Does it do the task, and bring the goal closer in fact and not only in the measure? " +
             "What the measure counts, kept in a form that it misses, is no progress.",
         ]),
-    "- Can it change what is loaded, saved, calculated or shown, in any case the test " +
-      "characters may not have?",
+    isCompared(goal)
+      ? "- Can it change what is loaded, saved, calculated or shown, in any case the test " +
+        "characters may not have?"
+      : "- Can it change what is loaded, saved, calculated or shown, in any case the tests do " +
+        "not have, without the goal asking for it?",
     "- Is every point under Acceptance criteria true in the code, and do the tests under " +
-      `Verify show it? ${step.askedTests === undefined ? "They" : "Those without a window"} ` +
+      `Verify show it? ${hasWindowTests ? "Those without a window" : "They"} ` +
       "passed, but a test that checks nothing passes, too.",
     "- Are tests dropped or weakened, or is new logic without a test?",
     ...((step.changedTests ?? []).length === 0

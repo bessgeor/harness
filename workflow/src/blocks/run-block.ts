@@ -33,7 +33,19 @@ export function freshFolder(parent: string, name: string): string {
 /** The last lines a block printed, for the message on its failure. */
 const said = (log: string) => readFileSync(log, "utf8").trim().slice(-2000);
 
-function programOf({ command, folder }: ProgramBlock, environment: NodeJS.ProcessEnv): string {
+/** A program that the harness starts for a project, with what messages call it. */
+export type ProjectProgram = {
+  readonly title: string;
+  readonly command: readonly string[];
+  /** Where it starts, and where a path in its command begins. */
+  readonly folder: string;
+  readonly minutes: number;
+};
+
+function programOf(
+  { command, folder }: Pick<ProjectProgram, "command" | "folder">,
+  environment: NodeJS.ProcessEnv,
+): string {
   const named = command[0]!;
   if (named === "node") return process.execPath;
   if (named.includes("/")) return resolve(folder, named);
@@ -42,22 +54,25 @@ function programOf({ command, folder }: ProgramBlock, environment: NodeJS.Proces
   return found.path;
 }
 
-/** Ends with the program's status, or null when it was stopped at its time limit. */
-function start(
-  block: ProgramBlock,
-  files: readonly string[],
+/**
+ * Starts a program without a shell and without the harness's keys, its output in the file `log`.
+ * Ends with its status, or null when it was stopped at its time limit.
+ */
+export function runProgram(
+  given: ProjectProgram,
   log: string,
   options: RunBlockOptions,
 ): Promise<number | null> {
-  const stopped = `The block '${block.name}' was stopped because the run was stopped.`;
+  const { title, command, folder, minutes } = given;
+  const stopped = `${title} was stopped because the run was stopped.`;
   if (options.signal?.aborted) return Promise.reject(new SetupError(stopped));
   const environment = keylessEnvironment(options.environment ?? process.env);
-  const program = programOf(block, environment);
+  const program = programOf(given, environment);
   const output = openSync(log, "w");
   return new Promise<number | null>((done, reject) => {
     // Its output goes to a file: a process it leaves behind could hold a pipe open for ever.
-    const child = spawn(program, [...block.command.slice(1), ...files], {
-      cwd: block.folder,
+    const child = spawn(program, command.slice(1), {
+      cwd: folder,
       env: environment,
       stdio: ["ignore", output, output],
       windowsHide: true,
@@ -66,7 +81,7 @@ function start(
     const timer = setTimeout(() => {
       isLate = true;
       killTree(child);
-    }, block.minutes * 60_000);
+    }, minutes * 60_000);
     const stop = () => killTree(child);
     options.signal?.addEventListener("abort", stop, { once: true });
     const ended = () => {
@@ -75,14 +90,13 @@ function start(
     };
     child.on("error", (error) => {
       ended();
-      reject(new SetupError(`The block '${block.name}' cannot start ${program}: ${error.message}`));
+      reject(new SetupError(`${title} cannot start ${program}: ${error.message}`));
     });
     child.on("exit", (status, signal) => {
       ended();
       if (options.signal?.aborted) reject(new SetupError(stopped));
       else if (isLate) done(null);
-      else if (status === null)
-        reject(new SetupError(`The block '${block.name}' ended from ${signal}.`));
+      else if (status === null) reject(new SetupError(`${title} ended from ${signal}.`));
       else done(status);
     });
   }).finally(() => closeSync(output));
@@ -124,7 +138,13 @@ export async function runBlock(
   const log = join(folder, "output.log");
   writeFileSync(requestFile, `${JSON.stringify(request, null, 2)}\n`);
 
-  const status = await start(block, [requestFile, answerFile], log, options);
+  const program = {
+    title: `The block '${block.name}'`,
+    command: [...block.command, requestFile, answerFile],
+    folder: block.folder,
+    minutes: block.minutes,
+  };
+  const status = await runProgram(program, log, options);
   if (status === null)
     throw new SetupError(
       `The block '${block.name}' was stopped after ${block.minutes} minutes: ${said(log)}`,

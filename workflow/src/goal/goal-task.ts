@@ -1,4 +1,4 @@
-import type { SourceGoal } from "./goal-file.js";
+import { isCompared, type SourceGoal } from "./goal-file.js";
 import type { GoalPlan, PlannedTest } from "./goal-schemas.js";
 
 /** The name a goal's sentence has in its tasks, as GSD Path calls a success criterion. */
@@ -18,8 +18,11 @@ export const testFilter = (names: readonly string[]): string =>
   names.map((name) => `FullyQualifiedName=${name}`).join("|");
 
 /** The one command that shows a task is done: it runs the tests its plan names. */
-export function verifyCommand(tests: readonly PlannedTest[]): string {
+export function verifyCommand(tests: readonly PlannedTest[], isDotnet = true): string {
   const projects = [...new Set(tests.map((test) => test.project))];
+  // The project's own command runs all its tests, and the harness looks for these in its report.
+  if (!isDotnet)
+    return tests.map(({ project, name }) => `# ${project}: ${line(name)}`).join("\n");
   return projects
     .map((project) => {
       const names = tests.filter((test) => test.project === project).map((test) => test.name);
@@ -37,7 +40,7 @@ export function taskFile(goal: SourceGoal, number: number, given: GoalPlan): str
   const plan = wholePlan(given);
   const id = `T${String(number).padStart(3, "0")}`;
   const title = line(plan.title).replaceAll('"', "'");
-  const command = verifyCommand(plan.tests);
+  const command = verifyCommand(plan.tests, isCompared(goal));
   return [
     "---",
     `id: ${id}`,

@@ -41,7 +41,8 @@ export type ConcludeInput = {
   readonly plan: readonly PlannedCase[];
   readonly captures: Readonly<Record<string, StepOutcome>>;
   readonly compares: Readonly<Record<string, StepOutcome>>;
-  readonly triagePath: string;
+  /** The triage of its captures, or null in a thread that took none. */
+  readonly triagePath: string | null;
   readonly otherFindings: number;
   readonly clusters: Readonly<Record<string, ClusterDiagnosis>>;
   readonly check: CheckResult | null;
@@ -124,14 +125,14 @@ export class LoopService {
   }
 
   conclude(input: ConcludeInput): Conclusion {
-    const triage = readDocument(input.triagePath, TriageDocumentSchema);
+    const found = input.triagePath === null ? [] : readDocument(input.triagePath, TriageDocumentSchema).clusters;
     const retaken = input.retakePath === null ? [] : readDocument(input.retakePath, RetakeDocumentSchema).clusters;
     const notReproduced = Object.fromEntries(retaken.filter((entry) => entry.verdict === "not-reproduced").map((entry) => [entry.clusterId, entry.reason]));
     const { budget } = retryPlan(input.repairs, input.widenings, retryLimits(input.options, input.agentMilliseconds));
     // Before the merges: a removal that fails leaves the thread to be resumed with nothing merged yet.
     this.removeWideningWorktrees(input);
     const merge = this.merge(input);
-    const ends = triage.clusters.map((cluster) => cluster.id).sort()
+    const ends = found.map((cluster) => cluster.id).sort()
       .map((id) => clusterEnd(id, { clusters: input.clusters, check: input.check, repairs: input.repairs, widenings: input.widenings, budgetBlocked: budget, merges: merge.merges, notReproduced }));
     const cases: ScopeProblem[] = input.plan.flatMap((item) => {
       const capture = input.captures[item.name]?.status ?? null;
