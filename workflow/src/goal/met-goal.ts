@@ -114,11 +114,12 @@ export function blockers(
 
 /**
  * Where a goal stands: `proposed` until a person approved its measure, `waiting` while the goal it
- * comes after is not guarded, `blocked` while met goals stand in its way, then `approved`, and
+ * comes after is not guarded, `blocked` while met goals stand in its way, `asked` while the engine
+ * needs a person's answer about it, then `approved`, and
  * `guarded` once it was met.
  */
 export type GoalStanding =
-  | { readonly state: "proposed" | "approved" | "guarded" }
+  | { readonly state: "proposed" | "asked" | "approved" | "guarded" }
   | { readonly state: "waiting"; readonly after: string }
   | { readonly state: "blocked"; readonly by: readonly string[] };
 
@@ -144,11 +145,15 @@ export function readGoals(repositoryRoot: string): ReadonlyMap<string, GoalFile>
   return goals;
 }
 
-/** Where every goal stands; `isMet` tells whether a goal was met as it is now, `blockedBy` what blocks it. */
+/**
+ * Where every goal stands; `isMet` tells whether a goal was met as it is now, `blockedBy` what
+ * blocks it, and `isAsked` whether the engine waits for a person's answer about it.
+ */
 export function goalStandings(
   goals: ReadonlyMap<string, GoalFile>,
   isMet: (goal: GoalFile) => boolean,
   blockedBy: (goal: GoalFile) => readonly string[],
+  isAsked: (goal: GoalFile) => boolean,
 ): ReadonlyMap<string, GoalStanding> {
   const standing = (goal: GoalFile): GoalStanding => {
     if (goal.approved === undefined) return { state: "proposed" };
@@ -158,7 +163,7 @@ export function goalStandings(
       return { state: "waiting", after };
     const by = blockedBy(goal);
     if (by.length > 0) return { state: "blocked", by };
-    return { state: "approved" };
+    return { state: isAsked(goal) ? "asked" : "approved" };
   };
   return new Map([...goals].map(([name, goal]) => [name, standing(goal)]));
 }
@@ -176,6 +181,8 @@ export function describeStanding(name: string, standing: GoalStanding): string {
     const by = standing.by.join(", ");
     return `Goal ${name}: blocked by ${by}, which was met; a person has to decide`;
   }
+  if (standing.state === "asked")
+    return `Goal ${name}: needs a person's answer (npm run person -- show ${name})`;
   return `Goal ${name}: ${standing.state}`;
 }
 
