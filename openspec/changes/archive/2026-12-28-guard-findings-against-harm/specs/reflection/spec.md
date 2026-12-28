@@ -1,13 +1,13 @@
 ## MODIFIED Requirements
 
 ### Requirement: A finding's measure shows its problem
-The success of a finding SHALL say in plain words what is counted, which is the problem itself, with a target. Where a field of the retro's table shows the problem, it SHALL be a share or a mean over that field. The harness SHALL then work out the value itself and refuse the answer when the table lacks the field, when the field is effort (cost, time or tokens) or free text of a model, when the value reaches the target already, or when the runs the finding names reach it. Where no field shows it, a finding of kind tooling debt SHALL leave the field out, and the change made for it SHALL bring the code that counts it.
+The success of a finding SHALL say in plain words what is counted, which is the problem itself, with a target. Where a field of the retro's table shows the problem, it SHALL be a share or a mean over that field. The harness SHALL then work out the value itself and refuse the answer when the table lacks the field, when the field or value belongs to one row only by its name, time or whole text, when the field is effort (cost, time or tokens) or free text of a model, when the value reaches the target already, or when the runs the finding names reach it. Where no field shows it, a finding of kind tooling debt SHALL leave the field out, and the change made for it SHALL bring the code that counts it. A value found SHALL be stored with the finding.
 
-#### Scenario: Reached before anything changed
+#### Scenario: A target that is reached already
 - **WHEN** a finding asks for at most 20% rejected reviews and 10% of the table's are rejected
-- **THEN** the answer is invalid and the job is told today's value
+- **THEN** the answer is invalid and the job is told that the target is reached today
 
-#### Scenario: A measure of something else
+#### Scenario: A number that misses the problem
 - **WHEN** none of the runs that a finding names has the value it wants to see less often
 - **THEN** the answer is invalid
 
