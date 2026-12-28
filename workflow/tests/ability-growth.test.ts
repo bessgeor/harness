@@ -69,6 +69,8 @@ type Script = {
   readonly report?: unknown;
   /** What the trial comes to with the unchanged tool. */
   readonly gate?: (commit: string) => GateState;
+  /** CI on the default branch. */
+  readonly mainGate?: () => GateState;
   readonly log?: string;
   /** The generated contract as the default branch has it. */
   readonly generated?: string;
@@ -88,7 +90,7 @@ type Script = {
 function harness(script: Script = {}) {
   const repository = publishingRepository({
     [oldTest]: "[Fact]\nAssert.True(a);\n", [schema]: "{}\n", [generated]: script.generated ?? "old\n", "workflow/src/evals/grader.ts": "old\n",
-  }, { gate: script.gate ?? (() => "pending"), log: script.log ?? "" });
+  }, { gate: script.gate ?? (() => "pending"), ...(script.mainGate === undefined ? {} : { mainGate: script.mainGate }), log: script.log ?? "" });
   const root = scratch("workflow-ability-");
   const threadFolder = (thread: string) => join(root, thread);
   const cover = (thread: string, given: unknown) => {
@@ -717,6 +719,35 @@ test("beside a thread an ability is built without touching the checkout, and a m
   deepStrictEqual([later.goOn, later.awaitsProgram, loop.history(), existsSync(join(loop.folder, tool))], [false, true, [["ability-1", "proposed"]], false]);
   const taken = await loop.develop({ only: "takeIn" });
   deepStrictEqual([taken.goOn, loop.history(), existsSync(join(loop.folder, tool))], [true, [["ability-1", "merged"]], true]);
+});
+
+test("a merged proposal waits for CI on the default branch, and the loop goes on meanwhile", async () => {
+  let state: GateState = "pending";
+  const loop = harness({ mainGate: () => state });
+  await loop.develop();
+  loop.onMain(change);
+  loop.pulls[0] = { ...loop.pulls[0]!, state: "MERGED" };
+  for (state of ["pending", "failed"] as const) {
+    const held = await loop.develop({ only: "takeIn" });
+    deepStrictEqual([held.goOn, loop.history(), existsSync(join(loop.folder, tool))], [false, [["ability-1", "proposed"]], false]);
+    match(held.reason, /^the newer program [0-9a-f]{12} is not taken in yet: its CI/);
+    // With nothing else to do it looks again instead of ending.
+    ok((await loop.develop({ isIdle: true })).waitsFor !== undefined);
+  }
+  state = "passed";
+  deepStrictEqual([(await loop.develop({ only: "takeIn" })).goOn, loop.history()], [true, [["ability-1", "merged"]]]);
+});
+
+test("a newer program that CI has not judged holds up a new ability, and one that CI refused does not", async () => {
+  let state: GateState = "pending";
+  const loop = harness({ mainGate: () => state });
+  loop.onMain({ "workflow/src/other.ts": "theirs\n" });
+  const beside = await loop.develop({ only: "beside" });
+  deepStrictEqual([beside.goOn, beside.awaitsProgram, loop.history()], [false, true, []]);
+  match((await loop.develop({ only: "takeIn" })).reason, /its CI has not ended/);
+  state = "failed";
+  await loop.develop();
+  deepStrictEqual([loop.history(), existsSync(join(loop.folder, "workflow/src/other.ts"))], [[["ability-1", "proposed"]], false]);
 });
 
 test("after an earlier loop's thread an open proposal is revised, and no new ability starts from its coverage", async () => {

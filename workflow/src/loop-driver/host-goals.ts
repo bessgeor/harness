@@ -8,6 +8,8 @@ import { readControl, setPaused } from "../loop/loop-control.js";
 import { workflowPaths } from "../paths.js";
 import { isOwnProject, projectVariable } from "../project-root.js";
 import { gitHubHost, processGh } from "../publication/pull-request-host.js";
+import { bringsProgram } from "../self/checkout-update.js";
+import { fetchProgram } from "../self/passed-program.js";
 import { BesideGoals } from "./beside-goals.js";
 import * as folders from "./goal-folders.js";
 import { loopPaths, stopRequested, writeStopRequest, type LoopDocument } from "./loop-document.js";
@@ -24,6 +26,15 @@ function published(folder: string): string {
   return commit;
 }
 
+/** The same for a folder that runs the program it holds: only what CI passed on, or what it has. */
+function publishedProgram(folder: string, log: (line: string) => void): string {
+  const git = processBranchGit(folder);
+  const host = gitHubHost(git, processGh(folder));
+  const offered = fetchProgram(git, host, (commit) => bringsProgram(git, commit));
+  if (offered.held !== null) log(`${folder}: ${offered.held.reason}.`);
+  return offered.commit;
+}
+
 /** The loops of further goals on this machine, beside a loop of the project. */
 export function goalsBesideLoop(
   repositoryRoot: string,
@@ -37,6 +48,7 @@ export function goalsBesideLoop(
   const folderOf = (goal: string) => folders.goalFolder(repositoryRoot, goal);
   // A clone of the harness's own repository runs the program it holds.
   const isOwn = isOwnProject(repositoryRoot);
+  const newest = isOwn ? (folder: string) => publishedProgram(folder, log) : published;
   const script = relative(harnessRoot, fileURLToPath(new URL("./loop-main.ts", import.meta.url)));
   return new BesideGoals({
     readLoop,
@@ -50,10 +62,10 @@ export function goalsBesideLoop(
       const folder = folders.prepareFolder(
         repositoryRoot,
         goal,
-        () => published(repositoryRoot),
+        () => newest(repositoryRoot),
         installs,
       );
-      folders.takeIn(folder, published(folder), installs);
+      folders.takeIn(folder, newest(folder), installs);
     },
     newest: (goal) => folders.newestLoop(folderOf(goal)),
     run: (goal, args) => {

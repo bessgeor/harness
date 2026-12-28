@@ -47,10 +47,12 @@ type Script = {
   readonly reviews?: readonly unknown[];
   readonly checks?: readonly (string | null)[];
   readonly gate?: (commit: string) => GateState;
+  /** CI on the default branch. */
+  readonly mainGate?: () => GateState;
 };
 
 function harness(script: Script = {}) {
-  const repository = publishingRepository({ [source]: "old\n", "workflow/tests/old.test.ts": "old\n", "workflow/src/evals/grader.ts": "old\n" }, script.gate === undefined ? {} : { gate: script.gate });
+  const repository = publishingRepository({ [source]: "old\n", "workflow/tests/old.test.ts": "old\n", "workflow/src/evals/grader.ts": "old\n" }, { ...(script.gate === undefined ? {} : { gate: script.gate }), ...(script.mainGate === undefined ? {} : { mainGate: script.mainGate }) });
   const rounds = script.rounds ?? [{ [source]: "new\r\n", [added]: "test\n" }];
   let round = 0;
   let review = 0;
@@ -112,6 +114,35 @@ test("a newer program on the default branch is taken before anything is repaired
   loop.onMain({ [source]: "theirs\n" });
   const result = await loop.repair();
   deepStrictEqual([result.goOn, loop.fake.calls.length, loop.pulls.length, readFileSync(join(loop.folder, source), "utf8")], [true, 0, 0, "theirs\n"]);
+});
+
+test("a newer program waits for its CI, and a failure is not repaired before that; one that CI refused holds up no repair", async () => {
+  let state: GateState = "pending";
+  const loop = harness({ mainGate: () => state });
+  loop.onMain({ [source]: "theirs\n" });
+  const here = () => [loop.fake.calls.length, readFileSync(join(loop.folder, source), "utf8")];
+  const held = await loop.repair();
+  deepStrictEqual([held.goOn, held.waitsFor, here()], [false, loop.plain("rev-parse", "main"), [0, "old\n"]]);
+  match(held.reason, /not taken in yet: its CI has not ended/);
+  state = "failed";
+  await loop.repair();
+  deepStrictEqual([here(), loop.pulls.length], [[3, "old\n"], 1]);
+  state = "passed";
+  const other = harness({ mainGate: () => state });
+  other.onMain({ [source]: "theirs\n" });
+  deepStrictEqual([(await other.repair()).goOn, readFileSync(join(other.folder, source), "utf8")], [true, "theirs\n"]);
+});
+
+test("the loop's own merged repair is run once CI passed on the default branch, and is not made again before", async () => {
+  let state: GateState = "pending";
+  const loop = harness({ mainGate: () => state });
+  const held = await loop.repair();
+  deepStrictEqual([held.goOn, held.waitsFor !== undefined, loop.history(), readFileSync(join(loop.folder, source), "utf8")], [false, true, [["self-1", "merged"]], "old\n"]);
+  match(held.reason, /repaired "Read the field", but the newer program/);
+  state = "failed";
+  deepStrictEqual([(await loop.repair()).goOn, loop.history().length], [false, 1]);
+  state = "passed";
+  deepStrictEqual([(await loop.repair()).goOn, readFileSync(join(loop.folder, source), "utf8"), loop.fake.calls.length], [true, "new\n", 3]);
 });
 
 test("what the loop judges itself by is out of its reach, and what a check or a reviewer finds goes back to the developer", async () => {
