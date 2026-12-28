@@ -15,7 +15,7 @@ import { countedItems, judgeTrial, writeTrialCases, type TrialResult } from "./a
 import { readRepairs, recordRepair } from "./failure.js";
 import { inTree } from "./self-checks.js";
 import type { Feedback } from "./self-prompts.js";
-import { settleProposals, waitForOthers } from "./self-publication.js";
+import { pullOf, settleProposals, waitForOthers } from "./self-publication.js";
 import { abilityRecord, specsIn, treeWithOpen } from "./self-record.js";
 import { recordName } from "./self-specs.js";
 import { roles, waitingMilliseconds, type CheckoutDependencies, type RepairResult } from "./self-repair.js";
@@ -71,19 +71,21 @@ export type AbilityRequest = {
 };
 
 /** Why the loop should let its supervisor look at its abilities before the next thread, or null; with `isBeside`, while a thread runs. Without the last thread's folder it looks for no new ability. */
-export function abilityWork(host: Pick<PullRequestHost, "list" | "remarks" | "gate" | "failures">, selfFolder: string, threadFolder: string | null, thread: string, now: Date, isLimited: () => boolean, isBeside = false): string | null {
+export function abilityWork(host: Pick<PullRequestHost, "list" | "at" | "remarks" | "gate" | "failures">, selfFolder: string, threadFolder: string | null, thread: string, now: Date, isLimited: () => boolean, isBeside = false): string | null {
   const holding = [...readRepairs(selfFolder), ...readAbilities(selfFolder)].filter((item) => item.outcome === "proposed");
   // An open tool holds up nothing; it is only looked at for its end.
   const proposed = [...holding, ...readTools(selfFolder).filter((item) => item.outcome === "proposed")];
   if (proposed.length > 0) {
     const pulls = host.list();
+    const states = proposed.map((item) => pullOf(host, pulls, item)?.state);
     // Its program is taken in between two threads.
-    if (isBeside && proposed.some((item) => pulls.some((pull) => pull.url === item.pullRequest && pull.state === "MERGED"))) return null;
+    if (isBeside && states.includes("MERGED")) return null;
     const open = new Map(pulls.filter((item) => item.state === "OPEN").map((item) => [item.url, item]));
-    const settled = proposed.find((item) => !open.has(item.pullRequest ?? ""));
+    const settled = proposed.find((_, index) => states[index] !== "OPEN");
     if (settled !== undefined) return `the proposal ${settled.pullRequest} was merged or closed`;
     for (const ability of readAbilities(selfFolder).filter((item) => item.outcome === "proposed")) {
-      const objection = objectionTo(host, ability, open.get(ability.pullRequest!)!, now, isLimited);
+      const pull = open.get(ability.pullRequest!);
+      const objection = pull === undefined ? null : objectionTo(host, ability, pull, now, isLimited);
       if (objection !== null) return `the proposal ${ability.pullRequest} needs a revision for ${objection.what}`;
     }
     if (holding.length > 0) return null;

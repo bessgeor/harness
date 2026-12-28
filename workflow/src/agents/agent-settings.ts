@@ -52,14 +52,13 @@ export type AgentSettings = {
 };
 
 /** The models of the default roles; a job whose model is null runs on its provider's default model. */
-export const roleModels = { hypothesis: "claude-fable-5-2", repair: "claude-sonnet-5-6", review: "claude-opus-5-6" } as const;
+export const roleModels = { hypothesis: "claude-opus-5-6", repair: "claude-sonnet-5-6", review: "claude-opus-5-6" } as const;
 
 /**
- * Hypotheses on Claude Fable, challenges on Codex, so the challenger is another provider unless the profile says
+ * Hypotheses on Claude Opus, challenges on Codex, so the challenger is another provider unless the profile says
  * otherwise; repairs on Claude Sonnet, with more effort, and their reviews on Claude Opus; grades, the discovery jobs
- * and tuning proposals on Claude's default model. The jobs of a goal have the same roles: Fable plans, Sonnet writes, Opus
- * challenges, reviews and audits; so have the jobs that repair the workflow's own code.
- * Retros run on Opus: in a trial it found what Fable found, faster and for less.
+ * and tuning proposals on Claude's default model. The jobs of a goal have the same roles: Opus plans, challenges,
+ * reviews and audits, and Sonnet writes; so have the jobs that repair the workflow's own code. Retros run on Opus, too.
  */
 const defaultChoices: Readonly<Record<JobKind, AgentChoice>> = {
   hypothesis: { provider: "claude", model: roleModels.hypothesis, effort: "high", timeoutMinutes: 30 },
