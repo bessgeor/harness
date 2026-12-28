@@ -1,7 +1,7 @@
 import { evolutionTrailer } from "../git/change-origin.js";
 import type { BranchGit } from "../git/branch-git.js";
 import type { ReviewOutput } from "../repair/review.js";
-import type { ToolPlan } from "./tool-prompts.js";
+import { countsFile, type ToolPlan } from "./tool-prompts.js";
 import { shown } from "./self-publication.js";
 import { recordName } from "./self-specs.js";
 
@@ -15,6 +15,10 @@ export type KeptFinding = {
   readonly extent: string;
   /** How its success is measured, in words. */
   readonly success: string;
+  /** The name of the code that counts its problem, when the change brings that. */
+  readonly count?: string;
+  /** How its numbers could be reached without solving the problem. */
+  readonly rules?: readonly string[];
 };
 
 export type ToolEvidence = {
@@ -41,6 +45,7 @@ const effectTexts = {
 export function describeTool(evidence: ToolEvidence, names: readonly string[]): string {
   const { toolId, goal, finding, plan, reviews, models, tests } = evidence;
   const also = finding.also ?? [];
+  const cheats = [finding, ...also].flatMap(({ rules }) => rules ?? []).join("\n");
   const revised = reviews.length - 1;
   const rounds = revised === 1 ? "1 revision" : `${revised} revisions`;
   return [
@@ -107,6 +112,17 @@ export function describeTool(evidence: ToolEvidence, names: readonly string[]): 
     "- The finding is real, and this is its cause.",
     ...(also.length === 0 ? [] : ["- The other findings really have the same cause."]),
     "- The change does not reach the target by changing what is measured or recorded.",
+    ...[finding, ...also].flatMap(({ count }) =>
+      count === undefined
+        ? []
+        : [
+            `- \`${count}\` in \`${countsFile}\` counts what the finding says, and ` +
+              "nothing easier.",
+          ],
+    ),
+    ...(cheats.length === 0
+      ? []
+      : ["- It does not reach the numbers in one of these ways:", "", shown(cheats, names)]),
     "- The effect is what the loop says. A more forgiving check is for the repository owner.",
     "- After the merge, archive its OpenSpec change in a pull request of its own: " +
       `\`npx openspec archive ${recordName("proposal", toolId, plan.title)}\`.`,

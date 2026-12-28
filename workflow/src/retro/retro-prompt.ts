@@ -9,7 +9,7 @@ import {
   type TaskKind,
 } from "./task-kinds.js";
 
-export const retroPromptVersion = "retro-v4";
+export const retroPromptVersion = "retro-v5";
 
 const exitTexts: Readonly<Record<RetroExit, string>> = {
   tuning:
@@ -118,6 +118,7 @@ export function retroPrompt(
   topic: RetroSubject,
   contextFolder: string,
   sourceFolders: readonly string[],
+  others: readonly string[],
 ): string {
   const { start, files } = subjectOf(topic);
   const pieces = looksAtTasks(topic) ? "tasks" : "runs";
@@ -130,6 +131,12 @@ export function retroPrompt(
     `- earlier.json: what earlier retros of these ${pieces} found. Name a finding again only when`,
     `  newer ${pieces} still show it, and say so. Its now says whether its target is reached by`,
     `  newer ${pieces}: one that is not reached is still open.`,
+    ...(others.length === 0
+      ? []
+      : [
+          "- others/<kind>.jsonl: the newest work of the other kinds, a line each, for the guards:",
+          `  ${others.join(", ")}.`,
+        ]),
     `The program's own code, with the prompts of its jobs, is in ${sourceFolders.join(" and ")}.`,
     `The ${pieces} may be older than that code. What it has solved since is no finding, so look`,
     "there before you name one.",
@@ -143,20 +150,45 @@ export function retroPrompt(
     "Where a finding goes (its exit):",
     ...exitsOf(topic).map((exit) => `- ${exitTexts[exit]}`),
     "",
-    "How success is measured (its success): the number that will show that the problem is gone,",
-    `worked out by the program from ${pieces}.jsonl, today and again over later ${pieces}. Nothing`,
-    "counts as solved before the target is reached.",
-    `- number share: the percentage of ${pieces} whose field is or contains (test) the value.`,
-    '  In a list any entry may pass. Values are compared as text, as in "true", and are short.',
-    "- number mean: the mean of a numeric field, test and value null. A list's numbers are added",
-    "  up; a field that is a list counts its entries.",
-    "- field: a name from a line, with dots for one inside another, such as status or",
-    `  ${fieldOf(topic)}.`,
+    "How success is measured (its success): how often the problem itself comes up, counted by",
+    "code, today and again over later work. Nothing counts as solved before the target is reached.",
+    "- counted: what is counted, in plain words, so exactly that somebody else would count the",
+    "  same.",
+    "- Count the problem, not a sign of it. Work that is done again without need is counted by how",
+    "  often it is done again, not by its tokens, cost or time, which other things move, too. The",
+    "  program refuses effort and free text as a success.",
+    `- When a field of ${pieces}.jsonl shows the problem, name it, and the program works the`,
+    `  number out: number share is the percentage of ${pieces} whose field is or contains (test)`,
+    '  the value. In a list any entry may pass. Values are compared as text, as in "true", and are',
+    "  short. Number mean is the mean of a numeric field, test and value null. A list's numbers",
+    "  are added up; a field that is a list counts its entries. A field is a name from a line,",
+    `  with dots for one inside another, such as status or ${fieldOf(topic)}.`,
+    "- When no field shows it, set field, test and value null and number mean. The change that is",
+    `  made for the finding then brings the code that counts it in each of the ${pieces}, from the`,
+    "  full answers and records of its jobs and of all earlier ones. Only the exit tooling-debt",
+    "  can do that. Do not take a poor field to avoid it.",
     "- better and target: which way is better, and the value it must reach. Choose one that chance",
     "  alone does not reach, and that says nothing about how the problem is solved.",
-    `The program refuses a measure whose target is reached today, or by the ${pieces} you name.`,
-    "Take the number closest to the problem. Cost or time is the last choice: other things move",
-    "it, too.",
+    `The program refuses a field whose target is reached today, or by the ${pieces} you name.`,
+    "",
+    "What protects from failure (its guards): one to four numbers that must not get worse while",
+    "the target is reached. Ask how a careless change could reach the target and still do harm,",
+    "and take the numbers that would show it: results that are kept, checks that still find",
+    `something, work that goes wrong. Each is a number as above, about "${topic}" or about another`,
+    "kind of work.",
+    ...(others.length === 0
+      ? []
+      : [
+          "At least one is about another kind, whose lines are in others/, because a change also",
+          "breaks what nobody had in mind.",
+        ]),
+    "Give no limit: the program works out how much each number moves by chance. The problem counts",
+    "as solved only while the target is reached and no guard got worse than that.",
+    "",
+    "What a reviewer checks (its rules): one to four sentences on how somebody could reach these",
+    "numbers without solving the problem, such as recording less, skipping the work that is",
+    "counted or treating a hard case as done. Numbers prove; the reviewer of the change only looks",
+    "for this.",
     "",
     `Answer with outcome "findings" and 1 to ${maximumFindings} findings, the most costly first,`,
     'or with outcome "nothing", no findings and the reason. Nothing is a normal answer: a finding',

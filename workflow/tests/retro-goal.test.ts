@@ -73,6 +73,7 @@ const answer: RetroOutput = {
       exit: "tooling-debt",
       proposal: "Split it.",
       success: {
+        counted: "Work that shows the problem",
         number: "share",
         field: "step.outcome",
         test: "is",
@@ -81,6 +82,18 @@ const answer: RetroOutput = {
         target: 10,
         why: "A step that is small enough is merged.",
       },
+      guards: [
+        {
+          about: `goal:${name}`,
+          number: "mean",
+          field: "minutes",
+          test: null,
+          value: null,
+          better: "lower",
+          why: "Work that takes longer is no gain.",
+        },
+      ],
+      rules: ["It records less of the problem."],
     },
   ],
 };
@@ -117,7 +130,7 @@ test("a retro of a goal gets every task of the whole way, and numbers counted by
   const { files, agents, host, meet } = machine();
   meet(at(20));
   const result = await runRetro(host, request);
-  ok(result.ok);
+  ok(result.ok, JSON.stringify(result));
   const { retro } = result;
   deepStrictEqual([retro.topic, retro.trial, retro.lastUtc, retro.runs], [
     `goal:${name}`,
@@ -150,7 +163,7 @@ test("the tasks of later goals show whether a finding about a goal is solved", a
   const { host, meet } = machine();
   meet(at(20));
   const result = await runRetro(host, request);
-  ok(result.ok);
+  ok(result.ok, JSON.stringify(result));
   const ended = Date.parse(result.retro.endedUtc);
   // Five tasks of another goal, the first of which is given up, and one that no goal asked for.
   const later = [1, 2, 3, 4, 5, 6].map((minute) => {

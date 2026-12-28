@@ -16,8 +16,11 @@ import {
   autoDatasetTestPercent,
   partitionKeyOf,
 } from "../tuning/auto-dataset.js";
+import { counts, type Count } from "../counts/counts.js";
 import { jobsAfter } from "./downstream.js";
 import { goalRows, goalTasks, goalTotals } from "./goal-table.js";
+import { canGuard, type Tables } from "./guards.js";
+import { mostRows, type Row } from "./measure.js";
 import { newPieces, pieceId, readRetros, retrosOf } from "./retro-history.js";
 import type { RetroDocument, StoredFinding } from "./retro-schemas.js";
 import { runCounts, type Counts } from "./run-counts.js";
@@ -25,17 +28,20 @@ import { recordedEnds, type RunEnds } from "./run-ends.js";
 import { copyRun } from "./run-files.js";
 import { recordedGoals } from "./run-goals.js";
 import { rowsToRead, rowTotals, runRows, type WorkOutcome } from "./run-table.js";
-import { successNow, type Row, type SuccessNow } from "./success.js";
+import { countedNow, isShown, successNow, type Counted, type SuccessNow } from "./success.js";
 import {
   goalOf,
+  goalTopic,
   isTaskKind,
   looksAtTasks,
+  retroTopics,
+  taskKinds,
   type RetroSubject,
   type RetroTopic,
   type TaskKind,
 } from "./task-kinds.js";
 import { taskRows, taskTotals } from "./task-table.js";
-import { taskCounts, type Task } from "./tasks.js";
+import { jobsOfTask, taskCounts, type Task } from "./tasks.js";
 
 /** How many runs the table holds at most, the newest ones. */
 const maximumRows = 100;
@@ -57,6 +63,8 @@ export type LookBack = {
   /** The rows of the table, one for each run or task. */
   readonly rows: readonly object[];
   readonly totals: object;
+  /** The newest runs or tasks of the other kinds of work, which must not get worse either. */
+  readonly others: Tables;
   /** What the rows are about, by their names in the table: an eval record or a task. */
   readonly names: ReadonlyMap<string, string>;
   /** The names of those copied in full. */
@@ -79,6 +87,8 @@ export type LookBackRequest = {
   /** Only what finished before this time, for a trial. */
   readonly before: string | null;
   readonly now: Date;
+  /** The code that counts the problems of findings, when it is not the harness's own. */
+  readonly counts?: Readonly<Record<string, Count>>;
 };
 
 /**
@@ -118,6 +128,7 @@ type Past = {
   readonly tools: readonly Tool[];
   /** Whether it is a trial of the past, which looks at all counted runs or tasks. */
   readonly isPast: boolean;
+  readonly counts: Readonly<Record<string, Count>>;
   readonly now: Date;
 };
 
@@ -131,8 +142,10 @@ const tasksIn = ({ records, ends, now }: Past, kind: TaskKind) =>
 const startOf = (piece: Piece): string =>
   "jobs" in piece ? piece.jobs[0]!.startedUtc : piece.startedUtc;
 
-/** The rows of what counts since a retro and started after a time, the oldest first. */
-function rowsSince(retro: RetroDocument, past: Past, after: string): readonly Row[] {
+type Since = { readonly pieces: readonly Piece[]; readonly rows: readonly Row[] };
+
+/** What counts since a retro and started after a time, with its rows, the oldest first. */
+function since(retro: RetroDocument, past: Past, after: string): Since {
   const { topic } = retro;
   // A goal that ended has no later tasks, so those of the goals after it show what has changed.
   if (goalOf(topic) !== null) {
@@ -145,38 +158,121 @@ function rowsSince(retro: RetroDocument, past: Past, after: string): readonly Ro
         startOf(task) > after &&
         task.jobs.some(maySee),
     );
-    return goalRows(later, maySee, workOf);
+    return { pieces: later.map(({ task }) => task), rows: goalRows(later, maySee, workOf) };
   }
   if (isTaskKind(topic)) {
-    const tasks = newPieces(tasksIn(past, topic), [retro]).filter((task) => startOf(task) > after);
-    return taskRows(tasks.filter((task) => task.jobs.some(maySee)), maySee, past.workOf);
+    const tasks = newPieces(tasksIn(past, topic), [retro])
+      .filter((task) => startOf(task) > after)
+      .filter((task) => task.jobs.some(maySee));
+    return { pieces: tasks, rows: rowsOf(topic, tasks, past) };
   }
   const runs = newPieces(runsIn(past, topic as JobKind), [retro])
     .filter((run) => startOf(run) > after)
     .filter(maySee);
-  return runRows(runs, past.records.filter(maySee), past.workOf);
+  return { pieces: runs, rows: rowsOf(topic as JobKind, runs, past) };
+}
+
+/** The counted runs or tasks of a kind that a retro may see, the oldest first. */
+function seenOf(topic: RetroTopic, past: Past): readonly Piece[] {
+  const { counted } = isTaskKind(topic) ? tasksIn(past, topic) : runsIn(past, topic);
+  return (counted as readonly Piece[]).filter((piece) =>
+    "jobs" in piece ? piece.jobs.some(maySee) : maySee(piece),
+  );
+}
+
+function rowsOf(topic: RetroTopic, pieces: readonly Piece[], past: Past): readonly Row[] {
+  if (isTaskKind(topic)) return taskRows(pieces as readonly Task[], maySee, past.workOf);
+  return runRows(pieces as readonly EvalRecord[], past.records.filter(maySee), past.workOf);
+}
+
+/** The rows of another kind of work that began after a retro and after a time. */
+function laterWork(topic: RetroTopic, retro: RetroDocument, past: Past, after: string) {
+  const later = seenOf(topic, past).filter(
+    (piece) => startOf(piece) > after && startOf(piece) > retro.endedUtc,
+  );
+  return rowsOf(topic, later, past);
+}
+
+/**
+ * The newest work of every kind but `own` that went on after a time: work that no longer comes up
+ * would never show harm.
+ */
+function otherWork(own: RetroSubject, since: string, past: Past): Tables {
+  const tables = new Map<string, readonly Row[]>();
+  for (const topic of retroTopics.filter((kind) => kind !== own)) {
+    const seen = seenOf(topic, past).slice(-mostRows);
+    if (canGuard(seen) && seen.at(-1)!.finishedUtc >= since)
+      tables.set(topic, rowsOf(topic, seen, past));
+  }
+  return tables;
+}
+
+/** The jobs of a run or task of a retro's table, by what the retro keeps of it. */
+function jobsOfPiece(topic: RetroSubject, id: string, records: readonly EvalRecord[]) {
+  if (!looksAtTasks(topic)) return records.filter((record) => record.recordId === id);
+  const kinds = isTaskKind(topic) ? [topic] : taskKinds;
+  return kinds.map((kind) => jobsOfTask(records, kind, id)).find((jobs) => jobs.length > 0) ?? [];
+}
+
+/** What the code of a count finds in some work; null also when it fails on it. */
+function countIn(count: Count, jobs: readonly EvalRecord[], seen: readonly EvalRecord[]) {
+  if (jobs.length === 0) return null;
+  const start = jobs[0]!.startedUtc;
+  try {
+    const found = count(jobs, seen.filter((record) => record.startedUtc < start));
+    return Number.isFinite(found) ? found : null;
+  } catch {
+    return null;
+  }
+}
+
+function countedIn(count: Count, retro: RetroDocument, later: Since, past: Past): Counted {
+  const seen = past.records
+    .filter(maySee)
+    .sort((left, right) => left.startedUtc.localeCompare(right.startedUtc));
+  return {
+    before: Object.values(retro.runs).map((id) =>
+      countIn(count, jobsOfPiece(retro.topic, id, seen), seen),
+    ),
+    later: later.pieces.map((piece) =>
+      countIn(count, "jobs" in piece ? piece.jobs.filter(maySee) : [piece], seen),
+    ),
+  };
 }
 
 /** A finding with what was built for it, and where its target stands, if it has one. */
 export type FindingNow = StoredFinding & {
+  /** The name its count has in `counts.ts`; null when a field shows its success. */
+  readonly count: string | null;
   readonly now: SuccessNow | null;
   readonly tools: readonly Tool[];
 };
 
 function findingsNow(retro: RetroDocument, past: Past): FindingNow[] {
-  const known = new Map<string, readonly Row[]>();
-  const rowsAfter = (time: string) => {
-    const rows = known.get(time) ?? rowsSince(retro, past, time);
-    known.set(time, rows);
-    return rows;
+  const known = new Map<string, Since>();
+  const workAfter = (time: string) => {
+    const found = known.get(time) ?? since(retro, past, time);
+    known.set(time, found);
+    return found;
   };
-  return retro.answer.findings.map((finding) => {
+  return retro.answer.findings.map((finding, index) => {
     const tools = toolsFor(past.tools, retro.retroId, finding.title);
     // What ran before the last tool was merged says nothing about it.
     const merged = tools.filter((tool) => tool.outcome === "merged").at(-1)?.endedUtc ?? "";
-    const { success } = finding;
-    const now = success === null ? null : successNow(success, rowsAfter(merged));
-    return { ...finding, now, tools };
+    const { success, guards } = finding;
+    const laterOf = (about: string) =>
+      about === retro.topic
+        ? workAfter(merged).rows
+        : laterWork(about as RetroTopic, retro, past, merged);
+    if (success === null) return { ...finding, count: null, now: null, tools };
+    if (isShown(success)) {
+      const now = successNow(success, workAfter(merged).rows, guards, laterOf);
+      return { ...finding, count: null, now, tools };
+    }
+    const name = `${retro.retroId}/${index + 1}`;
+    const code = Object.hasOwn(past.counts, name) ? past.counts[name]! : null;
+    const counted = code === null ? null : countedIn(code, retro, workAfter(merged), past);
+    return { ...finding, count: name, now: countedNow(success, counted, guards, laterOf), tools };
   });
 }
 
@@ -212,11 +308,13 @@ function lookAtRuns(jobKind: JobKind, past: Past): LookBack {
   if (runs.length === 0) throw nothingNew(`runs of ${jobKind} jobs`);
   const visible = records.filter(maySee);
   const rows = runRows(runs, visible, workOf);
+  const others = otherWork(jobKind, runs[0]!.finishedUtc, past);
   const runOf = new Map(rows.map((row, index) => [row.run, runs[index]!]));
   const read = rowsToRead(rows, maximumRead).map((row) => row.run);
   return {
     ...rest,
     rows,
+    others,
     totals: rowTotals(rows),
     names: new Map([...runOf].map(([name, record]) => [name, record.recordId])),
     read,
@@ -266,6 +364,7 @@ function lookAtTasks(kind: TaskKind, past: Past): LookBack {
   return {
     ...rest,
     rows,
+    others: otherWork(kind, tasks[0]!.finishedUtc, past),
     totals: taskTotals(rows),
     names: new Map([...taskOf].map(([name, task]) => [name, task.id])),
     read,
@@ -294,10 +393,12 @@ function lookAtGoal(name: string, past: Past): LookBack {
   const topicsOfGoals = retros.filter((retro) => goalOf(retro.topic) !== null && !retro.trial);
   return {
     rows: shown,
+    others: otherWork(goalTopic(name), tasks[0]!.task.finishedUtc, past),
     totals: goalTotals(rows),
     names: new Map(shown.map((row) => [row.task, row.id])),
     read,
-    copy: (folder) => read.forEach((row) => copyTask(paths, taskNamed.get(row)!, join(folder, row))),
+    copy: (folder) =>
+      read.forEach((row) => copyTask(paths, taskNamed.get(row)!, join(folder, row))),
     earlier: topicsOfGoals.map((retro) => ({
       topic: retro.topic,
       endedUtc: retro.endedUtc,
@@ -326,6 +427,7 @@ function pastOf(request: LookBackRequest): Past {
     workOf: selfWork(paths, before),
     tools: readTools(join(paths.repositoryRoot, "out", "self")),
     isPast: before !== null,
+    counts: request.counts ?? counts,
     now,
   };
 }
@@ -359,6 +461,9 @@ export function writeLookBack(look: LookBack, topic: RetroSubject, folder: strin
   const table = looksAtTasks(topic) ? "tasks" : "runs";
   writeFileSync(join(folder, `${table}.jsonl`), jsonLines(look.rows));
   look.copy(join(folder, table));
+  if (look.others.size > 0) mkdirSync(join(folder, "others"));
+  for (const [about, rows] of look.others)
+    writeFileSync(join(folder, "others", `${about}.jsonl`), jsonLines(rows));
 }
 
 export const jsonLines = (rows: readonly object[]): string =>

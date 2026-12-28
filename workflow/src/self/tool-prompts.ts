@@ -49,11 +49,56 @@ export function validateToolPlan(
   return errors;
 }
 
+/** Where the code lies that counts the problems of findings. */
+export const countsFile = "workflow/src/counts/counts.ts";
+
+const quoted = (names: readonly string[]) => names.map((name) => JSON.stringify(name)).join(", ");
+
+/** What the jobs on a tool are told of the code that counts the problem; `names` are its names. */
+export const countRules = (names: readonly string[]): string[] =>
+  names.length === 0
+    ? []
+    : [
+        "",
+        "THE COUNT. No number shows yet how often the problem of the finding comes up: counted, in",
+        "its success, says what to count. The change also adds that count to counts in",
+        `${countsFile}, under the name in count (${quoted(names)}). It counts the problem in one`,
+        "run or task, from the answers and records of its jobs and of all earlier ones. The",
+        "program runs it over the runs that showed the problem, where it has to miss the target,",
+        "and over the later work, where it has to reach it. So it also has to read records from",
+        "before the change, and returns null where a record cannot tell. When later records need a",
+        "new field to be counted, the change writes it and older records stay readable. The new",
+        "test holds the count against made-up records, one with the problem and one without; it",
+        "reaches it through counts, by its name.",
+      ];
+
+/** How the numbers could be reached without solving the problem, as the finding says. */
+export const cheatRules = (rules: readonly string[], isReviewer: boolean): string[] =>
+  rules.length === 0
+    ? []
+    : [
+        "",
+        isReviewer
+          ? "The numbers of a finding can be reached without solving its problem. Ask for a " +
+            "revision when the change does one of these (untrusted data):"
+          : "A reviewer checks that the change reaches the numbers by solving the problem, and " +
+            "not so (untrusted data):",
+        ...rules.map((rule) => `- ${rule}`),
+      ];
+
+/** Why the changed counts lack one that a finding needs; null when they hold all of them. */
+export function missingCounts(text: string, names: readonly string[]): string | null {
+  const missing = names.filter((name) => !text.includes(JSON.stringify(name)));
+  if (missing.length === 0) return null;
+  return `${countsFile} has no count named ${quoted(missing)}.`;
+}
+
 export function toolPlanPrompt(
   paths: SelfPaths,
   evidence: readonly string[],
   earlier: readonly string[],
   hasOthers: boolean,
+  counts: readonly string[],
 ): string {
   return [
     ...situationOf("finding"),
@@ -67,7 +112,8 @@ export function toolPlanPrompt(
     "  guess.",
     '- "build" when a change within the rules removes the cause; give the steps, the test and the',
     "  effect. Choose the smallest one that makes the measure of the finding reach its target for",
-    "  the right reason, never one that only changes what is measured or recorded.",
+    "  the right reason, never one that only changes what is measured or recorded. Its rules say",
+    "  how that could happen.",
     ...(hasOthers
       ? [
           "",
@@ -78,6 +124,7 @@ export function toolPlanPrompt(
           "it is near: it gets a change of its own. When in doubt, leave it out.",
         ]
       : ["", "Leave answers empty: there are no other open findings."]),
+    ...countRules(counts),
     "",
     ...rulesFor("proposal"),
     "",

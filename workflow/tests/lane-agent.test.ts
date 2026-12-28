@@ -100,8 +100,10 @@ test("stopping the run cancels the request: the agent kills it and stops the app
     await remote.identity();
     const controller = new AbortController();
     const started = Date.now();
-    const running = remote.run(node("console.log('up'); setTimeout(() => {}, 60000)", true, controller.signal), setup.workingFolder, () => {});
-    setTimeout(() => controller.abort(), 300);
+    const running = remote.run(node("console.log('up'); setTimeout(() => {}, 60000)", true, controller.signal), setup.workingFolder, (text) => {
+      // Before that a slow machine may not have started it yet, and there would be no apps to stop.
+      if (text.includes("up")) controller.abort();
+    });
     await rejects(running, (error: Error) => error instanceof SetupError && /stopped/.test(error.message));
     ok(Date.now() - started < 20_000);
     deepStrictEqual(setup.stopped, [join(setup.workingFolder, "out", "runs")]);

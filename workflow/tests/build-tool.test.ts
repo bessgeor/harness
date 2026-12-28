@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { InMemoryStore } from "@langchain/langgraph";
 import type { AgentJob } from "../src/agents/agent-job.js";
 import { resolveAgentSettings } from "../src/agents/agent-settings.js";
+import type { Count } from "../src/counts/counts.js";
 import { QuotaWaiter } from "../src/diagnosis/quota-waiter.js";
 import type { EvalRecord } from "../src/evals/eval-record.js";
 import { Worktrees } from "../src/git/worktrees.js";
@@ -32,7 +33,7 @@ import { newPackages, programDiffers } from "../src/self/checkout-update.js";
 import { abilityWork } from "../src/self/develop-ability.js";
 import { settleProposals } from "../src/self/self-publication.js";
 import { readTools, recordTool, toolsFor, type Tool } from "../src/self/tool-history.js";
-import { validateToolPlan, type ToolPlan } from "../src/self/tool-prompts.js";
+import { countsFile, validateToolPlan, type ToolPlan } from "../src/self/tool-prompts.js";
 import type { ToolEvidence } from "../src/self/tool-publication.js";
 import { FakeAgents, type Reply } from "./discovery-harness.js";
 import { evalContext, record } from "./eval-fixtures.js";
@@ -53,6 +54,7 @@ const finding = (overrides: Partial<StoredFinding> = {}): StoredFinding => ({
   exit: "tooling-debt",
   proposal: "Give a review the earlier objections.",
   success: {
+    counted: "Work that shows the problem",
     number: "share",
     field: "answer.verdict",
     test: "is",
@@ -63,11 +65,26 @@ const finding = (overrides: Partial<StoredFinding> = {}): StoredFinding => ({
     today: 100,
     over: 5,
   },
+  guards: [
+    {
+      about: "review",
+      number: "share",
+      field: "wentWrong",
+      test: "is",
+      value: "true",
+      better: "lower",
+      why: "Work that goes wrong is no gain.",
+      today: 0,
+      limit: 20,
+      over: 5,
+    },
+  ],
+  rules: ["It records less of the problem."],
   ...overrides,
 });
 
 const retro = (findings: StoredFinding[], id = "retro-1"): RetroDocument => ({
-  schemaVersion: 3,
+  schemaVersion: 4,
   retroId: id,
   topic: "review",
   trial: false,
@@ -111,6 +128,7 @@ const waiting = { state: "waiting", have: 0, over: 5 } as const;
 const missed = { state: "not reached", value: 80 } as const;
 const stands = (given: Partial<FindingNow> = {}): FindingNow => ({
   ...finding(),
+  count: null,
   now: waiting,
   tools: [],
   ...given,
@@ -140,6 +158,10 @@ test("a tool is due for an open finding about the work of a goal that is still w
   equal(tried("merged", waiting), null);
   ok(tried("merged", missed) !== null);
   equal(tried("merged", missed, 2), null);
+  // Until the program with the count runs here nobody knows; a blind count is tried once more.
+  equal(tried("merged", { state: "not counted" }), null);
+  ok(tried("not_merged", { state: "not counted" }) !== null);
+  ok(tried("merged", { state: "unproven", value: 0 }) !== null);
   ok(tried("not_merged", waiting) !== null);
   for (const outcome of ["solved", "out_of_reach", "gave_up"] as const)
     equal(tried(outcome, missed), null, outcome);
@@ -217,6 +239,43 @@ test("only work after its tool was merged decides on a finding; the tool's cost 
   equal(recordedGoals(paths)(job), "model");
 });
 
+test("the code of a count is held against the runs that showed the problem and later ones", () => {
+  const { paths } = evalContext();
+  mkdirSync(paths.threadFolder("wf-1"), { recursive: true });
+  writeFileSync(join(paths.threadFolder("wf-1"), "outcome.json"), JSON.stringify({ goal: null }));
+  const { success } = finding();
+  const asked = {
+    counted: "Reviews that say again what an earlier one said",
+    field: null,
+    number: "mean",
+    test: null,
+    value: null,
+    target: 0,
+    today: null,
+  } as const;
+  const { guards: _, ...rest } = finding();
+  const found = { ...rest, guards: [], success: { ...success!, ...asked } };
+  writeRetro(paths, { ...retro([found]), runs: { r1: "wf-1/a/review/2" } });
+  const records = [
+    review(1, 1),
+    review(2, 5),
+    ...[30, 31, 32, 33, 34].map((minute, index) => review(index + 10, minute, `new ${minute}`)),
+  ];
+  const verdictOf = ({ output }: EvalRecord) => (output as { verdict: string }).verdict;
+  const again: Count = ([job], earlier) =>
+    earlier.filter((other) => verdictOf(other) === verdictOf(job!)).length;
+  const find = (counts: Readonly<Record<string, Count>>) =>
+    allFindings({ paths, records, now, counts })[0]!.findings[0]!;
+  equal(find({}).count, "retro-1/1");
+  deepStrictEqual(find({}).now, { state: "not counted" });
+  deepStrictEqual(find({ "retro-1/1": again }).now, { state: "reached", value: 0 });
+  deepStrictEqual(find({ "retro-1/1": () => 1 }).now, { state: "not reached", value: 1 });
+  const fails: Count = () => {
+    throw new Error("It cannot read this record.");
+  };
+  deepStrictEqual(find({ "retro-1/1": fails }).now, { state: "unproven", value: null });
+});
+
 const plan = {
   outcome: "build",
   cause: "The prompt leaves them out.",
@@ -240,7 +299,7 @@ type Script = {
 };
 
 function harness(script: Script = {}) {
-  const repository = publishingRepository({ [judge]: "old\n" });
+  const repository = publishingRepository({ [judge]: "old\n", [countsFile]: "{}\n" });
   const rounds = script.rounds ?? [{ [judge]: "new\n", [added]: "test\n" }];
   let round = 0;
   const evidence: string[] = [];
@@ -302,7 +361,8 @@ test("a finding becomes a reviewed proposal of its goal, which the loop leaves o
   );
   for (const text of [
     "a part of the goal `model`",
-    "100% when found, target at most 20%",
+    "100% when found",
+    "no harm to review,",
     "**neutral:",
     added,
   ])
@@ -310,7 +370,7 @@ test("a finding becomes a reviewed proposal of its goal, which the loop leaves o
   const branch = "refs/loop-proposal/tool-1";
   match(loop.plain("log", "-1", "--format=%B", branch), /^Change-Origin: evolution$/m);
   const change = "openspec/changes/proposal-tell-a-review-the-earlier-objections-tool-1";
-  match(loop.plain("show", `${branch}:${change}/proposal.md`), /Solved when: share where/);
+  match(loop.plain("show", `${branch}:${change}/proposal.md`), /Solved when: Work that shows the problem \(share where/);
   equal(loop.onDefault(judge), "old");
   const [planned, written, reviewed] = loop.fake.calls;
   deepStrictEqual(
@@ -352,6 +412,25 @@ test("a finding becomes a reviewed proposal of its goal, which the loop leaves o
   deepStrictEqual(settled, ["merged"]);
 });
 
+test("a change without the count its finding needs goes back before the review", async () => {
+  const rules = ["It writes down fewer targets."];
+  const uncounted = { ...due, finding: stands({ count: "retro-1/1", rules }) };
+  const count = { [countsFile]: '{ "retro-1/1": again }\n' };
+  const first = { [judge]: "new\n", [added]: "test\n" };
+  const loop = harness({ rounds: [first, count] });
+  const result = await buildTool(loop.dependencies, "loop-1", uncounted);
+  deepStrictEqual(loop.history(), [["tool-1", "proposed"]], result.reason);
+  const calls = loop.fake.calls.map(({ kind }) => kind);
+  deepStrictEqual(calls, ["self-plan", "self-dev", "self-dev", "self-review"]);
+  match(loop.fake.calls[2]!.prompt, /counts\.ts has no count named "retro-1\/1"/);
+  const [planned, , , reviewed] = loop.fake.calls;
+  for (const { prompt } of [planned!, reviewed!]) match(prompt, /under the name in count \("retro/);
+  match(reviewed!.prompt, /when the change does one of these[^]*- It writes down fewer targets\./);
+  const { body } = loop.pulls[0]!;
+  ok(body.includes("`retro-1/1` in `workflow/src/counts/counts.ts` counts what"), body);
+  ok(body.includes(rules[0]!), body);
+});
+
 test("one tool answers the open findings of the same problem, and tells which", async () => {
   const same = stands({ title: "Objections return", problem: "Seen from a whole fix." });
   const apart = stands({ title: "Reviews are slow" });
@@ -368,7 +447,7 @@ test("one tool answers the open findings of the same problem, and tells which", 
   match(loop.fake.calls[0]!.prompt, /other-findings\.json holds the other open findings/);
   const { body } = loop.pulls[0]!;
   match(body, /answer these findings, too[^]*Seen from a whole fix\./);
-  match(body, /Objections return: share where answer\.verdict/);
+  match(body, /Objections return: Work that shows the problem \(share where answer\.verdict/);
   ok(!body.includes("Reviews are slow"));
   // A revision has only what was kept with the tool.
   const kept = readFileSync(join(loop.selfFolder, "tool-1", "change.json"), "utf8");
