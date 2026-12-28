@@ -299,6 +299,9 @@ test("a round stays here for a while when no remote machine answers, and for goo
   other.state.now += 24 * 60 * 60_000;
   equal(await other.desktop.capture(other.request), null);
   equal(other.pushed.length, 1);
+  // An app that is sent along is no copy, so it may still go.
+  await other.desktop.chooseEnvironment(other.request.options);
+  equal(other.pushed.length, 2);
 });
 
 /** One case of a thread that repairs, whose app has a file and symbols beside it. */

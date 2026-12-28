@@ -61,6 +61,8 @@ const restMilliseconds = 60 * 60_000;
  */
 export class RoundDesktop {
   private restsUntil = 0;
+  /** Whether remote machines make another copy of the original; an app that is sent is not concerned. */
+  private hasOtherCopy = false;
   private told: string | null = null;
 
   constructor(private readonly dependencies: RoundDesktopDependencies) {}
@@ -78,6 +80,7 @@ export class RoundDesktop {
   /** The runs a remote machine took, or null when this machine has to do the work. */
   async capture(request: RoundCaptureRequest): Promise<RemoteCaptures | null> {
     const { desktop, log } = this.dependencies;
+    if (request.countedLibrary !== undefined && this.hasOtherCopy) return null;
     const taken = await this.whileTaken(request.label, request.options, request.signal, (commit) =>
       desktop.captures(sending(request), commit),
     );
@@ -85,7 +88,7 @@ export class RoundDesktop {
     const own = recordedCandidateSha256(this.dependencies.paths);
     if (request.countedLibrary !== undefined && taken.app !== own) {
       // It would be another one the next time, too.
-      this.restsUntil = Infinity;
+      this.hasOtherCopy = true;
       log(
         `[${request.label}] the remote machine made another copy of the original ` +
           `(${taken.app.slice(0, 12)}, here ${own?.slice(0, 12)}), so its runs do not count.`,
