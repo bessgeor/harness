@@ -4,6 +4,7 @@ import type { BaseStore } from "@langchain/langgraph-checkpoint";
 import { z } from "zod";
 import { CaptureResultsSchema, type CaptureResults } from "../../../contracts/generated/typescript/parity-capture-results.js";
 import { observe } from "../diagnosis/check.js";
+import { machineOf } from "../remote-desktop/remote-request.js";
 import type { RunOptions } from "../options/run-options.js";
 import { readCaseDetails } from "../steps/case-details.js";
 import { sha256File, sha256Text } from "../steps/fingerprint.js";
@@ -183,7 +184,8 @@ export async function runRetake(input: RetakeInput, store: BaseStore, dependenci
     for (const record of records) (await sameEvidence(record, cluster, item) ? same : others).push(record);
     if (others.length > 0) await recurs(cluster.id, "seen-again", `it did not come back in the retake ${others[0]!.retakeRun}, but other captures show it again`);
     else if (same.length > 0) enter(cluster.id, "not-reproduced", `the retake ${same[0]!.retakeRun} of the same captures did not show it`);
-    else retaken.push({ cluster, item });
+    else if (machineOf(item.runFolder) === (input.fingerprints.remoteEnvironment ?? null)) retaken.push({ cluster, item });
+    else enter(cluster.id, "inconclusive", `${item.runFolder} was taken in another environment than a retake would be`);
   }
 
   let run: RetakeDocument["run"] = null;

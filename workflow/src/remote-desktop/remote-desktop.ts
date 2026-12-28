@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, renameSync } from "node:fs";
-import { isAbsolute, join, relative } from "node:path";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import type { TestOutcome, TestRequest } from "../goal/goal-host.js";
 import type { BranchGit } from "../git/branch-git.js";
 import type { ScratchFolder } from "../host/scratch-folder.js";
@@ -8,15 +8,17 @@ import type { SharedSlots } from "../host/shared-slots.js";
 import type { RunOptions } from "../options/run-options.js";
 import type { WorkflowPaths } from "../paths.js";
 import { captureOutputs } from "../steps/capture-step.js";
+import { listFiles, sha256File } from "../steps/fingerprint.js";
 import { readDocument } from "../steps/read-document.js";
 import type { LevelCaptureRequest } from "../widening/level-capture.js";
-import { RemoteFailure, type GitHubRuns } from "./github-runs.js";
+import { RemoteFailure, type GitHubRuns, type RemoteFiles } from "./github-runs.js";
 import {
   answerFile,
   committedOverlay,
   noteMachine,
   RemoteAnswerSchema,
   runsFolder,
+  sentAppFolder,
   type RemoteAnswer,
   type RemoteWork,
 } from "./remote-request.js";
@@ -52,6 +54,14 @@ const harnessFolders = ["contracts", "parity", "workflow/src", "package-lock.jso
 /** How often a remote run that brought no answer is started before this machine does the work. */
 const tries = 2;
 
+/** The files of an app's folder as a commit holds them; its symbols do not change what it does. */
+function appFiles(folder: string): RemoteFiles {
+  const names = listFiles(folder, false).filter((name) => !name.toLowerCase().endsWith(".pdb"));
+  return Object.fromEntries(
+    names.map((name) => [`${sentAppFolder}/${name}`, { path: join(folder, name) }]),
+  );
+}
+
 /** Desktop work on a remote machine, each piece whole on one of them. */
 export class RemoteDesktop {
   constructor(private readonly dependencies: RemoteDesktopDependencies) {}
@@ -77,13 +87,15 @@ export class RemoteDesktop {
 
   /**
    * The cases of a request in one run, or with `isSplit` in one of their own each, with the app
-   * built from `commit` or a counting copy of the original. The runs' folders are brought here.
+   * built from `commit`, with `sendsApp` the executable of the request, or a counting copy of the
+   * original. The runs' folders are brought here.
    */
   async captures(
-    request: LevelCaptureRequest & { readonly isSplit?: boolean },
+    request: LevelCaptureRequest & { readonly isSplit?: boolean; readonly sendsApp?: boolean },
     commit: string,
   ): Promise<RemoteCaptures> {
     const { options, cases, captures, label, signal, countedLibrary, isSplit = false } = request;
+    const sent = request.sendsApp === true ? request.candidateExecutable : null;
     const { repositoryRoot } = this.dependencies.paths;
     const caseFile = relative(repositoryRoot, options.caseFile).replaceAll("\\", "/");
     if (isAbsolute(caseFile) || caseFile.startsWith("../"))
@@ -97,15 +109,21 @@ export class RemoteDesktop {
       threshold: options.threshold,
       isOriginalStored: options.canonicalCache !== null,
       app:
-        countedLibrary === undefined
-          ? { kind: "built" }
-          : { kind: "counting", library: countedLibrary },
+        countedLibrary !== undefined
+          ? { kind: "counting", library: countedLibrary }
+          : { kind: sent === null ? "built" : "sent" },
       hasTrees: request.hasTrees === true,
       isSplit,
     };
-    const files = { [caseFile]: readFileSync(options.caseFile, "utf8") };
+    const files = {
+      [caseFile]: readFileSync(options.caseFile, "utf8"),
+      ...(sent === null ? {} : appFiles(dirname(sent))),
+    };
+    const sentSha256 = sent === null ? null : await sha256File(sent);
     return this.work(label, work, commit, files, signal, ({ result, environment }, folder) => {
       if (result.kind !== "capture") throw new RemoteFailure(`${label}: the answer is of no capture`);
+      if (sentSha256 !== null && result.app !== sentSha256)
+        throw new RemoteFailure(`${label}: the answer is of another app than the one sent`);
       const expected = isSplit ? cases.length : 1;
       if (result.runs.length !== expected)
         throw new RemoteFailure(`${label}: ${result.runs.length} runs came for ${expected}`);
@@ -137,11 +155,17 @@ export class RemoteDesktop {
     });
   }
 
+  /** The environment of a remote machine, which gets the commit's harness ready and does no more. */
+  environment(label: string, commit: string, signal?: AbortSignal): Promise<string> {
+    const work: RemoteWork = { kind: "environment" };
+    return this.work(label, work, commit, {}, signal, ({ environment }) => environment);
+  }
+
   private async work<T>(
     label: string,
     work: RemoteWork,
     commit: string,
-    files: Readonly<Record<string, string>>,
+    files: RemoteFiles,
     signal: AbortSignal | undefined,
     take: (answer: RemoteAnswer, folder: string) => T,
   ): Promise<T> {

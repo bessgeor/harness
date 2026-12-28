@@ -8,6 +8,9 @@ import { readDocument } from "../steps/read-document.js";
 export const requestFolder = ".remote-desktop";
 export const requestFile = `${requestFolder}/request.json`;
 
+/** Where the pushed commit holds the app that a capture is of, when it was sent along. */
+export const sentAppFolder = `${requestFolder}/app`;
+
 /** The branches whose commits ask a remote machine for desktop work. */
 export const requestBranch = (id: string) => `loop-desktop/${id}`;
 
@@ -19,13 +22,22 @@ export const answerArtifact = "desktop";
 export const answerFile = "answer.json";
 export const runsFolder = "runs";
 
+/** Why a thread that began on remote machines cannot go on without them. */
+export const noRemotePlace =
+  "The thread's captures are taken on remote machines, and the local profile has no " +
+  "`remoteDesktop`; add it again or start a new thread.";
+
 const relativePath = z
   .string()
   .regex(/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[^\\:]+$/, "a path inside the project");
 
-/** The second app of a capture: built from the commit, or a copy of the original that notes the methods it runs. */
+/**
+ * The second app of a capture: built from the commit, sent along with it, or a copy of the original
+ * that notes the methods it runs.
+ */
 const CapturedAppSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("built") }),
+  z.strictObject({ kind: z.literal("sent") }),
   z.strictObject({ kind: z.literal("counting"), library: z.string().regex(/^[\w.-]+\.(?:dll|exe)$/) }),
 ]);
 
@@ -54,10 +66,13 @@ const TestWorkSchema = z.strictObject({
   filter: z.string().nullable(),
 });
 
+/** Nothing but the machine's environment, which every answer names. */
+const EnvironmentWorkSchema = z.strictObject({ kind: z.literal("environment") });
+
 export const RemoteRequestSchema = z.strictObject({
   id: z.string().regex(/^[0-9a-z-]{8,64}$/),
   label: z.string().min(1),
-  work: z.discriminatedUnion("kind", [CaptureWorkSchema, TestWorkSchema]),
+  work: z.discriminatedUnion("kind", [CaptureWorkSchema, TestWorkSchema, EnvironmentWorkSchema]),
 });
 export type RemoteRequest = z.infer<typeof RemoteRequestSchema>;
 export type RemoteWork = RemoteRequest["work"];
@@ -99,6 +114,7 @@ export const RemoteAnswerSchema = z.strictObject({
         .min(1),
     }),
     z.strictObject({ kind: z.literal("tests"), outcome: TestOutcomeSchema }),
+    EnvironmentWorkSchema,
   ]),
 });
 export type RemoteAnswer = z.infer<typeof RemoteAnswerSchema>;

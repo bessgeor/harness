@@ -54,14 +54,16 @@ export type GitHubRunsDependencies = {
   readonly log: (line: string) => void;
 };
 
+export type RemoteFiles = Readonly<Record<string, string | { readonly path: string }>>;
+
 export type RemoteJob = {
   readonly request: RemoteRequest;
   /** The commit whose source is worked on. */
   readonly commit: string;
   /** The harness's commit that the machine works with. */
   readonly harness: string;
-  /** Further files the commit needs, by their path in the project. */
-  readonly files: Readonly<Record<string, string>>;
+  /** Further files the commit needs, by their path in the project: their text, or a file here. */
+  readonly files: RemoteFiles;
   /** Where the uploaded files go. */
   readonly folder: string;
   readonly signal?: AbortSignal;
@@ -168,9 +170,15 @@ export class GitHubRuns {
     try {
       const env = { GIT_INDEX_FILE: join(scratch.path, "index") };
       git(["read-tree", job.commit], { env });
-      const files = { ...job.files, [requestFile]: JSON.stringify(job.request, null, 2) };
-      for (const [path, text] of Object.entries(files)) {
-        const blob = git(["hash-object", "-w", "--stdin"], { input: text }).trim();
+      const files: RemoteFiles = {
+        ...job.files,
+        [requestFile]: JSON.stringify(job.request, null, 2),
+      };
+      for (const [path, file] of Object.entries(files)) {
+        const blob =
+          typeof file === "string"
+            ? git(["hash-object", "-w", "--stdin"], { input: file }).trim()
+            : git(["hash-object", "-w", "--no-filters", "--", file.path]).trim();
         git(["update-index", "--add", "--cacheinfo", `100644,${blob},${path}`], { env });
       }
       const tree = git(["write-tree"], { env }).trim();

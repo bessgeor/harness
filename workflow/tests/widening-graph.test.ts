@@ -13,7 +13,7 @@ import { coveringFix, maximumLevelRetake, type WideningDependencies } from "../s
 import { challengeAnswer, diagnosisHarness, FakeAgents, hypothesisAnswer, twoClusters, type JobCall, type Reply } from "./diagnosis-harness.js";
 import { FakeRepairHost, patchedReply, repairedSource } from "./repair-fixtures.js";
 import { repository, scratch, write } from "./diagnosis-fixtures.js";
-import { FakeWideningHost, writeCoverage, writeRun, type WideningScript } from "./widening-fixtures.js";
+import { environmentOf, FakeWideningHost, writeCoverage, writeRun, type WideningScript } from "./widening-fixtures.js";
 import { stoppedStage } from "./stage-state.js";
 
 const first = "d-0000000000000100";
@@ -544,6 +544,34 @@ test("level and baseline captures stop when an input of the thread changed since
   equal(await files.start(), 3);
   equal(files.wideningHost.captures.length, 0);
   ok(files.lines.some((line) => line.includes("inputs changed since the thread started (overlay, captureTools)")));
+});
+
+test("a thread whose place is remote has its check, its repairs and their levels done there, whatever changed here", async () => {
+  const remote = environmentOf("a");
+  const introduced = failAt(`widen ${first} character`, "build-alpha", "armor", [1], "same");
+  const run = harness({
+    spots: [twoClusters[0]!], script: { observe: introduced }, extra: { remoteEnvironment: remote },
+    inputs: { environment: async () => "environment-2", changed: async () => [] },
+  });
+  equal(await run.start(), 1);
+  const places = [...run.checks, ...run.repairHost.checks, ...run.wideningHost.captures.map(({ request }) => request)].map((request) => request.remoteEnvironment);
+  ok(places.length >= 6);
+  deepStrictEqual([...new Set(places)], [remote]);
+  deepStrictEqual(run.wideningHost.captures.filter(({ request }) => request.remoteCommit !== undefined), []);
+  // The thread's candidate has no run of that environment here, so its baseline is captured there too.
+  ok(run.wideningHost.labels().includes(`widen ${first} character baseline`));
+  equal((await run.state(run.threadId())).widenings[first]!.status, "promoted");
+});
+
+test("a level run in another environment than its thread's fails to execute, and accepts nothing", async () => {
+  const run = harness({
+    spots: [twoClusters[0]!], extra: { remoteEnvironment: environmentOf("a") },
+    // What `RoundDesktop.captureIn` returns once no machine has the environment.
+    script: { machine: () => environmentOf("b"), status: () => 2 },
+  });
+  equal(await run.start(), 2);
+  const { rejection, commit } = (await run.state(run.threadId())).widenings[first]!;
+  deepStrictEqual([rejection?.stage, rejection?.executionFailure, commit], ["narrow", true, null]);
 });
 
 test("a level run that covered a case that was not selected is a setup error", async () => {

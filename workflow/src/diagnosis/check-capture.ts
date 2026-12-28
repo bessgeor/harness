@@ -1,13 +1,18 @@
+import { join } from "node:path";
 import type { HostRunner } from "../host/host-runner.js";
 import type { ScratchFolder } from "../host/scratch-folder.js";
 import type { RunOptions } from "../options/run-options.js";
 import type { WorkflowPaths } from "../paths.js";
-import { runCaptureRunner } from "../steps/capture-step.js";
+import { adapter } from "../adapter.js";
+import type { RoundDesktop } from "../remote-desktop/round-desktop.js";
+import { hostLevelCapture } from "../widening/level-capture.js";
 
 export type CheckCaptureRequest = {
   readonly cases: readonly string[];
   readonly captures: readonly string[];
   readonly options: RunOptions;
+  /** The environment of the remote machines that take it, when they are the thread's place. */
+  readonly remoteEnvironment?: string;
   readonly signal?: AbortSignal;
 };
 
@@ -18,9 +23,7 @@ export type CheckCapture = (request: CheckCaptureRequest) => Promise<{ readonly 
  * The check capture on the desktop lane: one capture runner call with the thread's case file, overlay, threshold
  * and canonical cache, made like the capture step's. It never reuses a recorded capture step.
  */
-export function hostCheckCapture(paths: WorkflowPaths, host: HostRunner, createScratchFolder: (prefix: string, parent?: string) => ScratchFolder): CheckCapture {
-  return (request) => runCaptureRunner({
-    paths, host, createScratchFolder, options: request.options, selection: { cases: request.cases, captures: request.captures },
-    subject: "diagnosis check capture", ...(request.signal === undefined ? {} : { signal: request.signal }),
-  });
+export function hostCheckCapture(paths: WorkflowPaths, host: HostRunner, createScratchFolder: (prefix: string, parent?: string) => ScratchFolder, round: RoundDesktop | null = null): CheckCapture {
+  const capture = hostLevelCapture(paths, host, createScratchFolder, null, round);
+  return (request) => capture({ ...request, label: "diagnosis check capture", candidateExecutable: join(paths.candidateApp, adapter.executable) });
 }

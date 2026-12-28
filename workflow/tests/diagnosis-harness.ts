@@ -158,7 +158,8 @@ export class FakeAgents implements AgentRunner {
   }
 }
 
-const fingerprints = (candidateSource: string): InputFingerprints => ({
+const fingerprints = (candidateSource: string, remoteEnvironment?: string): InputFingerprints => ({
+  ...(remoteEnvironment === undefined ? {} : { remoteEnvironment }),
   canonicalExecutable: "e", canonicalSupport: "s", canonicalSupportStat: "ss", tessdata: "default", candidate: "candidate", overlay: "none", captureTools: "ct", compareTools: "mt", candidateSource, environment: "environment-1",
 });
 
@@ -194,6 +195,8 @@ export type HarnessOptions = {
   readonly createScratchFolder?: typeof createScratchFolder;
   /** The compiled-source identity the candidate's build recorded; by default that of the fixture repository when the build step runs. */
   readonly candidateSource?: string;
+  /** The environment of the remote machines that are the thread's place; by default its place is this machine. */
+  readonly remoteEnvironment?: string;
   /** Runs after triage, before diagnosis, with the fixture repository's folder: an edit made between the build and the diagnosis. */
   readonly afterTriage?: (repository: string) => void;
   /** How many hypotheses each cluster gets; a new thread's options lack the field when absent, like a thread stored before it existed. */
@@ -237,7 +240,7 @@ export function diagnosisHarness(options: HarnessOptions) {
   const steps: WorkflowSteps = {
     captureLanes: 1,
     // The build records the compiled source it started from; by default that is the fixture repository as it is now.
-    build: async () => fingerprints(options.candidateSource ?? await compiledSourceIdentity(sourceRepository, processGit(sourceRepository))),
+    build: async () => fingerprints(options.candidateSource ?? await compiledSourceIdentity(sourceRepository, processGit(sourceRepository)), options.remoteEnvironment),
     capture: async (_context, item): Promise<StepOutcome> => ({ case: item.name, status: 1, runFolder: folders[item.name] ?? join(root, "runs", item.name), key: "k", reusedFrom: null }),
     compare: async (_context, capture) => capture,
     triage: async (input) => {

@@ -89,3 +89,9 @@ export function retryRepair(state: WorkflowStateValue) {
   const plan = retryPlan(state.repairs, state.widenings, retryLimits(state.options, state.agentMilliseconds));
   return nextAttempts(plan.retry, state.repairs, state.widenings);
 }
+
+/** The environment of the remote machines that take the thread's captures, for a stage that asks for more of them. */
+export function remotePlace({ fingerprints }: Pick<WorkflowStateValue, "fingerprints">): { readonly remoteEnvironment?: string } {
+  const environment = fingerprints?.remoteEnvironment;
+  return environment === undefined ? {} : { remoteEnvironment: environment };
+}

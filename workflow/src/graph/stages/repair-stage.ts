@@ -4,14 +4,14 @@ import { nextRepairRoute } from "../../repair/cluster-repair.js";
 import type { RepairInput } from "../../repair/repair-service.js";
 import type { RepairSteps } from "../workflow-graph.js";
 import { WorkflowState, type ClusterTask, type WorkflowStateValue } from "../workflow-state.js";
-import { requireStore, retries, retryRepair, widens } from "./stage-support.js";
+import { remotePlace, requireStore, retries, retryRepair, widens } from "./stage-support.js";
 
 function repairInput(state: ClusterTask, config: LangGraphRunnableConfig): RepairInput {
   const repair = state.repairs[state.clusterId];
   const cluster = state.clusters[state.clusterId];
   if (repair === undefined || cluster === undefined || state.diagnosisCheck === null) throw new Error(`No confirmed diagnosis to repair for cluster ${state.clusterId}.`);
   return {
-    threadId: state.threadId, options: state.options, repair, diagnosis: cluster, check: state.diagnosisCheck, spentMs: state.agentMilliseconds,
+    threadId: state.threadId, options: state.options, repair, diagnosis: cluster, check: state.diagnosisCheck, spentMs: state.agentMilliseconds, ...remotePlace(state),
     ...(config.signal === undefined ? {} : { signal: config.signal }),
   };
 }

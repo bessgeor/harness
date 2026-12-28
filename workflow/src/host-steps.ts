@@ -14,7 +14,7 @@ import { defaultScopeFile, plannedCaptures, writeInventory, type InventorySummar
 import type { RunOptions } from "./options/run-options.js";
 import type { WorkflowPaths } from "./paths.js";
 import { candidateBuildArguments } from "./steps/candidate-build.js";
-import { readEnvironmentFingerprint, runCaptureRunner, type CaptureStep } from "./steps/capture-step.js";
+import { readEnvironmentFingerprint, type CaptureStep } from "./steps/capture-step.js";
 import { requireCurrentReport, type CompareStep } from "./steps/compare-step.js";
 import { sha256File } from "./steps/fingerprint.js";
 import { captureInputs, changedInputs, fingerprintInputs, type InputFingerprints } from "./steps/input-fingerprints.js";
@@ -22,6 +22,8 @@ import type { StepContext, StepOutcome } from "./steps/step-outcome.js";
 import type { StepStore } from "./steps/step-store.js";
 import { runRetake, type RetakeInput, type RetakeSummary } from "./triage/retake.js";
 import { runTriage } from "./triage/triage.js";
+import type { RoundDesktop } from "./remote-desktop/round-desktop.js";
+import { hostLevelCapture } from "./widening/level-capture.js";
 import { adapter } from "./adapter.js";
 
 const toolProjects = ["Parity.Capture", "Parity.Compare"];
@@ -38,6 +40,8 @@ export class HostSteps implements WorkflowSteps {
     private readonly createScratchFolder: (prefix: string, parent?: string) => ScratchFolder,
     /** Makes an app note its methods; only a workflow whose threads can have a goal has it. */
     private readonly instrument?: InstrumentHost,
+    /** Remote machines for the captures of threads; null when all desktop work stays here. */
+    private readonly round: RoundDesktop | null = null,
   ) {}
 
   get captureLanes(): number {
@@ -54,7 +58,10 @@ export class HostSteps implements WorkflowSteps {
       if (build.status === "rejected") throw build.reason;
     }
     const environment = await readEnvironmentFingerprint(this.paths, this.host, this.createScratchFolder, "environment thread", signal);
-    return fingerprintInputs(this.paths, options, environment);
+    const fingerprints = await fingerprintInputs(this.paths, options, environment);
+    // A thread that repairs compares its runs with each other, so it has one place, chosen now.
+    const remoteEnvironment = this.round === null ? null : await this.round.chooseEnvironment(options, signal);
+    return remoteEnvironment === null ? fingerprints : { ...fingerprints, remoteEnvironment };
   }
 
   /**
@@ -104,15 +111,18 @@ export class HostSteps implements WorkflowSteps {
   }
 
   retake(input: RetakeInput, store: BaseStore): Promise<RetakeSummary> {
+    const { remoteEnvironment } = input.fingerprints;
+    const capture = hostLevelCapture(this.paths, this.host, this.createScratchFolder, null, this.round);
     return runRetake(input, store, {
       requireSameInputs: async () => {
         const changed: string[] = await changedInputs(this.paths, input.options, input.fingerprints, captureInputs);
-        if (await readEnvironmentFingerprint(this.paths, this.host, this.createScratchFolder, "environment retake", input.signal) !== input.fingerprints.environment) changed.push("environment");
+        // A remote machine names its environment with each run.
+        if (remoteEnvironment === undefined && await readEnvironmentFingerprint(this.paths, this.host, this.createScratchFolder, "environment retake", input.signal) !== input.fingerprints.environment) changed.push("environment");
         if (changed.length > 0) throw new SetupError(`Retake: inputs changed since the thread started (${changed.join(", ")}); start a new thread.`);
       },
-      capture: ({ cases, captures, options, signal }) => runCaptureRunner({
-        paths: this.paths, host: this.host, createScratchFolder: this.createScratchFolder, options, selection: { cases, captures },
-        subject: "retake capture", ...(signal === undefined ? {} : { signal }),
+      capture: (request) => capture({
+        ...request, label: "retake capture", candidateExecutable: join(this.paths.candidateApp, adapter.executable),
+        ...(remoteEnvironment === undefined ? {} : { remoteEnvironment }),
       }),
       threadFolder: this.paths.threadFolder(input.threadId), now: this.now,
     });

@@ -8,7 +8,9 @@ import type { RunOptions } from "../options/run-options.js";
 import type { WorkflowPaths } from "../paths.js";
 import { z } from "zod";
 import { countedLibrary } from "../coverage/coverage-goal.js";
+import { noRemotePlace } from "../remote-desktop/remote-request.js";
 import type { RoundDesktop } from "../remote-desktop/round-desktop.js";
+import { adapter } from "../adapter.js";
 import { appOptions } from "./app-options.js";
 import { listFiles, sha256File } from "./fingerprint.js";
 import { captureInputs, changedInputs } from "./input-fingerprints.js";
@@ -29,8 +31,8 @@ export type CaptureDependencies = {
   readonly createScratchFolder: (prefix: string, parent?: string) => ScratchFolder;
   /** Checks the inputs again, so a thread never mixes candidates or tools; replaceable in tests. */
   readonly changedInputs: typeof changedInputs;
-  /** Remote machines for the captures of a thread that only covers; none in a workflow that keeps all desktop work here. */
-  readonly round?: Pick<RoundDesktop, "capture" | "environment">;
+  /** Remote machines for captures that may or must be taken there; none in a workflow that keeps all desktop work here. */
+  readonly round?: Pick<RoundDesktop, "capture" | "captureThere" | "environment">;
 };
 
 /** Cases one remote run takes: enough that its set-up of a few minutes counts little, and a lost run costs half an hour. */
@@ -134,7 +136,7 @@ export class CaptureStep {
     if (changed.length > 0) {
       throw new SetupError(`Inputs changed since the thread started (${changed.join(", ")}); start a new thread.`);
     }
-    const environment = await this.readEnvironment(context, item);
+    const environment = context.fingerprints.remoteEnvironment ?? await this.readEnvironment(context, item);
     const stepKey = captureKey(item, await sha256File(item.fixturePath), environment, context.options, context.fingerprints);
     const early = this.brought.get(stepKey.key);
     if (early !== undefined) {
@@ -187,7 +189,8 @@ export class CaptureStep {
   private async lookup(context: StepContext, item: PlannedCase, key: string): Promise<Lookup> {
     const { store, round } = this.dependencies;
     const found = await store.lookup("capture", key);
-    const environment = round === undefined || countedLibrary(this.dependencies.paths, context.options) === null ? null : round.environment();
+    const mayBeRemote = context.fingerprints.remoteEnvironment !== undefined || countedLibrary(this.dependencies.paths, context.options) !== null;
+    const environment = round === undefined || !mayBeRemote ? null : round.environment();
     if (found.found === "valid" || environment === null) return found;
     const remote = await store.lookup("capture", (await this.keyIn(environment, context, item)).key);
     return remote.found === "valid" ? remote : found;
@@ -195,13 +198,15 @@ export class CaptureStep {
 
   /**
    * The case's outcome from a remote machine, which captures the next waiting cases with it, or null when this machine
-   * takes it. Each case is compared within its own run, so the cases of a thread may come from different machines; what
-   * is compared across runs, in a thread that repairs, never goes there.
+   * takes it. A thread that only covers looks for a free desktop each time; one that repairs keeps to its place. Each
+   * case is compared within its own run, so one from a machine with another environment counts too.
    */
   private async remotely(context: StepContext, item: PlannedCase, waiting: readonly PlannedCase[], environment: string): Promise<StepOutcome | null> {
     const { round, paths } = this.dependencies;
     const library = countedLibrary(paths, context.options);
-    if (round === undefined || library === null || item.captureFilter !== null) return null;
+    const isFixed = context.fingerprints.remoteEnvironment !== undefined;
+    if (isFixed && round === undefined) throw new SetupError(noRemotePlace);
+    if (round === undefined || (!isFixed && (library === null || item.captureFilter !== null))) return null;
     const own = (await this.keyIn(environment, context, item)).key;
     // Another lane's case may have started a run that takes this one along.
     while (this.batch !== null) await this.batch.catch(() => undefined);
@@ -211,25 +216,30 @@ export class CaptureStep {
     }
     const outcome = this.brought.get(own) ?? null;
     this.brought.delete(own);
+    // Another lane's run may have failed meanwhile; this machine is not the thread's place.
+    if (outcome === null && isFixed) throw new SetupError(`capture ${item.name}: no remote machine took it; resume the thread to ask again.`);
     return outcome;
   }
 
   private async takeBatch(
-    round: Pick<RoundDesktop, "capture">, library: string, context: StepContext, item: PlannedCase, waiting: readonly PlannedCase[], environment: string,
+    round: Pick<RoundDesktop, "capture" | "captureThere">, library: string | null, context: StepContext, item: PlannedCase, waiting: readonly PlannedCase[], environment: string,
   ): Promise<void> {
     const { signal, options } = context;
     const items = [item];
-    for (const next of waiting) {
+    // A run takes one choice of captures for all its cases.
+    for (const next of item.captureFilter === null ? waiting : []) {
       if (items.length === remoteBatch) break;
       if (next.captureFilter !== null) continue;
       const { key } = await this.keyIn(environment, context, next);
       if (this.brought.has(key) || (!options.recapture && (await this.lookup(context, next, key)).found === "valid")) continue;
       items.push(next);
     }
-    const taken = await round.capture({
-      label: `capture ${items.length} cases from ${item.name}`, cases: items.map(({ name }) => name), captures: null, options, countedLibrary: library, hasTrees: true, isSplit: true,
-      ...(signal === undefined ? {} : { signal }),
-    });
+    const request = {
+      label: `capture ${items.length} cases from ${item.name}`, cases: items.map(({ name }) => name), captures: item.captureFilter,
+      candidateExecutable: join(this.dependencies.paths.candidateApp, adapter.executable), options, hasTrees: true, isSplit: true,
+      ...(library === null ? {} : { countedLibrary: library }), ...(signal === undefined ? {} : { signal }),
+    };
+    const taken = context.fingerprints.remoteEnvironment === undefined ? await round.capture(request) : await round.captureThere(request);
     if (taken === null) return;
     for (const [index, run] of taken.runs.entries()) {
       const captured = items[index]!;

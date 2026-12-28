@@ -91,6 +91,8 @@ export type InputFingerprints = { readonly [Name in ChangeableInput]: string } &
   readonly candidateSource: string;
   /** The capture runner's fingerprint of the machine and app environment, which decides the pixels, when the thread started. */
   readonly environment: string;
+  /** The environment of the remote machines that take every capture of a thread that repairs; absent when this machine does. */
+  readonly remoteEnvironment?: string;
 };
 
 export async function currentFingerprints<Name extends ChangeableInput>(

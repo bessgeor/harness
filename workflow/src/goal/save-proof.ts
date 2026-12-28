@@ -50,6 +50,8 @@ export type SavesRequest = {
   readonly remoteCommit?: string;
   /** The library whose methods the executable notes, when it is a copy of the original (see `LevelCaptureRequest`). */
   readonly countedLibrary?: string;
+  /** Whether a remote machine may run this very executable (see `LevelCaptureRequest`). */
+  readonly isAnywhere?: boolean;
   readonly signal?: AbortSignal;
 };
 
@@ -82,6 +84,7 @@ export async function runSaves(
     options: { ...options, caseFile, canonicalCache: null },
     ...(request.remoteCommit === undefined ? {} : { remoteCommit: request.remoteCommit }),
     ...(request.countedLibrary === undefined ? {} : { countedLibrary: request.countedLibrary }),
+    ...(request.isAnywhere === undefined ? {} : { isAnywhere: request.isAnywhere }),
     ...(request.signal === undefined ? {} : { signal: request.signal }),
   });
   const coverage = readDocument(join(runFolder, "coverage.json"), ExecutionCoverageSchema);

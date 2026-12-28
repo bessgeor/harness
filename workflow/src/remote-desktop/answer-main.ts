@@ -23,6 +23,7 @@ import {
   RemoteRequestSchema,
   requestFile,
   runsFolder,
+  sentAppFolder,
   type CaptureWork,
   type RemoteAnswer,
   type RemoteRequest,
@@ -42,6 +43,8 @@ async function capture(
 ): Promise<RemoteAnswer["result"]> {
   const { paths } = machine;
   if (work.app.kind === "built") await machine.buildApp();
+  else if (work.app.kind === "sent")
+    cpSync(join(paths.repositoryRoot, sentAppFolder), paths.candidateApp, { recursive: true });
   else await placeOriginal(paths, machine.host, goalHost(machine), work.app.library);
   const executable = join(paths.candidateApp, adapter.executable);
   const options = captureOptions({
@@ -111,7 +114,9 @@ async function main([originals, folder]: readonly string[]): Promise<void> {
   const result =
     work.kind === "capture"
       ? await capture(machine, request, work, resolve(originals), target)
-      : await tests(machine, request, work);
+      : work.kind === "tests"
+        ? await tests(machine, request, work)
+        : work;
   if ((await machine.environment("environment after")) !== environment)
     throw new SetupError("The machine's environment changed during the work.");
   const answer = RemoteAnswerSchema.parse({ id: request.id, environment, result });

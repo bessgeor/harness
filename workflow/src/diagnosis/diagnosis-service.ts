@@ -83,6 +83,8 @@ export type JobInput = {
 export type CheckInput = {
   readonly options: RunOptions;
   readonly clusters: Readonly<Record<string, ClusterDiagnosis>>;
+  /** The environment of the thread's remote machines, when they are its place. */
+  readonly remoteEnvironment?: string;
   readonly signal?: AbortSignal;
 };
 
@@ -163,7 +165,8 @@ export class DiagnosisService {
     const plan = planCheck(input.clusters);
     if (plan === null) throw new Error("The diagnosis check ran without a prediction.");
     this.dependencies.log(`Diagnosis check: one capture of ${plan.cases.join(", ")} (${plan.captures.join(", ")}) for ${plan.checked.length} clusters.`);
-    const run = await this.dependencies.checkCapture({ cases: plan.cases, captures: plan.captures, options: input.options, ...(input.signal === undefined ? {} : { signal: input.signal }) });
+    const run = await this.dependencies.checkCapture({ cases: plan.cases, captures: plan.captures, options: input.options,
+      ...(input.remoteEnvironment === undefined ? {} : { remoteEnvironment: input.remoteEnvironment }), ...(input.signal === undefined ? {} : { signal: input.signal }) });
     const results = readDocument(join(run.runFolder, "results.json"), CaptureResultsSchema);
     const coverage = readDocument(join(run.runFolder, "coverage.json"), ExecutionCoverageSchema);
     const observations = plan.predicted.map((item) => observe(results, item.case, item.capture));

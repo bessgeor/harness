@@ -5,7 +5,7 @@ import type { JobInput, JobStep } from "../../diagnosis/diagnosis-service.js";
 import { hypothesesOf, usesFixChanges } from "../../options/run-options.js";
 import type { DiagnosisSteps } from "../workflow-graph.js";
 import { WorkflowState, type ClusterTask, type WorkflowStateValue } from "../workflow-state.js";
-import { requireStore } from "./stage-support.js";
+import { remotePlace, requireStore } from "./stage-support.js";
 
 /** The payload `Send` gives a diagnosis job node: a cluster task and the hypothesis it runs; a task stored with one hypothesis per cluster has none and runs the first. */
 type VariantTask = ClusterTask & { readonly variant?: number };
@@ -49,7 +49,7 @@ export function buildDiagnoseStage(diagnosis: DiagnosisSteps) {
       return { clusters: Object.fromEntries(marked.map((cluster) => [cluster.clusterId, { clusterId: cluster.clusterId, waiting: null }])) };
     }))
     .addNode("check", pausable(async (state: WorkflowStateValue, config: LangGraphRunnableConfig) => ({
-      diagnosisCheck: await diagnosis.check({ options: state.options, clusters: state.clusters, ...(config.signal === undefined ? {} : { signal: config.signal }) }, requireStore(config)),
+      diagnosisCheck: await diagnosis.check({ options: state.options, clusters: state.clusters, ...remotePlace(state), ...(config.signal === undefined ? {} : { signal: config.signal }) }, requireStore(config)),
     })))
     .addNode("finish_diagnosis", pausable((state: WorkflowStateValue) => ({ diagnosisPath: diagnosis.finish(state.threadId, state.clusters, state.diagnosisCheck) })))
     .addEdge(START, "prepare_diagnosis")

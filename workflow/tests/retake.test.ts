@@ -10,7 +10,8 @@ import type { InputFingerprints } from "../src/steps/input-fingerprints.js";
 import { oneOffNamespace, recurringNamespace, RetakeDocumentSchema, runRetake, type RetakeCaptureRequest } from "../src/triage/retake.js";
 import type { TriageDocument } from "../src/triage/triage-document.js";
 import { scratch, triageDocument, type Spot } from "./diagnosis-fixtures.js";
-import { solidPng, writeCoverage } from "./widening-fixtures.js";
+import { noteMachine } from "../src/remote-desktop/remote-request.js";
+import { environmentOf, solidPng, writeCoverage } from "./widening-fixtures.js";
 
 type Shot = { readonly case: string; readonly capture: string; readonly passed: boolean; readonly canonical?: readonly number[]; readonly candidate?: readonly number[] };
 
@@ -39,14 +40,14 @@ const id = "d-0000000000000100";
 
 /** One retake of a triage of `spots` found in `folders`, whose new captures are `shots`. */
 async function retake(root: string, thread: string, store: BaseStore, spots: readonly Spot[], folders: Record<string, string>, shots: readonly Shot[],
-  extra: { readonly status?: 0 | 1 | 2; readonly source?: "live" | "cache"; readonly inputsChanged?: boolean; readonly cores?: Record<string, { x: number; y: number; width: number; height: number }> } = {}) {
+  extra: { readonly status?: 0 | 1 | 2; readonly source?: "live" | "cache"; readonly inputsChanged?: boolean; readonly place?: string; readonly cores?: Record<string, { x: number; y: number; width: number; height: number }> } = {}) {
   const triage: TriageDocument = triageDocument(thread, spots, folders);
   for (const item of triage.cases) item.execution.canonicalSource = extra.source ?? "live";
   for (const cluster of triage.clusters) for (const member of cluster.members) member.core = extra.cores?.[cluster.id] ?? member.core;
   const triagePath = join(root, `${thread}.json`);
   writeFileSync(triagePath, JSON.stringify(triage));
   const requests: RetakeCaptureRequest[] = [];
-  const summary = await runRetake({ threadId: thread, options, triagePath, fingerprints: {} as InputFingerprints }, store, {
+  const summary = await runRetake({ threadId: thread, options, triagePath, fingerprints: (extra.place === undefined ? {} : { remoteEnvironment: extra.place }) as InputFingerprints }, store, {
     requireSameInputs: async () => {
       if (extra.inputsChanged === true) throw new SetupError("inputs changed");
     },
@@ -88,6 +89,20 @@ test("a retake with execution failures or without the capture drops nothing", as
   const missing = await retake(root, "t2", store, [alpha], folders, []);
   deepStrictEqual([failed.verdicts, missing.verdicts], [{ [id]: "inconclusive" }, { [id]: "inconclusive" }]);
   deepStrictEqual([failed.summary.dropped, missing.summary.dropped, (await store.search(oneOffNamespace(id))).length], [[], [], 0]);
+});
+
+test("a difference is retaken only in the environment that showed it", async () => {
+  const root = scratch();
+  const [own, other] = [environmentOf("a"), environmentOf("b")];
+  const folders = { "build-alpha": run(join(root, "a"), [{ case: "build-alpha", capture: "skills", passed: false }]) };
+  noteMachine(folders["build-alpha"], own);
+  const store = new SqliteStore(":memory:");
+  const matching: Shot[] = [{ case: "build-alpha", capture: "skills", passed: true }];
+  for (const [thread, place] of [["t1", undefined], ["t2", other]] as const) {
+    const result = await retake(root, thread, store, [alpha], folders, matching, place === undefined ? {} : { place });
+    deepStrictEqual([result.verdicts, result.requests.length, result.summary.dropped], [{ [id]: "inconclusive" }, 0, []]);
+  }
+  deepStrictEqual((await retake(root, "t3", store, [alpha], folders, matching, { place: own })).verdicts, { [id]: "not-reproduced" });
 });
 
 test("a dropped difference is not retaken again for the same captures, and is investigated when other captures show it", async () => {
