@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "blocks": [
+    {
+      "name": "model-closure",
+      "does": "Lists what a type of a compiled .NET library reaches in the namespaces that a goal forbids.",
+      "places": ["measure"],
+      "command": [
+        "node", "model-closure.mjs", "dotnet",
+        "../../../parity/src/Parity.ModelClosure/bin/Release/net10.0/Parity.ModelClosure.dll"
+      ],
+      "files": ["model-closure.mjs"],
+      "minutes": 10
+    }
+  ]
+}

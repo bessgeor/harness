@@ -10,7 +10,8 @@ import { fingerprintFiles } from "../steps/fingerprint.js";
 import { readDocument } from "../steps/read-document.js";
 import type { LevelCapture } from "../widening/level-capture.js";
 import type { SourceGoal } from "./goal-file.js";
-import { closureArguments, ClosureReportSchema, type ClosureReport } from "./model-assessment.js";
+import { measureGoal } from "./goal-measure.js";
+import type { ClosureReport } from "./model-assessment.js";
 
 export type ClosureRequest = {
   readonly label: string;
@@ -214,25 +215,9 @@ export class ProcessGoalHost implements GoalHost {
       throw new SetupError(`${label} exited with ${status} (see its output above).`);
   }
 
-  async closure(request: ClosureRequest): Promise<ClosureReport | string> {
-    const model = request.goal.measure;
-    const assembly = join(request.app, model.assembly);
-    if (!existsSync(assembly)) return `the build has no ${model.assembly}`;
-    rmSync(request.output, { force: true });
-    const status = await this.dotnet(
-      request.label,
-      [
-        this.program("Parity.ModelClosure"),
-        ...closureArguments(model, assembly, request.output),
-      ],
-      request.signal,
-    );
-    if (status === 3)
-      return `${model.assembly} could not be checked: is ${model.root} still there?`;
-    if (status !== 0 && status !== 1) {
-      throw new SetupError(`${request.label} exited with ${status} (see its output above).`);
-    }
-    return readDocument(request.output, ClosureReportSchema);
+  closure({ label: _, ...request }: ClosureRequest): Promise<ClosureReport | string> {
+    const { harnessRoot: harness, repositoryRoot: project } = this.paths;
+    return measureGoal({ ...request, harness, project });
   }
 
   stopTests(source: string): void {

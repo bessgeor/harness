@@ -23,6 +23,7 @@
     "parity/tests/",
     "workflow/harness.yaml",
     "workflow/package.json",
+    "workflow/packs/",
     "workflow/src/",
     "workflow/tests/",
     "workflow/tsconfig.json"

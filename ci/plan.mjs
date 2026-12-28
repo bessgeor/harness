@@ -33,7 +33,7 @@ const areas = {
   typecheck: [/^workflow\/.*\.tsx?$/, /^workflow\/.*\/tsconfig\.json$/, /^contracts\/generated\/typescript\//],
   contracts: [/^contracts\//],
   specs: [/^openspec\//],
-  tools: [/^parity\/(?!cases\/|discovery\/|fixtures\/|inventory\/)/, /^contracts\//, /^AGENTS\.md$/, /^workflow\/tests\/sample-project\//], // C# tests read the hash in AGENTS.md
+  tools: [/^parity\/(?!cases\/|discovery\/|fixtures\/|inventory\/)/, /^contracts\//, /^AGENTS\.md$/, /^workflow\/packs\//, /^workflow\/tests\/sample-project\//], // C# tests read the hash in AGENTS.md
   lines: [/^(Chummer|Core)\/.*\.cs$/, /^workflow\//, /^parity\/(src|tests|scripts)\//, /^contracts\//, /^openspec\//, /^docs\//, /^\.(agents|claude|run)\//, /^AGENTS\.md$/],
   app: [/^Chummer\//, /^Core\//, /^tests\//, /^parity\//, /^bin\//, /^contracts\//, /^workflow\/goals\//, /^ChummerGenSR4\.sln$/, /^workflow\/adapter\.json$/], // the build is held to the met goals
   records: [/^openspec\//, /^fixes\//],
