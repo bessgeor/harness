@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { adapter } from "../adapter.js";
 import { invokePausable, type PauseGate } from "../loop/loop-control.js";
 import type { BaseCheckpointSaver, BaseStore } from "@langchain/langgraph-checkpoint";
 import type { AgentRunners } from "../agents/agent-runners.js";
@@ -10,7 +12,9 @@ import type { HostRunner } from "../host/host-runner.js";
 import type { ScratchFolder } from "../host/scratch-folder.js";
 import { SetupError } from "../host/setup-error.js";
 import type { WorkflowPaths } from "../paths.js";
-import { readEnvironmentFingerprint, runCaptureRunner } from "../steps/capture-step.js";
+import type { RoundDesktop } from "../remote-desktop/round-desktop.js";
+import { readEnvironmentFingerprint } from "../steps/capture-step.js";
+import { hostLevelCapture } from "../widening/level-capture.js";
 import { captureInputs, changedInputs } from "../steps/input-fingerprints.js";
 import { takeAhead } from "./ahead.js";
 import { concludeDiscovery } from "./discovery-document.js";
@@ -35,12 +39,15 @@ export type DiscoveryHost = {
 };
 
 /** The discovery's host work through the host runner and its lanes. */
-export function hostDiscovery(paths: WorkflowPaths, host: HostRunner, steps: HostSteps, createScratchFolder: (prefix: string, parent?: string) => ScratchFolder): DiscoveryHost {
+export function hostDiscovery(paths: WorkflowPaths, host: HostRunner, steps: HostSteps, createScratchFolder: (prefix: string, parent?: string) => ScratchFolder,
+  round: Pick<RoundDesktop, "capture"> | null = null): DiscoveryHost {
+  const capture = hostLevelCapture(paths, host, createScratchFolder, null, round);
   return {
     buildTools: (options, signal) => steps.build(options, false, signal),
     readFacts: blockFactsReader(paths.harnessRoot, paths.repositoryRoot),
-    capture: (options, cases, signal) => runCaptureRunner({
-      paths, host, createScratchFolder, options, selection: { cases, captures: null }, subject: "discovery capture", uiTrees: true, ...(signal === undefined ? {} : { signal }),
+    capture: (options, cases, signal, countedLibrary) => capture({
+      label: "discovery capture", cases, captures: null, candidateExecutable: join(paths.candidateApp, adapter.executable), options, hasTrees: true,
+      ...(countedLibrary === undefined ? {} : { countedLibrary }), ...(signal === undefined ? {} : { signal }),
     }),
     changedInputs: (options, fingerprints) => changedInputs(paths, options, fingerprints, captureInputs),
     environment: (signal) => readEnvironmentFingerprint(paths, host, createScratchFolder, "environment discovery", signal),

@@ -23,7 +23,13 @@ const relativePath = z
   .string()
   .regex(/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[^\\:]+$/, "a path inside the project");
 
-/** A capture runner call, as `LevelCapture` makes it on this machine. */
+/** The second app of a capture: built from the commit, or a copy of the original that notes the methods it runs. */
+const CapturedAppSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("built") }),
+  z.strictObject({ kind: z.literal("counting"), library: z.string().regex(/^[\w.-]+\.(?:dll|exe)$/) }),
+]);
+
+/** Capture runner calls, as `LevelCapture` makes them on this machine. */
 const CaptureWorkSchema = z.strictObject({
   kind: z.literal("capture"),
   cases: z.array(z.string().min(1)).min(1),
@@ -34,6 +40,11 @@ const CaptureWorkSchema = z.strictObject({
   threshold: z.number().nullable(),
   /** Whether stored pictures of the original may stand for a live run of it. */
   isOriginalStored: z.boolean(),
+  app: CapturedAppSchema,
+  /** Whether the second app's UI trees are recorded. */
+  hasTrees: z.boolean(),
+  /** Whether each case gets a run of its own; else one run takes them all. */
+  isSplit: z.boolean(),
 });
 
 /** The run of a test project that opens windows. */
@@ -75,9 +86,17 @@ export const RemoteAnswerSchema = z.strictObject({
   result: z.discriminatedUnion("kind", [
     z.strictObject({
       kind: z.literal("capture"),
-      status: z.literal([0, 1, 2]),
-      /** The run's folder under `runs/`. */
-      run: z.string().regex(/^[0-9A-Za-z-]+$/),
+      /** The SHA-256 of the second app's executable. */
+      app: sha256,
+      /** The status and the folder under `runs/` of each run, in the order of the cases. */
+      runs: z
+        .array(
+          z.strictObject({
+            status: z.literal([0, 1, 2]),
+            run: z.string().regex(/^[0-9A-Za-z-]+$/),
+          }),
+        )
+        .min(1),
     }),
     z.strictObject({ kind: z.literal("tests"), outcome: TestOutcomeSchema }),
   ]),

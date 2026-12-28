@@ -58,7 +58,8 @@ export function buildCaptureStage(steps: WorkflowSteps) {
   return new StateGraph(WorkflowState)
     .addNode("route_cases", pausable((state: WorkflowStateValue) => ({ pendingCaseIndexes: pendingCases(state, steps.captureLanes).map(({ index }) => index) })))
     .addNode("capture", pausable(async (state: CaseTask, config: LangGraphRunnableConfig) => {
-      const outcome = await steps.capture(context(state, "capture", config.signal), caseAt(state));
+      const waiting = state.plan.slice(state.index + 1).filter((item) => state.captures[item.name] === undefined);
+      const outcome = await steps.capture(context(state, "capture", config.signal), caseAt(state), waiting);
       return { captures: { [outcome.case]: outcome } };
     }))
     .addNode("compare", pausable(async (state: CaseTask, config: LangGraphRunnableConfig) => {

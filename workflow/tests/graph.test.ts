@@ -49,6 +49,8 @@ class FakeSteps implements WorkflowSteps {
   failCapture: string | null = null;
   failCompare: string | null = null;
   failTriage = false;
+  /** The cases each capture was told to wait after it. */
+  readonly waiting: string[] = [];
   buildCandidate: boolean[] = [];
   buildSignals: (AbortSignal | undefined)[] = [];
   onBuild: ((signal: AbortSignal | undefined) => Promise<void>) | null = null;
@@ -60,7 +62,8 @@ class FakeSteps implements WorkflowSteps {
     return fingerprints;
   }
 
-  async capture(context: StepContext, item: PlannedCase): Promise<StepOutcome> {
+  async capture(context: StepContext, item: PlannedCase, waiting: readonly PlannedCase[] = []): Promise<StepOutcome> {
+    this.waiting.push(waiting.map(({ name }) => name).join(","));
     this.calls.push(`capture ${item.name} ${context.mode}`);
     this.events.push(`capture ${item.name} start`);
     await delay(30);
@@ -587,6 +590,7 @@ test("with two lanes two cases are captured at once, and the third while the fir
   ok(at("capture c start") < at("compare a end") && at("compare a start") < at("capture c end"), steps.events.join(", "));
   ok(at("compare b start") < at("capture c end"), steps.events.join(", "));
   deepStrictEqual(steps.calls.slice(-2), ["triage", "inventory src a,b,c"]);
+  deepStrictEqual(steps.waiting, ["b,c", "c", ""], "each capture knows the cases left after it");
 
   const capture = harness(["a", "b", "c"], Object.assign(new FakeSteps(), { captureLanes: 2 }));
   equal(await capture.startRun("capture"), 0);

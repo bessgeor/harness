@@ -1,6 +1,13 @@
 import { join } from "node:path";
-import { CoverageGoalSchema, readGoalFile, type CoverageGoal } from "../goal/goal-file.js";
+import {
+  CoverageGoalSchema,
+  currentGoal,
+  readGoalFile,
+  type CoverageGoal,
+} from "../goal/goal-file.js";
 import { heldRecord, metPath } from "../goal/met-goal.js";
+import type { RunOptions } from "../options/run-options.js";
+import type { WorkflowPaths } from "../paths.js";
 import type { CoverageMeasure, Items } from "./coverage-measure.js";
 
 function matcher(named: Items): (name: string) => boolean {
@@ -69,4 +76,17 @@ export function wasCompared(folder: string, goal: CoverageGoal): boolean {
  */
 export function wasMet(folder: string, goal: CoverageGoal): boolean {
   return heldRecord(metPath(folder, goal), goal) !== null;
+}
+
+/**
+ * The library whose methods a thread that only covers counts, in both sides of whose captures the
+ * original runs; null for every other thread.
+ */
+export function countedLibrary(
+  { repositoryRoot }: Pick<WorkflowPaths, "repositoryRoot">,
+  options: Pick<RunOptions, "goal">,
+): string | null {
+  const goal = options.goal?.coverage;
+  if (goal == null) return null;
+  return currentGoal(repositoryRoot, goal, CoverageGoalSchema).measure.library;
 }
