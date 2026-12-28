@@ -1,13 +1,6 @@
 import * as z from "zod";
 
 
-export const ModeSchema = z.enum([
-    "build",
-    "career",
-]);
-export type Mode = z.infer<typeof ModeSchema>;
-
-
 export const ResultReasonSchema = z.enum([
     "missing-candidate",
     "missing-canonical",
@@ -31,7 +24,7 @@ export const CaptureResultSchema = z.object({
     "case": z.string(),
     "characterFile": z.string(),
     "difference": z.number(),
-    "mode": ModeSchema,
+    "mode": z.string(),
     "passed": z.boolean(),
     "reason": ResultReasonSchema,
 });

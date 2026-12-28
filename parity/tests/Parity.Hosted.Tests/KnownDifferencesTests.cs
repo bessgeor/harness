@@ -11,7 +11,6 @@ using Parity.Compare.Run;
 using Parity.Contracts.CaptureResults;
 using Parity.Contracts.CompareReport;
 using Parity.Tests.Fakes;
-using CharacterMode = Parity.Cases.CharacterMode;
 
 namespace Parity.Hosted.Tests;
 
@@ -80,7 +79,7 @@ public sealed class KnownDifferencesTests : IDisposable
     [InlineData("a", "a.")]
     public void One_changed_character_in_a_large_window_is_reported(string canonical, string candidate)
     {
-        ParityCase parityCase = new("build-known", "known.chum", "known.chum", CharacterMode.Build, [new CaptureAction(Window)]);
+        ParityCase parityCase = new("build-known", "known.chum", "known.chum", "build", [new CaptureAction(Window)]);
 
         CompareReport report = Compare(parityCase, Window, Drawn("canonical", canonical), Drawn("candidate", candidate), out CaptureResult row);
 
@@ -104,7 +103,7 @@ public sealed class KnownDifferencesTests : IDisposable
     private CompareReport Compare(string canonical, string candidate, string capture, out CaptureResult row)
     {
         ParityAction[] opening = capture == Dialog ? [new ClickAction("cmdOpen")] : [];
-        ParityCase parityCase = new("build-known", "known.chum", "known.chum", CharacterMode.Build, [.. opening, new CaptureAction(capture)]);
+        ParityCase parityCase = new("build-known", "known.chum", "known.chum", "build", [.. opening, new CaptureAction(capture)]);
         return Compare(parityCase, capture, Side(parityCase, "canonical", canonical), Side(parityCase, "candidate", candidate), out row);
     }
 

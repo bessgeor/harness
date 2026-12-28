@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Parity.Capture.Cache;
 using Parity.Capture.Run;
+using Parity.Cases;
 
 namespace Parity.Tests;
 
@@ -20,6 +21,9 @@ internal static class AppUnderTest
         Adapter.GetProperty("registryOptions").GetProperty("key").GetString()!,
         Names(Adapter.GetProperty("registryOptions").GetProperty("ignored")));
 
+    /// <summary>Where a character file says its mode.</summary>
+    public static SavedMode? SavedMode { get; } = Saved();
+
     /// <summary>The runner's options that say what the app is.</summary>
     public static IReadOnlyList<string> Options { get; } = OptionsFor(Original);
 
@@ -31,9 +35,24 @@ internal static class AppUnderTest
         "--support-files", string.Join(',', original.SupportFiles),
         "--app-registry-key", Registry.Key,
         "--app-registry-ignored", string.Join(',', Registry.NotOptions),
+        .. SavedMode is null
+            ? (IEnumerable<string>)[]
+            :
+            [
+                "--saved-mode", $"{SavedMode.Root}/{SavedMode.Element}",
+                "--saved-modes", string.Join(',', SavedMode.Modes.Select(mode => $"{mode.Key}={mode.Value}")),
+            ],
     ];
 
     private static string[] Names(JsonElement list) => [.. list.EnumerateArray().Select(name => name.GetString()!)];
+
+    private static SavedMode? Saved() =>
+        Adapter.TryGetProperty("savedMode", out JsonElement saved)
+            ? new SavedMode(
+                saved.GetProperty("root").GetString()!,
+                saved.GetProperty("element").GetString()!,
+                saved.GetProperty("modes").EnumerateObject().ToDictionary(mode => mode.Name, mode => mode.Value.GetString()!))
+            : null;
 
     private static JsonElement Read()
     {

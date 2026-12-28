@@ -36,7 +36,7 @@ function changesTheApp(action: string): boolean {
 }
 
 /** A case as planned: its captures in action order. */
-export type PlannedCaptures = { readonly name: string; readonly mode: "build" | "career"; readonly captures: readonly string[] };
+export type PlannedCaptures = { readonly name: string; readonly mode: string; readonly captures: readonly string[] };
 
 export type ManifestInput = {
   readonly inventory: SourceInventory;

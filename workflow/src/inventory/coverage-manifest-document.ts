@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ModeSchema } from "../modes.js";
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const count = z.number().int().nonnegative();
@@ -12,7 +13,7 @@ export type TupleStatus = z.infer<typeof TupleStatusSchema>;
 
 const TupleSchema = z.strictObject({
   case: z.string().min(1),
-  mode: z.enum(["build", "career"]),
+  mode: ModeSchema,
   capture: z.string().min(1),
   /** `observed` for a performed capture with its tree, the candidate side's outcome otherwise, or `not-captured` when no run read holds the case. */
   status: TupleStatusSchema,

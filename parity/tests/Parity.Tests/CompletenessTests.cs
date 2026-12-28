@@ -9,7 +9,6 @@ using Parity.Compare.Run;
 using Parity.Contracts.CompareReport;
 using Parity.Contracts.ExecutionCoverage;
 using Parity.Tests.Fakes;
-using CompareMode = Parity.Contracts.CompareReport.Mode;
 
 namespace Parity.Tests;
 
@@ -121,7 +120,7 @@ public sealed class CompletenessTests : IDisposable
         {
             Case = "build-test",
             CharacterFile = "test.chum",
-            Mode = CompareMode.Build,
+            Mode = "build",
             Capture = "common",
             Status = RowStatus.Passed,
             Difference = 0,

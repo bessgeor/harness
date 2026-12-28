@@ -242,7 +242,7 @@ public sealed class MenuPathTests
         {
             ScriptedUiDriver driver = new();
             ParityCase parityCase = new(
-                "build-test", "test.chum", "test.chum", Parity.Cases.CharacterMode.Build,
+                "build-test", "test.chum", "test.chum", "build",
                 [new OpenMenuAction("menuStrip", "Special"), new CaptureAction("menu"), new InvokeMenuAction("menuStrip", "Special > Add")]);
             Assert.True(parityCase.Acts);
 

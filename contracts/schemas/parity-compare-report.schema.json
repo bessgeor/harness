@@ -59,7 +59,7 @@
       "properties": {
         "case": { "type": "string", "minLength": 1 },
         "characterFile": { "type": "string", "minLength": 1 },
-        "mode": { "type": "string", "enum": ["build", "career"] },
+        "mode": { "type": "string", "pattern": "^[a-z][a-z0-9]*$" },
         "capture": { "type": "string", "minLength": 1 },
         "status": { "$ref": "#/definitions/RowStatus" },
         "difference": {

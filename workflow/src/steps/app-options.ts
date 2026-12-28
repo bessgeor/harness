@@ -8,11 +8,13 @@ export const appOptionNames: readonly string[] = [
   "--support-files",
   "--app-registry-key",
   "--app-registry-ignored",
+  "--saved-mode",
+  "--saved-modes",
 ];
 
 /** The capture runner's options that say what the app under test is; every start of it takes them. */
 export function appOptions(): readonly string[] {
-  const { executable, originalFolder, originalSha256, supportFiles, registryOptions } =
+  const { executable, originalFolder, originalSha256, supportFiles, registryOptions, savedMode } =
     originalApp();
   return [
     "--canonical-exe",
@@ -27,5 +29,13 @@ export function appOptions(): readonly string[] {
     ...(registryOptions.ignored.length === 0
       ? []
       : ["--app-registry-ignored", registryOptions.ignored.join(",")]),
+    ...(savedMode === undefined
+      ? []
+      : [
+          "--saved-mode",
+          `${savedMode.root}/${savedMode.element}`,
+          "--saved-modes",
+          Object.entries(savedMode.modes).map(([text, mode]) => `${text}=${mode}`).join(","),
+        ]),
   ];
 }

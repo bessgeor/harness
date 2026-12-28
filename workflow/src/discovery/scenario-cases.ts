@@ -8,7 +8,7 @@ import type { ScenarioAction } from "./registry-document.js";
 /** A scenario as a case file entry states it. */
 export type ScenarioEntry = {
   readonly fixturePath: string;
-  readonly mode: "build" | "career";
+  readonly mode: string;
   readonly scenario: string;
   readonly actions: readonly ScenarioAction[];
 };
@@ -20,7 +20,7 @@ export type CaseTimings = { readonly startupDelaySeconds: number; readonly settl
  * reader check it against the case file schema when they read it.
  */
 export type ScenarioCaseFile = Omit<ParityCases, "characters"> & {
-  characters: { path: string; mode: "build" | "career"; scenario: string; actions: ScenarioAction[] }[];
+  characters: { path: string; mode: string; scenario: string; actions: ScenarioAction[] }[];
 };
 
 /** SHA-256 of the canonical JSON of a scenario's fixture case and actions: two scenarios with the same are duplicates. */
@@ -43,9 +43,9 @@ export function fixtureReference(folder: string, fixturePath: string): string {
 }
 
 /** A case file holding the entries with their own actions, no mode actions and no sequences. */
-export function scenarioCaseFile(timings: CaseTimings, entries: readonly { path: string; mode: "build" | "career"; scenario: string; actions: readonly ScenarioAction[] }[]): ScenarioCaseFile {
+export function scenarioCaseFile(timings: CaseTimings, entries: readonly { path: string; mode: string; scenario: string; actions: readonly ScenarioAction[] }[]): ScenarioCaseFile {
   return {
-    startupDelaySeconds: timings.startupDelaySeconds, settleMilliseconds: timings.settleMilliseconds, sequences: {}, buildActions: [], careerActions: [],
+    startupDelaySeconds: timings.startupDelaySeconds, settleMilliseconds: timings.settleMilliseconds, sequences: {}, modeActions: {},
     characters: entries.map((entry) => ({ path: entry.path, mode: entry.mode, scenario: entry.scenario, actions: entry.actions.map((action) => ({ ...action })) })),
   };
 }

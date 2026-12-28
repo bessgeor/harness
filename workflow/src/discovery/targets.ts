@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { originalApp } from "../adapter.js";
+import { SetupError } from "../host/setup-error.js";
+import { ModeSchema } from "../modes.js";
 import { selectionEvents } from "../inventory/coverage-manifest.js";
 import type { CoverageManifest } from "../inventory/coverage-manifest-document.js";
 import { menuPathProofs, type MenuRoute } from "../inventory/menu-paths.js";
@@ -7,12 +9,16 @@ import { hoveredTooltip, isProvable, menusOf, tellingControls, toldMenus } from 
 import type { InventoryClass, InventoryControl, SourceInventory } from "../inventory/source-inventory-document.js";
 
 /** The form a file opens in, by mode; the suite's cases show one of them. */
-export const formOfMode = (mode: "build" | "career"): string => originalApp().forms[mode];
+export const formOfMode = (mode: string): string => {
+  const { forms } = originalApp();
+  if (Object.hasOwn(forms, mode)) return forms[mode]!;
+  throw new SetupError(`workflow/adapter.json names no form for the mode '${mode}'.`);
+};
 
 /** The mode whose cases open a class as their form, or null for any other class. */
-export function modeOfForm(className: string): "build" | "career" | null {
+export function modeOfForm(className: string): string | null {
   const { forms } = originalApp();
-  return (["build", "career"] as const).find((mode) => forms[mode] === className) ?? null;
+  return Object.keys(forms).find((mode) => forms[mode] === className) ?? null;
 }
 
 const PageSchema = z.strictObject({ tabControl: z.string().min(1), page: z.string().min(1), text: z.string().nullable() });
@@ -29,7 +35,7 @@ export const TargetSchema = z.strictObject({
   kind: z.enum(["controls", "selection", "handler", "tooltips"]),
   class: z.string().min(1),
   /** The mode whose form the class is, or null for a class no case opens as its form. */
-  mode: z.enum(["build", "career"]).nullable(),
+  mode: ModeSchema.nullable(),
   /**
    * The tab pages that contain the target, outermost first; for a `handler` target the pages that contain every one of its
    * controls, where a context menu or an item of one stands for the controls its designer assigns the menu to, else for the

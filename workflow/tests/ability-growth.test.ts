@@ -100,7 +100,7 @@ function harness(script: Script = {}) {
   cover("wf-1", script.report ?? report([{ reason: "no action", items }]));
   const caseFile = join(root, "characters.json");
   writeFileSync(join(root, "a.chum"), "<character />");
-  writeFileSync(caseFile, JSON.stringify({ startupDelaySeconds: 3, settleMilliseconds: 300, sequences: {}, buildActions: [{ type: "capture", name: "common" }], careerActions: [], characters: [{ path: "a.chum", mode: "build" }] }));
+  writeFileSync(caseFile, JSON.stringify({ startupDelaySeconds: 3, settleMilliseconds: 300, sequences: {}, modeActions: { build: [{ type: "capture", name: "common" }], career: [] }, characters: [{ path: "a.chum", mode: "build" }] }));
   const rounds = script.rounds ?? [change];
   let [planned, round, tried] = [0, 0, 0];
   const fake = new FakeAgents((job: AgentJob<unknown>): Reply => {

@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { ModeSchema } from "../modes.js";
 import { CaseActionSchema } from "../../../contracts/generated/typescript/parity-cases.js";
 import type { CompareReport } from "../../../contracts/generated/typescript/parity-compare-report.js";
 import type { PlannedCase } from "../cases/case-plan.js";
@@ -39,13 +40,13 @@ export const ContextManifestSchema = z.strictObject({
     size: z.strictObject({ canonical: size, candidate: size }).optional(),
   })).min(1),
   scenarios: z.array(z.strictObject({
-    case: z.string(), mode: z.enum(["build", "career"]), fixture: z.strictObject({ file: z.string(), sha256: z.string() }),
+    case: z.string(), mode: ModeSchema, fixture: z.strictObject({ file: z.string(), sha256: z.string() }),
     capture: z.string(),
     /** The expanded actions up to and including the capture. */
     actions: z.array(ContextActionSchema),
   })),
   /** The cases and captures a check may name. */
-  vocabulary: z.array(z.strictObject({ case: z.string(), mode: z.enum(["build", "career"]), captures: z.array(z.string()) })),
+  vocabulary: z.array(z.strictObject({ case: z.string(), mode: ModeSchema, captures: z.array(z.string()) })),
   source: z.strictObject({
     /** The snapshot folder, relative to the context folder. */
     folder: z.string(), identity: z.string(), commit: z.string(), candidate: z.string(),

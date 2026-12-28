@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import { z } from "zod";
+import { ModeSchema } from "../modes.js";
 import { captureNames, type PlannedCase } from "../cases/case-plan.js";
 import { canonicalJson, ContextActionSchema } from "../diagnosis/context.js";
 import type { SourceSnapshot } from "../diagnosis/source-snapshot.js";
@@ -17,7 +18,7 @@ import { formOfMode, TargetSchema } from "./targets.js";
 
 const FixtureSchema = z.strictObject({
   case: z.string().min(1),
-  mode: z.enum(["build", "career"]),
+  mode: ModeSchema,
   /** The form class the file opens in. */
   form: z.string().min(1),
   file: z.string().min(1),

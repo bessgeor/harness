@@ -8,7 +8,6 @@ using CaptureResultsContract = Parity.Contracts.CaptureResults.CaptureResults;
 using CaptureSummaryContract = Parity.Contracts.CaptureSummary.CaptureSummary;
 using CaptureTimingContract = Parity.Contracts.CaptureTiming.CaptureTiming;
 using ExecutionCoverageContract = Parity.Contracts.ExecutionCoverage.ExecutionCoverage;
-using CharacterMode = Parity.Cases.CharacterMode;
 using ResultRow = Parity.Contracts.CaptureResults.CaptureResult;
 
 namespace Parity.Capture.Run;
@@ -62,7 +61,7 @@ internal sealed class ReportWriter
             {
                 Case = item.Case.Name,
                 CharacterFile = item.Case.CharacterFile,
-                Mode = item.Case.Mode == CharacterMode.Career ? Mode.Career : Mode.Build,
+                Mode = item.Case.Mode,
                 Sides = [Side(item.Canonical), Side(item.Candidate)],
             }).ToList(),
             Totals = new RunTotals

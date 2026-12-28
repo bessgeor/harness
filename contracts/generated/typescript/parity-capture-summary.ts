@@ -1,13 +1,6 @@
 import * as z from "zod";
 
 
-export const ModeSchema = z.enum([
-    "build",
-    "career",
-]);
-export type Mode = z.infer<typeof ModeSchema>;
-
-
 export const ActionOutcomeSchema = z.enum([
     "failed",
     "filtered",
@@ -153,7 +146,7 @@ export type SettingsOverlay = z.infer<typeof SettingsOverlaySchema>;
 export const CaseExecutionSchema = z.object({
     "case": z.string(),
     "characterFile": z.string(),
-    "mode": ModeSchema,
+    "mode": z.string(),
     "sides": z.array(SideExecutionSchema),
 });
 export type CaseExecution = z.infer<typeof CaseExecutionSchema>;

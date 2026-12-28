@@ -26,25 +26,19 @@ namespace Parity.Contracts.ParityCases
     public partial class ParityCases
     {
         /// <summary>
-        /// Actions for characters in build (creation) mode.
-        /// </summary>
-        [JsonRequired]
-        [JsonPropertyName("buildActions")]
-        public List<CaseAction> BuildActions { get; set; }
-
-        /// <summary>
-        /// Actions for characters in career mode.
-        /// </summary>
-        [JsonRequired]
-        [JsonPropertyName("careerActions")]
-        public List<CaseAction> CareerActions { get; set; }
-
-        /// <summary>
         /// Character fixtures, in run order.
         /// </summary>
         [JsonRequired]
         [JsonPropertyName("characters")]
         public List<CharacterEntry> Characters { get; set; }
+
+        /// <summary>
+        /// The actions for the files of each mode, by the mode's name. A mode needs a list when an
+        /// entry of it has no actions of its own.
+        /// </summary>
+        [JsonRequired]
+        [JsonPropertyName("modeActions")]
+        public Dictionary<string, List<CaseAction>> ModeActions { get; set; }
 
         /// <summary>
         /// Named action lists that other action lists can include.
@@ -66,6 +60,39 @@ namespace Parity.Contracts.ParityCases
         [JsonRequired]
         [JsonPropertyName("startupDelaySeconds")]
         public long StartupDelaySeconds { get; set; }
+    }
+
+    public partial class CharacterEntry
+    {
+        /// <summary>
+        /// With scenario: the entry's own actions, replacing the mode's actions.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyName("actions")]
+        public List<CaseAction>? Actions { get; set; }
+
+        /// <summary>
+        /// The mode the file was saved in, one of those the project's adapter names; a file saved in
+        /// another one is refused.
+        /// </summary>
+        [JsonRequired]
+        [JsonPropertyName("mode")]
+        public string Mode { get; set; }
+
+        /// <summary>
+        /// Fixture path relative to the case file.
+        /// </summary>
+        [JsonRequired]
+        [JsonPropertyName("path")]
+        [JsonConverter(typeof(MinMaxLengthCheckConverter))]
+        public string Path { get; set; }
+
+        /// <summary>
+        /// With actions: names the case &lt;mode&gt;-&lt;file&gt;@&lt;scenario&gt; instead of &lt;mode&gt;-&lt;file&gt;.
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyName("scenario")]
+        public string? Scenario { get; set; }
     }
 
     /// <summary>
@@ -145,46 +172,12 @@ namespace Parity.Contracts.ParityCases
         public string? Value { get; set; }
     }
 
-    public partial class CharacterEntry
-    {
-        /// <summary>
-        /// With scenario: the entry's own actions, replacing the mode's actions.
-        /// </summary>
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        [JsonPropertyName("actions")]
-        public List<CaseAction>? Actions { get; set; }
-
-        [JsonRequired]
-        [JsonPropertyName("mode")]
-        public CharacterMode Mode { get; set; }
-
-        /// <summary>
-        /// Fixture path relative to the case file.
-        /// </summary>
-        [JsonRequired]
-        [JsonPropertyName("path")]
-        [JsonConverter(typeof(MinMaxLengthCheckConverter))]
-        public string Path { get; set; }
-
-        /// <summary>
-        /// With actions: names the case &lt;mode&gt;-&lt;file&gt;@&lt;scenario&gt; instead of &lt;mode&gt;-&lt;file&gt;.
-        /// </summary>
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        [JsonPropertyName("scenario")]
-        public string? Scenario { get; set; }
-    }
-
     /// <summary>
     /// The role of the message box button answerMessageBox presses.
     /// </summary>
     public enum MessageBoxButton { Abort, Cancel, Ignore, No, Ok, Retry, Yes };
 
     public enum CaseActionType { AnswerMessageBox, Capture, Click, ContextMenu, Hover, Include, InvokeMenu, OpenMenu, SaveReload, SelectItem, SelectTab, SetValue, Wait, WaitFor };
-
-    /// <summary>
-    /// build: the character is still being created; career: &lt;created&gt; is True.
-    /// </summary>
-    public enum CharacterMode { Build, Career };
 
     public partial class ParityCases
     {
@@ -204,7 +197,6 @@ namespace Parity.Contracts.ParityCases
             {
                 MessageBoxButtonConverter.Singleton,
                 CaseActionTypeConverter.Singleton,
-                CharacterModeConverter.Singleton,
                 new DateOnlyConverter(),
                 new TimeOnlyConverter(),
                 IsoDateTimeOffsetConverter.Singleton
@@ -390,40 +382,6 @@ namespace Parity.Contracts.ParityCases
         }
 
         public static readonly CaseActionTypeConverter Singleton = new CaseActionTypeConverter();
-    }
-
-    internal class CharacterModeConverter : JsonConverter<CharacterMode>
-    {
-        public override bool CanConvert(Type t) => t == typeof(CharacterMode);
-
-        public override CharacterMode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        {
-            var value = reader.GetString();
-            switch (value)
-            {
-                case "build":
-                    return CharacterMode.Build;
-                case "career":
-                    return CharacterMode.Career;
-            }
-            throw new Exception("Cannot unmarshal type CharacterMode");
-        }
-
-        public override void Write(Utf8JsonWriter writer, CharacterMode value, JsonSerializerOptions options)
-        {
-            switch (value)
-            {
-                case CharacterMode.Build:
-                    JsonSerializer.Serialize(writer, "build", options);
-                    return;
-                case CharacterMode.Career:
-                    JsonSerializer.Serialize(writer, "career", options);
-                    return;
-            }
-            throw new Exception("Cannot marshal type CharacterMode");
-        }
-
-        public static readonly CharacterModeConverter Singleton = new CharacterModeConverter();
     }
     
     public class DateOnlyConverter : JsonConverter<DateOnly>

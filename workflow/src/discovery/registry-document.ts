@@ -1,27 +1,11 @@
 import { z } from "zod";
+import { ModeSchema } from "../modes.js";
 import { scenarioPattern } from "../cases/case-plan.js";
-import { messageBoxButtons } from "./job-schemas.js";
+import { ScenarioActionSchema } from "./scenario-action.js";
+
+export { ScenarioActionSchema, type ScenarioAction } from "./scenario-action.js";
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
-
-/** The actions a scenario may hold: the plan actions as the case file states them, without `optional`. */
-export const ScenarioActionSchema = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("selectTab"), name: z.string().min(1) }),
-  z.strictObject({ type: z.literal("waitFor"), label: z.string().min(1) }),
-  z.strictObject({ type: z.literal("wait"), milliseconds: z.number().int().min(0) }),
-  z.strictObject({ type: z.literal("capture"), name: z.string().min(1) }),
-  z.strictObject({ type: z.literal("setValue"), control: z.string().min(1), value: z.string().min(1) }),
-  z.strictObject({ type: z.literal("click"), control: z.string().min(1) }),
-  z.strictObject({ type: z.literal("selectItem"), control: z.string().min(1), item: z.string().min(1) }),
-  // Without an item the menu is only opened and shown.
-  z.strictObject({ type: z.literal("contextMenu"), control: z.string().min(1), item: z.string().min(1).optional() }),
-  z.strictObject({ type: z.literal("answerMessageBox"), button: z.enum(messageBoxButtons) }),
-  z.strictObject({ type: z.literal("saveReload") }),
-  z.strictObject({ type: z.literal("hover"), control: z.string().min(1) }),
-  z.strictObject({ type: z.literal("openMenu"), control: z.string().min(1), item: z.string().min(1) }),
-  z.strictObject({ type: z.literal("invokeMenu"), control: z.string().min(1), item: z.string().min(1) }),
-]);
-export type ScenarioAction = z.infer<typeof ScenarioActionSchema>;
 
 /** One admitted scenario: what it runs, what its run proved and where it came from. */
 export const RegistryEntrySchema = z.strictObject({
@@ -29,7 +13,7 @@ export const RegistryEntrySchema = z.strictObject({
   case: z.string().min(1),
   /** The suite case whose fixture and mode it uses. */
   fixtureCase: z.string().min(1),
-  mode: z.enum(["build", "career"]),
+  mode: ModeSchema,
   scenario: z.string().regex(scenarioPattern),
   /** The fixture path relative to `parity/cases/`. */
   fixture: z.string().min(1),

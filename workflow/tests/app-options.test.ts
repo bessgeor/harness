@@ -18,6 +18,10 @@ test("the capture runner is told what it knew by heart before, value for value",
     "Software\\Chummer",
     "--app-registry-ignored",
     "mru,stickymru,omae",
+    "--saved-mode",
+    "character/created",
+    "--saved-modes",
+    "False=build,True=career",
   ]);
 });
 

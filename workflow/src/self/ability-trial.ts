@@ -15,7 +15,7 @@ export function writeTrialCases(path: string, trial: Trial, cases: readonly Plan
   const from = cases.find((item) => item.name === trial.case)!;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${JSON.stringify({
-    startupDelaySeconds: from.startupDelaySeconds, settleMilliseconds: from.settleMilliseconds, sequences: {}, buildActions: [], careerActions: [],
+    startupDelaySeconds: from.startupDelaySeconds, settleMilliseconds: from.settleMilliseconds, sequences: {}, modeActions: {},
     characters: [{ path: fixtureReference(dirname(path), from.fixturePath), mode: from.mode, scenario, actions: trial.actions }],
   }, null, 2)}\n`);
   return caseName(from.mode, from.fixturePath, scenario);

@@ -6,7 +6,6 @@ using Parity.Capture.Timing;
 using Parity.Capture.Ui;
 using Parity.Cases;
 using Parity.Tests.Fakes;
-using CharacterMode = Parity.Cases.CharacterMode;
 
 namespace Parity.Tests;
 
@@ -25,7 +24,7 @@ public sealed class InterruptedSideTests : IDisposable
         _layout = new RunLayout("test-run", Path.Combine(_root, "run"));
         string fixture = Path.Combine(_root, "test.chum");
         File.WriteAllText(fixture, "<character />");
-        _case = new ParityCase("build-test", "test.chum", fixture, CharacterMode.Build,
+        _case = new ParityCase("build-test", "test.chum", fixture, "build",
             [new CaptureAction("common"), new ClickAction("cmdSave"), new CaptureAction("after")]);
         _copies = new CharacterCopy(Path.Combine(_root, "canonical.chum"), Path.Combine(_root, "candidate.chum"));
         File.Copy(fixture, _copies.Canonical);

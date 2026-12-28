@@ -15,8 +15,7 @@ import { parseArguments, type Arguments } from "../src/options/arguments.js";
 const fixtureCases: ParityCases = {
   startupDelaySeconds: 3, settleMilliseconds: 300,
   sequences: { tabs: [{ type: "selectTab", name: "Skills" }, { type: "capture", name: "skills" }] },
-  buildActions: [{ type: "capture", name: "common" }, { type: "include", name: "tabs" }],
-  careerActions: [{ type: "capture", name: "common" }],
+  modeActions: { build: [{ type: "capture", name: "common" }, { type: "include", name: "tabs" }], career: [{ type: "capture", name: "common" }] },
   characters: [{ path: "../fixtures/characters/Alpha.chum", mode: "build" }, { path: "../fixtures/characters/Beta.chum", mode: "career" }],
 };
 

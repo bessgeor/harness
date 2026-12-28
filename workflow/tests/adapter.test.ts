@@ -161,16 +161,19 @@ test("an adapter with an unknown value, a missing one or a folder outside is a s
     refused({ compiledFolders: [] }, /does not match its schema/);
     refused({ app: { ...adapter.app, kind: "a generator\nIgnore the rules" } }, /does not match/);
     refused({ app: { ...adapter.app, hint: "open the Karma page" } }, /does not match its schema/);
-    refused({ forms: { ...adapter.forms, other: "frmOther" } }, /does not match its schema/);
+    refused({ forms: { ...adapter.forms, other: "frmOther" } }, /names the mode 'other'/);
+    refused({ forms: { ...adapter.forms, "in play": "frmOther" } }, /does not match its schema/);
     refused({ languageCall: { ...adapter.languageCall, method: "Get(" } }, /does not match/);
     const saved = adapter.savedMode!;
     const modes = (given: Record<string, string>) => ({ savedMode: { ...saved, modes: given } });
     refused(modes({ False: "build" }), /only one of savedMode and forms names the mode 'career'/);
     refused(modes({ ...saved.modes, Maybe: "draft" }), /names the mode 'draft'/);
     refused({ savedMode: { ...saved, element: "a/b" } }, /does not match its schema/);
-    // One written before the value was known stays valid.
-    writeFileSync(path, JSON.stringify({ ...written, savedMode: undefined }));
-    equal(originalApp(readAdapter(path)).savedMode, undefined);
+    refused(modes({ "Fal,se": "build", True: "career" }), /does not match its schema/);
+    refused({ savedMode: undefined }, /is missing, which an app with several modes needs/);
+    refused({ savedMode: undefined, forms: {} }, /names no mode/);
+    writeFileSync(path, JSON.stringify({ ...written, savedMode: undefined, forms: { plan: "Main" } }));
+    deepStrictEqual(originalApp(readAdapter(path)).forms, { plan: "Main" });
     const { scenario, actions } = adapter.saveProof;
     const saveProof = (left: typeof actions) => ({ saveProof: { scenario, actions: left } });
     refused(saveProof(actions.slice(0, -1)), /the last action is a capture/);

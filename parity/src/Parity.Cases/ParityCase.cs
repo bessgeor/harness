@@ -5,7 +5,7 @@ public sealed record ParityCase(
     string Name,
     string CharacterFile,
     string CharacterPath,
-    CharacterMode Mode,
+    string Mode,
     IReadOnlyList<ParityAction> Actions)
 {
     /// <summary>

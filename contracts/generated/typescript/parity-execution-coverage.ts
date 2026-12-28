@@ -1,12 +1,5 @@
 import * as z from "zod";
 
-
-export const ModeSchema = z.enum([
-    "build",
-    "career",
-]);
-export type Mode = z.infer<typeof ModeSchema>;
-
 // The capture action's outcome, as in the summary; missing when no record has the action.
 
 export const OutcomeSchema = z.enum([
@@ -111,7 +104,7 @@ export type SideCoverage = z.infer<typeof SideCoverageSchema>;
 export const CaseCoverageSchema = z.object({
     "case": z.string(),
     "characterFile": z.string(),
-    "mode": ModeSchema,
+    "mode": z.string(),
     "plannedActions": z.number(),
     "plannedCaptures": z.array(z.string()),
     "sides": z.array(SideCoverageSchema),

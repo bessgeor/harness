@@ -105,7 +105,7 @@ public sealed class VisualResultTests : IDisposable
         new VisualResultBuilder(_comparer).Build(parityCase, canonical, candidate, threshold, path => $"rel/{Path.GetFileName(path)}");
 
     private static ParityCase Case(params string[] captures) =>
-        new("build-test", "test.chum", "test.chum", CharacterMode.Build, captures.Select(name => (ParityAction)new CaptureAction(name)).ToList());
+        new("build-test", "test.chum", "test.chum", "build", captures.Select(name => (ParityAction)new CaptureAction(name)).ToList());
 
     /// <summary>A side whose listed captures were performed; any other capture has <paramref name="outcome"/>.</summary>
     private static SideRun Side(string side, params (string Name, string Path)[] captures) => Side(side, OutcomeKind.Performed, captures);

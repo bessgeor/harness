@@ -74,7 +74,7 @@ internal sealed class CaptureRun(
 
             original = options.Original();
             registry = options.Registry();
-            suite = loader.Load(options.Resolve(options.CaseFile));
+            suite = loader.Load(options.Resolve(options.CaseFile), options.SavedMode);
             cases = SelectCases(suite, options.Cases);
             captureFilter = SelectCaptures(cases, options.Captures);
             sourceHashBefore = guard.Verify(original.Executable, original.Sha256, "canonical executable");

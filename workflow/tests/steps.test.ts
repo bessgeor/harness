@@ -286,7 +286,7 @@ test("a capture recorded from the fixture case file is reused for the same case 
   writeFileSync(join(root, "parity", "fixtures", "characters", "Alpha.chum"), "fixture");
   mkdirSync(join(root, "parity", "cases"), { recursive: true });
   writeFileSync(fixtureCaseFile(root), JSON.stringify({
-    startupDelaySeconds: 3, settleMilliseconds: 300, sequences: {}, buildActions: [{ type: "capture", name: "common" }], careerActions: [],
+    startupDelaySeconds: 3, settleMilliseconds: 300, sequences: {}, modeActions: { build: [{ type: "capture", name: "common" }], career: [] },
     characters: [{ path: "../fixtures/characters/Alpha.chum", mode: "build" }],
   }));
   const fixtureOptions = { ...options, caseFile: fixtureCaseFile(root) };
