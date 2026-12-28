@@ -36,6 +36,7 @@ import { WideningService, type WideningDependencies } from "../src/widening/wide
 import { LoopService } from "../src/loop/loop-service.js";
 import { recordThreadPause } from "../src/loop/thread-pauses.js";
 import type { PauseGate } from "../src/loop/loop-control.js";
+import { readBlocks } from "../src/blocks/block-lists.js";
 import { harnessRoot } from "../src/harness-root.js";
 import { projectRoot } from "../src/project-root.js";
 import { fixesRootOf, openSpecArchiver, processOpenSpecCli, type FixChangeArchiver } from "../src/fixes/fix-archiver.js";
@@ -338,7 +339,7 @@ export function diagnosisHarness(options: HarnessOptions) {
     })(input, jobs),
     repositoryRoot: sourceRepository, threadFolder: (threadId) => join(root, "threads", threadId), host: goalHost, capturedApp: join(root, "candidate"),
     coverage: options.goal?.coverage ?? new CoverageService({ host: goalHost, folder: join(root, "coverage"), readGoal: (name) => readCoverageGoal(sourceRepository, name), allCases: () => allCases, now: () => new Date("2026-10-01T13:30:00Z"), log }),
-    reviewRules: () => fixtureRules, guarded: () => options.goal?.guarded ?? [], brokenWays: options.goal?.brokenWays ?? (() => []), agents: () => agents, worktrees, git: branchGit, sourceGit: processGit(sourceRepository), quota, widening, allCases: () => allCases,
+    reviewRules: () => fixtureRules, blocks: () => readBlocks(harnessRoot, sourceRepository), guarded: () => options.goal?.guarded ?? [], brokenWays: options.goal?.brokenWays ?? (() => []), agents: () => agents, worktrees, git: branchGit, sourceGit: processGit(sourceRepository), quota, widening, allCases: () => allCases,
     createScratchFolder: options.createScratchFolder ?? createScratchFolder, now: () => new Date("2026-10-01T13:30:00Z"), log,
   });
   const graph = buildWorkflowGraph(steps, diagnosis, repair, widening, loop, noDiscovery, goal ?? noGoal).compile({ checkpointer, store });

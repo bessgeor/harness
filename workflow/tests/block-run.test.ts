@@ -8,6 +8,7 @@ import { after, test } from "node:test";
 import type { ProgramBlock } from "../src/blocks/block-lists.js";
 import { runBlock, type BlockWork, type RunBlockOptions } from "../src/blocks/run-block.js";
 import { SetupError } from "../src/host/setup-error.js";
+import { blockHead } from "./block-fixtures.js";
 
 const work = mkdtempSync(join(tmpdir(), "block-run-"));
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
@@ -19,20 +20,12 @@ const task: BlockWork = {
   goal: { name: "parser", sentences: ["The parser stands alone."] },
 };
 
-const head = [
-  'import { readFileSync, writeFileSync } from "node:fs";',
-  "const [request, answer] = process.argv.slice(-2);",
-  'const asked = JSON.parse(readFileSync(request, "utf8"));',
-  "const say = (rest) => writeFileSync(answer, JSON.stringify(",
-  '  { schemaVersion: 1, outcome: "passed", findings: [], proof: [], ...rest }));',
-].join("\n");
-
 let count = 0;
 /** Runs a program with this text as a block, in a folder whose name is not plain ASCII. */
 function run(text: string, change: Partial<ProgramBlock> = {}, options: RunBlockOptions = {}) {
   const folder = join(work, `блок ${++count}`);
   mkdirSync(folder);
-  writeFileSync(join(folder, "block.mjs"), `${head}\n${text}\n`);
+  writeFileSync(join(folder, "block.mjs"), `${blockHead}\n${text}\n`);
   const block: ProgramBlock = {
     home: "project", folder, name: "check", does: "Checks.", places: ["check-task"],
     command: ["node", "block.mjs"], files: ["block.mjs"], minutes: 1, ...change,

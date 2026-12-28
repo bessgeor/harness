@@ -50,15 +50,30 @@ export type ProgramBlock = Readonly<z.infer<typeof ProgramBlockSchema>> & {
 
 export type Block = CoreBlock | ProgramBlock;
 
-/** The core's list. The review is kept: nothing a project brings can stand in for it. */
+const kept = (name: string, place: BlockPlace): CoreBlock => ({
+  home: "core", name, places: [place], isKept: true,
+});
+
+/**
+ * The core's list: what every goal has at each of its places. All are kept: nothing a project
+ * brings can stand in for the review, the checks or the proof.
+ */
 export const coreBlocks: readonly CoreBlock[] = [
-  { home: "core", name: "develop-review", places: ["build-task"], isKept: true },
+  /** A developer writes the change and another agent reviews it. */
+  kept("develop-review", "build-task"),
+  /** The rules for a change, the build, the goal's measure, the met goals and the quick tests. */
+  kept("step-checks", "check-task"),
+  /** The tests with windows, the saved characters and the comparison with the original. */
+  kept("whole-checks", "close-wave"),
+  /** The measure shows nothing left, and an audit finds nothing behind it. */
+  kept("goal-audit", "finish"),
 ];
 
 export const packFolder = (harness: string, pack: string) =>
   join(harness, "workflow", "packs", pack);
 
-/** Beside the adapter. */
+/** The folder of a project's own blocks, beside its adapter. */
+export const blocksFolder = "workflow/blocks/";
 export const projectBlocksFolder = (project: string) => join(project, "workflow", "blocks");
 
 type BlockList = z.infer<typeof BlockListSchema>;
@@ -151,7 +166,7 @@ export function projectBlockFiles(harness: string, project: string) {
     (block): block is ProgramBlock => block.home === "project",
   );
   const filesOf = (blocks: readonly ProgramBlock[]) =>
-    new Set(blocks.flatMap(({ files }) => files.map((file) => `workflow/blocks/${file}`)));
+    new Set(blocks.flatMap(({ files }) => files.map((file) => `${blocksFolder}${file}`)));
   const judging = filesOf(own.filter(isJudging));
   return { judging: [...judging], others: [...filesOf(own)].filter((file) => !judging.has(file)) };
 }

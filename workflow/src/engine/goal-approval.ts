@@ -1,7 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { readBlocks } from "../blocks/block-lists.js";
+import { goalPrograms } from "../blocks/goal-blocks.js";
 import { GoalFileSchema, readGoalFile } from "../goal/goal-file.js";
+import { harnessRoot } from "../harness-root.js";
 import { SetupError } from "../host/setup-error.js";
 import { sha256Text } from "../steps/fingerprint.js";
 import { readDocument } from "../steps/read-document.js";
@@ -53,6 +56,7 @@ const decisionsPath = "research/SYNTHESIS.md";
 /** The goal as a person has to see it now. */
 function shownGoal({ repositoryRoot, project, name }: GoalPlace): PersonRequest {
   const goal = readGoalFile(repositoryRoot, name, GoalFileSchema);
+  if (goal.step === "develop") goalPrograms(goal, () => readBlocks(harnessRoot, repositoryRoot));
   // A checkout may change line ends, and that is no change of the goal.
   const read = (path: string) => {
     const file = join(project, engineRecords, path);

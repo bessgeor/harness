@@ -1,6 +1,6 @@
 import { deepStrictEqual, equal, match, ok, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { processBranchGit } from "../src/git/branch-git.js";
@@ -20,6 +20,7 @@ import type { GoalDocument } from "../src/goal/goal-report.js";
 import type { GoalOutcome } from "../src/loop/outcome.js";
 import type { GoalOptions } from "../src/options/run-options.js";
 import { sha256Text } from "../src/steps/fingerprint.js";
+import { addBlock, blockHead, refusing } from "./block-fixtures.js";
 import { repository, scratch } from "./diagnosis-fixtures.js";
 import {
   diagnosisHarness,
@@ -57,6 +58,8 @@ type Scenario = {
   /** The goals that were met before. */
   readonly guarded?: readonly SourceGoal[];
   readonly brokenWays?: GoalDependencies["brokenWays"];
+  /** Adds the project's own blocks. */
+  readonly blocks?: (project: string) => void;
   /** The coverage goal the goal waits for, and whether the cases meet it. */
   readonly coverage?: { readonly goal: CoverageGoal; readonly outcome: CoverageOutcome };
   /** The met coverage goal, and why the build is not like the original, or null when it is. */
@@ -69,6 +72,7 @@ type Scenario = {
  */
 function goalHarness(scenario: Scenario = {}) {
   const sources = repository();
+  scenario.blocks?.(sources);
   git(sources, "add", "-A");
   git(sources, "commit", "-q", "-m", "clean");
   const agents = new FakeAgents(goalReply(scenario.replies));
@@ -676,6 +680,99 @@ test("a step whose source has something that no stored case reaches goes back wi
   deepStrictEqual([run.goal().steps[0]!.outcome, run.goal().steps[0]!.rounds], ["promoted", 2]);
   const [, second] = run.agents.calls.filter((call) => call.kind === "goal-dev");
   match(second!.prompt, /breaks it: frmMain\.cmdNew/);
+});
+
+const manager = "Core/XmlManager.cs";
+/** Writes these words into the changed file, one for each round of the developer. */
+const saying = (...words: string[]): GoalReplies => ({
+  "goal-dev": (call, attempt) => {
+    const text = `class Manager { /* netstandard */ }\r\n// ${words[attempt - 1]}\r\n`;
+    return changed({ [manager]: text })(call);
+  },
+});
+
+test("the project's own blocks check a step and send it back, and nothing they write gets in", async () => {
+  const run = goalHarness({
+    blocks: (project) => {
+      const littering = `
+        writeFileSync(asked.folders.work + "/Core/Litter.cs", "class Litter { }");
+        writeFileSync(asked.folders.proof + "/seen.txt", "seen");`;
+      const showing = 'say({ ...JSON.parse(readFileSync(answer, "utf8")), proof: ["seen.txt"] });';
+      const words = [littering, refusing(manager, "early"), showing].join("\n");
+      addBlock(project, "words", "check-task", words);
+      addBlock(project, "whole", "close-wave", refusing(manager, "late"));
+    },
+    options: {
+      file: {
+        ...fixtureGoal,
+        blocks: { "check-task": ["step-checks", "words"], "close-wave": ["whole", "whole-checks"] },
+      },
+      steps: 2,
+    },
+    replies: saying("early", "late", "good"),
+  });
+  equal(await run.start(), 1, run.lines.join("\n"));
+  equal(run.goal().status, "met");
+  const [step] = run.goal().steps;
+  deepStrictEqual([step!.outcome, step!.rounds], ["promoted", 3]);
+
+  const [, second, third] = run.agents.calls.filter((call) => call.kind === "goal-dev");
+  const said = (word: string) => new RegExp(`Core/XmlManager\\.cs:2: It says ${word}\\.`);
+  match(second!.prompt, /DID NOT PASS: block /);
+  match(second!.prompt, said("early"));
+  match(second!.prompt, /goal-1-blocks\S*check-task-words-1\S*proof/);
+  match(third!.prompt, said("late"));
+  // A change that a check refused is not reviewed, and one that a block refused opens no window.
+  equal(run.kinds().filter((kind) => kind === "goal-review").length, 2);
+  equal(run.goalHost!.tests.filter((item) => item.desktop).length, 2, "the baseline and the last");
+
+  const runs = join(run.root, "threads", run.threadId(), "goal", "goal-1-blocks");
+  deepStrictEqual(readdirSync(runs).sort(), [
+    "check-task-words-1",
+    "check-task-words-2",
+    "check-task-words-3",
+    "close-wave-whole-1",
+    "close-wave-whole-2",
+  ]);
+  const asked = JSON.parse(readFileSync(join(runs, "close-wave-whole-1", "request.json"), "utf8"));
+  deepStrictEqual(asked.task, { id: "goal-1", title: "Load the model outside of it" });
+  deepStrictEqual(asked.goal, { name: "plain-model", sentences: ["The model has no XML."] });
+  deepStrictEqual(asked.input.changedFiles, [manager]);
+  equal(git(run.sources, "ls-tree", "-r", "--name-only", "HEAD").includes("Litter"), false);
+});
+
+test("a goal is not met while a block for its end finds something, and no audit is asked", async () => {
+  const scenario = {
+    blocks: (project: string) =>
+      addBlock(project, "end", "finish", refusing(manager, "unfinished")),
+    options: { file: { ...fixtureGoal, blocks: { finish: ["goal-audit", "end"] } }, steps: 1 },
+  };
+  const run = goalHarness({ ...scenario, replies: saying("unfinished") });
+  equal(await run.start(), 1, run.lines.join("\n"));
+  const { status, audit } = run.goal();
+  deepStrictEqual([status, audit], ["unmet", ["end: Core/XmlManager.cs:2: It says unfinished."]]);
+  equal(run.kinds().includes("goal-audit"), false);
+
+  const done = goalHarness({ ...scenario, replies: saying("finished") });
+  equal(await done.start(), 1, done.lines.join("\n"));
+  equal(done.goal().status, "met");
+  equal(done.kinds().at(-1), "goal-audit");
+});
+
+test("a block that breaks stops the thread, which goes on once it is repaired", async () => {
+  const run = goalHarness({
+    blocks: (project) => addBlock(project, "frail", "check-task", "process.exit(4);"),
+    options: {
+      file: { ...fixtureGoal, blocks: { "check-task": ["step-checks", "frail"] } },
+      steps: 2,
+    },
+  });
+  equal(await run.start(), 3);
+  match(run.lines.join("\n"), /The block 'frail' ended with status 4/);
+  equal(run.kinds().includes("goal-review"), false);
+  writeFileSync(join(run.sources, "workflow", "blocks", "frail.mjs"), `${blockHead}\nsay({});\n`);
+  equal(await run.resume(run.threadId()), 1, run.lines.join("\n"));
+  deepStrictEqual([run.goal().status, run.goal().steps[0]!.rounds], ["met", 1]);
 });
 
 test("a goal of discoveries is met when the cases cover all of it, and takes no step", async () => {
