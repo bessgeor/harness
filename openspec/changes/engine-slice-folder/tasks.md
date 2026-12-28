@@ -1,6 +1,6 @@
 # Tasks
 
-- [ ] 1. Open a slice from an accepted commit with the goal's decisions (evidence: test)
-- [ ] 2. Describe it in AGENTS.md
-- [ ] 3. Write `verification.md`
-- [ ] 4. Archive the change
+- [x] 1. Open a slice from an accepted commit with the goal's decisions (evidence: test)
+- [x] 2. Describe it in AGENTS.md
+- [x] 3. Write `verification.md`
+- [x] 4. Archive the change
