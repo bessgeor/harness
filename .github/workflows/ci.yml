@@ -1,6 +1,7 @@
 # "plan" decides from the changed files what runs, the jobs after it run side by side, and "gate" is the one check a
-# merge needs. The harness's jobs run without the project's files, on a small project made for its tests. The project's jobs
-# have two folders side by side: the project, and the harness at the commit HARNESS_COMMIT. Nothing here has a secret or can write to the repository, and every job runs on GitHub's machines.
+# merge needs. The jobs run without any app, on a small project made for the harness's tests; only "lines" and
+# "chummer" fetch Chummer's newest commit, to compare its code with the harness's and to run the tests that need it.
+# Nothing here has a secret or can write to the repository, and every job runs on GitHub's machines.
 # The parity capture needs an interactive desktop and runs only on a developer machine.
 name: CI
 
@@ -9,7 +10,7 @@ on:
     # The label skip-ci (below) and a changed base branch take effect without a new push.
     types: [opened, synchronize, reopened, labeled, unlabeled, edited]
   push:
-    branches: [master]
+    branches: [main]
   schedule:
     - cron: "17 3 * * 1,4" # everything, which also keeps the caches from expiring
   workflow_dispatch:
@@ -18,18 +19,15 @@ permissions:
   contents: read
 
 concurrency:
-  # A newer push cancels the older run of the same pull request, or of master. Scheduled and manual runs, a re-run
-  # on master, a label that means nothing to CI and an edited title or text get a group of their own and cancel nothing.
+  # A newer push cancels the older run of the same pull request, or of main. Scheduled and manual runs, a re-run
+  # on main, a label that means nothing to CI and an edited title or text get a group of their own and cancel nothing.
   group: ci-${{ github.event.pull_request.number || (github.event_name == 'push' && github.run_attempt == '1' && 'push') || github.run_id }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'skip-ci' && format('-label-{0}', github.run_id) || '' }}${{ github.event.action == 'edited' && !github.event.changes.base && format('-edit-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 env:
-  # While a pull request has this label, nothing is planned and gate passes once the changes say their origin. The push to master after the merge is planned
+  # While a pull request has this label, nothing is planned and gate passes once the changes say their origin. The push to main after the merge is planned
   # from the last passing commit, so it runs what was skipped.
   SKIP_CI: ${{ contains(github.event.pull_request.labels.*.name, 'skip-ci') }}
-  # The harness that the project's jobs fetch. As long as both sides are one repository it is the commit under test.
-  HARNESS_REPOSITORY: ${{ github.repository }}
-  HARNESS_COMMIT: ${{ github.sha }}
 
 defaults:
   run:
@@ -41,7 +39,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: read # to look up the last commit on master whose run passed
+      actions: read # to look up the last commit on main whose run passed
     outputs:
       plan: ${{ steps.skip.outputs.plan || steps.plan.outputs.plan }}
     steps:
@@ -95,7 +93,7 @@ jobs:
             node ci/plan.mjs --all > plan.json
           fi
           jq -r '"\(.testsPicked) of \(.testsTotal) workflow test files; type check \(.typecheck), contracts \(.contracts), specs \(.specs), tools \(.tools); app \(.app), app lines \(.lines), records \(.records)", (.why | to_entries[] | "  \(.key): \(.value)")' plan.json
-          echo "plan=$(jq -c 'del(.why)' plan.json)" >> "$GITHUB_OUTPUT"
+          echo "plan=$(jq -c 'del(.why) | .chummer = (.tools or .shards != [])' plan.json)" >> "$GITHUB_OUTPUT"
 
   typecheck:
     needs: plan
@@ -112,8 +110,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Leave out the project's files
-        run: node ci/one-side.mjs harness .
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run workflow:typecheck
       - run: node --import tsx ci/task-format.mjs # a planned task is one that GSD Path reads
@@ -131,8 +127,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Leave out the project's files
-        run: node ci/one-side.mjs harness .
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check generated contracts for drift
         run: npm run contracts:check
@@ -152,8 +146,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Leave out the project's files
-        run: node ci/one-side.mjs harness .
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run openspec:validate
 
@@ -179,8 +171,6 @@ jobs:
           path: ~/.nuget/packages
           key: nuget-tools-${{ hashFiles('**/*.csproj', '**/*.props') }}
           restore-keys: nuget-
-      - name: Leave out the project's files
-        run: node ci/one-side.mjs harness .
       - name: Build the parity tools
         run: dotnet build parity/Parity.slnx -c Release
       - name: Tests of the parity tools
@@ -206,8 +196,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Leave out the project's files
-        run: node ci/one-side.mjs harness .
       - run: npm ci --no-audit --no-fund
       - run: node ci/run-tests.mjs coverage $TESTS
         env:
@@ -220,93 +208,6 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # From here on the project's jobs.
-
-  app:
-    needs: plan
-    if: fromJSON(needs.plan.outputs.plan).app
-    runs-on: windows-2025
-    timeout-minutes: 20
-    env:
-      HARNESS_PROJECT: ${{ github.workspace }}/project
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: project
-          fetch-depth: 2 # with the commit the change is merged into
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ env.HARNESS_REPOSITORY }}
-          ref: ${{ env.HARNESS_COMMIT }}
-          path: harness
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: 10.0.x
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.nuget/packages
-          key: nuget-app-${{ hashFiles('**/*.csproj', '**/*.props') }}
-          restore-keys: nuget-
-      - name: Leave each folder its own side
-        run: node harness/ci/one-side.mjs project project && node harness/ci/one-side.mjs harness harness
-      - name: Build the app
-        run: node harness/parity/scripts/build-candidate.mjs --project project
-      - name: Build the parity tools
-        run: dotnet build harness/parity/Parity.slnx -c Release
-      - name: Install the workflow
-        if: hashFiles('project/workflow/goals/met/*.json') != ''
-        run: npm ci --ignore-scripts --no-audit --no-fund
-        working-directory: harness
-      - name: Every goal that was met still holds
-        if: hashFiles('project/workflow/goals/met/*.json') != ''
-        run: node --import tsx workflow/src/goal/check-guarded.ts ../project ../project/out/candidate/bin
-        working-directory: harness
-      - name: The parity tools read the original, its cases and its characters
-        run: dotnet test harness/parity/tests/Parity.Tests -c Release --no-build --filter "Side=project"
-      - name: Tests of the app
-        run: dotnet test tests/AppTests.slnx -c Release
-        working-directory: project
-      - name: The app's tests run no smaller share of its library
-        if: github.event_name == 'pull_request'
-        run: |
-          dotnet tool install coverlet.console --version 10.1.1 --tool-path "$RUNNER_TEMP/tools"
-          bash ../harness/ci/app-reach.sh "$RUNNER_TEMP/tools/coverlet" "$RUNNER_TEMP/app-reach"
-        working-directory: project
-
-  records: # the specs of the app and the record of its fixes
-    needs: plan
-    if: fromJSON(needs.plan.outputs.plan).records
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: project
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ env.HARNESS_REPOSITORY }}
-          ref: ${{ env.HARNESS_COMMIT }}
-          path: harness
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: harness/package-lock.json
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-        working-directory: harness
-      - run: ../../harness/node_modules/.bin/openspec validate --all --strict && ../../harness/node_modules/.bin/openspec validate --archived
-        working-directory: project/fixes
-      - name: The specs of both sides together
-        run: ../harness/node_modules/.bin/openspec validate --all --strict
-        working-directory: project
-
   lines: # the app is under the GPL and the harness is not
     needs: plan
     if: fromJSON(needs.plan.outputs.plan).lines
@@ -315,71 +216,26 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: project
+          path: harness
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: ${{ env.HARNESS_REPOSITORY }}
-          ref: ${{ env.HARNESS_COMMIT }}
-          path: harness
+          repository: bessgeor/ChummerGenSR4
+          path: project
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - name: Leave each folder its own side
-        run: node harness/ci/one-side.mjs project project && node harness/ci/one-side.mjs harness harness
       - name: No line of the app's code in the harness
         run: node harness/ci/app-lines.mjs project
-
-  project-tests: # the workflow tests that read the project
-    needs: plan
-    if: fromJSON(needs.plan.outputs.plan).projectShards[0] != null
-    name: project tests ${{ matrix.shard.name }}
-    runs-on: windows-2025
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON(needs.plan.outputs.plan).projectShards }}
-    env:
-      HARNESS_PROJECT: ${{ github.workspace }}/project
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: project
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ env.HARNESS_REPOSITORY }}
-          ref: ${{ env.HARNESS_COMMIT }}
-          path: harness
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: harness/package-lock.json
-      - name: Leave each folder its own side
-        run: node harness/ci/one-side.mjs project project && node harness/ci/one-side.mjs harness harness
-      - run: npm ci --no-audit --no-fund
-        working-directory: harness
-      - run: node ci/run-tests.mjs coverage $TESTS
-        working-directory: harness
-        env:
-          TESTS: ${{ join(matrix.shard.tests, ' ') }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: coverage-project-${{ matrix.shard.name }}
-          path: harness/coverage
-          retention-days: 7
-          if-no-files-found: ignore
 
   proposal: # a change the parity loop proposes to the code that judges it; see "Loop driver" in AGENTS.md
     needs: plan
     if: startsWith(github.head_ref, 'loop-proposal/')
     runs-on: windows-2025
     timeout-minutes: 30
+    env:
+      HARNESS_PROJECT: ${{ github.workspace }}/workflow/tests/sample-project
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -422,8 +278,60 @@ jobs:
           DEFAULT: ${{ github.event.repository.default_branch }}
         run: node ci/change-origin.mjs --head "$HEAD" --known "origin/$BASE" --known "origin/$DEFAULT"
 
+  chummer: # the checks that need the app, against the newest Chummer; a change of both sides goes to Chummer first
+    needs: plan
+    if: fromJSON(needs.plan.outputs.plan).chummer
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      HARNESS_PROJECT: ${{ github.workspace }}/project
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: harness
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: bessgeor/ChummerGenSR4
+          path: project
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-app-${{ hashFiles('**/*.csproj', '**/*.props') }}
+          restore-keys: nuget-
+      - name: Leave out a harness that Chummer still holds
+        if: hashFiles('project/ci/ownership.json') != ''
+        run: node project/ci/one-side.mjs project project
+      - name: Build the app
+        run: node harness/parity/scripts/build-candidate.mjs --project project
+      - name: Build the parity tools
+        run: dotnet build harness/parity/Parity.slnx -c Release
+      - name: Install the workflow
+        run: npm ci --no-audit --no-fund
+        working-directory: harness
+      - name: The workflow's tests that read the project
+        run: |
+          set -euo pipefail
+          tests=$(node ci/plan.mjs --all --project ../project | jq -r '[.projectShards[].tests[]] | join(" ")' | tr -d '\r')
+          test -n "$tests"
+          node ci/run-tests.mjs coverage $tests
+        working-directory: harness
+      - name: Every goal that was met still holds
+        if: hashFiles('project/workflow/goals/met/*.json') != ''
+        run: node --import tsx workflow/src/goal/check-guarded.ts ../project ../project/out/candidate/bin
+        working-directory: harness
+      - name: The parity tools read the original, its cases and its characters
+        run: dotnet test harness/parity/tests/Parity.Tests -c Release --no-build --filter "Side=project"
+
   gate: # also reports the coverage, so that the report needs no machine of its own
-    needs: [plan, typecheck, contracts, specs, tools, workflow, app, records, lines, project-tests, proposal, origin]
+    needs: [plan, typecheck, contracts, specs, tools, workflow, lines, proposal, origin, chummer]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -443,7 +351,7 @@ jobs:
           key: coverage-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: coverage-
       - name: Coverage of this run
-        if: (needs.workflow.result != 'skipped' || needs.project-tests.result != 'skipped') && needs.plan.result == 'success'
+        if: needs.workflow.result != 'skipped' && needs.plan.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: coverage-*
@@ -462,7 +370,7 @@ jobs:
           node ci/coverage.mjs coverage --changed changed.txt | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Keep the coverage for later runs
         continue-on-error: true
-        if: (needs.workflow.result != 'skipped' || needs.project-tests.result != 'skipped') && needs.plan.result == 'success'
+        if: needs.workflow.result != 'skipped' && needs.plan.result == 'success'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: coverage
