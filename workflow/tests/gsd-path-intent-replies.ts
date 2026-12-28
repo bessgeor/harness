@@ -149,6 +149,12 @@ export function guardsFor(
 }
 export const looksForGuards = ({ prompt }: JobCall) => prompt.includes("PROMPT_VERSION=guards-");
 
+/** The questions that a research job is given. */
+export const askedOf = ({ prompt }: JobCall) => {
+  const [, asked] = /^Your questions, word for word:\n((?:- .+\n?)+)/m.exec(prompt)!;
+  return [...asked!.matchAll(/^- (.+)$/gm)].map(([, text]) => text!);
+};
+
 /** The jobs that take a goal from its text to its decisions. */
 export const intentReplies: GoalReplies = {
   "goal-inspect": (call) =>
@@ -161,7 +167,7 @@ export const intentReplies: GoalReplies = {
       : leaves(call, { [intentFile]: intent }, wrote([...usualResearch, ["stack", "pitfalls"]])),
   "goal-research": (call) => {
     const dimension = /one dimension for this goal: (\w+)/.exec(call.prompt)![1]!;
-    const questions = [...call.prompt.matchAll(/^- \[RESEARCH\] (.+)$/gm)].map(([, text]) => text!);
+    const questions = askedOf(call);
     return leaves(call, { [evidence(dimension)]: found(dimension, questions) });
   },
   "goal-decide": (call) =>

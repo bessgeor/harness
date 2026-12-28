@@ -16,8 +16,10 @@ import {
   audit,
   auditFile,
   decisionsFile,
+  askedOf,
   decided,
   evidence,
+  found,
   intent,
   intentFile,
   intentReplies,
@@ -166,6 +168,29 @@ test("what a gate refuses is done again, and only that", async () => {
     true,
   );
   match(run.calls[8]!.prompt, /this goal: pitfalls/);
+});
+
+test("every fault of the research goes back at once, and what the harness knows it writes", async () => {
+  const run = await goal({
+    "goal-research": (call) => {
+      const dimension = /this goal: (\w+)/.exec(call.prompt)![1]!;
+      const text = found(dimension, askedOf(call));
+      if (call.prompt.includes("sent back")) return leaves(call, { [evidence(dimension)]: text });
+      // Copied with the tag that the questions have in the intent, as real models did.
+      const tagged = text
+        .replace("Questions assigned: ", "Questions assigned: [RESEARCH] ")
+        .replaceAll(/^- (?=.+ → )/gm, "- [RESEARCH] ");
+      const unsure = tagged.replace("**: high", "**: high, as two sources say so");
+      return leaves(call, { [evidence(dimension)]: dimension === "similar" ? tagged : unsure });
+    },
+  });
+  equal((await run.define()).reason, null);
+  const research = run.calls.filter(({ prompt }) => prompt.includes("Research one dimension"));
+  const names = research.map(({ prompt }) => /this goal: (\w+)/.exec(prompt)![1]);
+  // The stack and the pitfalls once more, both in the second try.
+  deepEqual(names.slice(3).sort(), ["pitfalls", "stack"]);
+  match(research[3]!.prompt, /evidence-pitfalls\.md finding has invalid Confidence/);
+  match(research[3]!.prompt, /evidence-stack\.md finding has invalid Confidence/);
 });
 
 test("an intent that stays wrong ends the work, as does an answered question asked again", async () => {
