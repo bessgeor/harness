@@ -7,13 +7,14 @@ import { after, test } from "node:test";
 import {
   checkedPackage, gsdPathEnvironment, gsdPathVersion, openGsdPath,
 } from "../src/engine/gsd-path.js";
+import { proofProgram } from "../src/engine/proofs.js";
 import { harnessRoot } from "../src/harness-root.js";
 import { SetupError } from "../src/host/setup-error.js";
 import { outsideScope } from "../src/self/self-scope.js";
 
 const work = mkdtempSync(join(tmpdir(), "gsd-path-"));
 after(() => rmSync(work, { recursive: true, force: true }));
-const folders = { home: join(work, "home"), worktrees: join(work, "worktrees") };
+const folders = { home: join(work, "home"), worktrees: join(work, "worktrees"), proofs: join(work, "proofs") };
 const python = process.platform === "win32" ? "python" : "python3";
 
 /** A small git repository on the branch GSD Path expects. */
@@ -83,7 +84,7 @@ test("a script sees no key, no outside review and no home of the user", () => {
   deepEqual(Object.fromEntries(shown), {
     Path: "programs", GSD_PATH_BASH: "bash", HOME: folders.home, USERPROFILE: folders.home,
     GSD_PATH_WORKTREE_ROOT: folders.worktrees, GIT_CONFIG_GLOBAL: join("user", ".gitconfig"),
-    PYTHONUTF8: "1",
+    PYTHONUTF8: "1", HARNESS_CHECK: proofProgram(folders.proofs),
   });
   const own = gsdPathEnvironment({ GIT_CONFIG_GLOBAL: "mine" }, folders, "user");
   equal(own["GIT_CONFIG_GLOBAL"], "mine");
