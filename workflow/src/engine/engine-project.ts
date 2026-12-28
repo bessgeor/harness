@@ -7,6 +7,7 @@ import { readRecords, writeRecord } from "./engine-records.js";
 import type { GsdPath } from "./gsd-path.js";
 import { PhaseDriver } from "./phase-driver.js";
 import { engineRecords } from "./proofs.js";
+import { askedIntent } from "./research-handoff.js";
 
 export type ProjectDependencies = {
   readonly engine: Pick<GsdPath, "run" | "variables" | "skill">;
@@ -15,6 +16,8 @@ export type ProjectDependencies = {
   readonly worktrees: Worktrees;
 };
 
+const intentFile = `${engineRecords}/intent/INTENT.md`;
+const handoffFile = `${engineRecords}/research/RESEARCH.md`;
 const stateFile = (project: string) => join(project, engineRecords, "STATE.md");
 
 /** Whether GSD Path's records are there and tied to their branch, which ends their start. */
@@ -130,14 +133,19 @@ export async function openSlice(
   const decided = await new PhaseDriver(engine, goal).state(signal);
   if (decided.phase !== "decide" || decided.status !== "done" || decided.milestone === null)
     throw new SetupError(`The goal in ${goal} has no decisions yet, so no slice of it can start.`);
-  for (const [path, text] of Object.entries(readRecords(goal)))
+  const records = readRecords(goal);
+  const intent = records[intentFile]!;
+  for (const [path, text] of Object.entries(records))
     if (/^\.project\/(?:intent|research)\//.test(path))
       writeRecord(
         folder,
         path,
         text.replace(/^Repo root: .*$/m, () => `Repo root: ${folder}`),
       );
+  // Deciding took answered questions out of the intent, and the check of the research wants them.
+  writeRecord(folder, intentFile, askedIntent(intent, records[handoffFile]!));
   for (const [event, next, state] of passed.slice(at + 1)) {
+    if (next === "decide" && state === "done") writeRecord(folder, intentFile, intent);
     const names = event === "milestone intent approved" ? { milestone: decided.milestone } : {};
     await driver.move(event, next, state, signal, names);
   }

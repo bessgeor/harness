@@ -4,7 +4,7 @@ Tested on Linux, Node 22, git 2.43 and Python 3, with the real GSD Path 1.7.1. T
 model ran.
 
 - **The start** (`gsd-path-new-project.test.ts`): a slice starts from a commit that origin does not have, with the goal's
-  intent unchanged, at the end of Decide. GSD Path approves a plan in it. Opened again it keeps that plan, and the goal's
+  intent unchanged, at the end of Decide, also when research answered a question that the decisions took out. GSD Path approves a plan in it. Opened again it keeps that plan, and the goal's
   folder stays where it was.
 - **An interruption** (same file): a slice that was opened before the goal had its decisions is refused, and goes on once
   they are there.

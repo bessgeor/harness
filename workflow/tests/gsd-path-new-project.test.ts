@@ -8,7 +8,9 @@ import { openGsdPath } from "../src/engine/gsd-path.js";
 import { PhaseDriver } from "../src/engine/phase-driver.js";
 import { processBranchGit } from "../src/git/branch-git.js";
 import { Worktrees } from "../src/git/worktrees.js";
+import { researchHandoff } from "../src/engine/research-handoff.js";
 import { scratch } from "./diagnosis-fixtures.js";
+import { evidence, found, open } from "./gsd-path-intent-replies.js";
 import { decidedFiles, planFiles } from "./gsd-path-project.js";
 
 const signal = new AbortController().signal;
@@ -120,7 +122,10 @@ const lay = (project: string, files: Readonly<Record<string, string>>) => {
 test("a slice starts from the accepted source with the goal's decisions, ready to be planned", async () => {
   const run = await repository();
   await run.open();
-  lay(run.project, decidedFiles);
+  // The decisions took the question that research answered out of the intent.
+  const handoff = { ".project/research/RESEARCH.md": researchHandoff([open], [["stack"]]) };
+  const answered = found("stack").replace("Repo root: /copy", `Repo root: ${run.project}`);
+  lay(run.project, { ...decidedFiles, ...handoff, [evidence("stack")]: answered });
   // What was accepted so far is not published yet.
   run.commit("Accepted.cs");
   const accepted = run.git("rev-parse", "HEAD");

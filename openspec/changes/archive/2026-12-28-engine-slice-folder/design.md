@@ -8,3 +8,6 @@
   again. No state is written by hand.
 - **The start.** GSD Path ties a branch only to the newest commit of the default branch. The harness starts there and then
   sets the new branch, which has no work yet, to the accepted commit. A start that was interrupted does this again.
+- **Answered questions.** Deciding takes a question that research answered out of the intent, and GSD Path's check of the
+  research wants it there. The slice passes that check with the question put back, and gets the decided intent before the
+  check of the decisions.
