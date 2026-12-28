@@ -53,6 +53,7 @@ import { workflowPaths } from "./paths.js";
 import { hostAttemptBuild, hostNarrowCheck } from "./repair/attempt-host.js";
 import { RepairService } from "./repair/repair-service.js";
 import { CaptureStep, readEnvironmentFingerprint } from "./steps/capture-step.js";
+import { pooledPictures } from "./steps/pooled-pictures.js";
 import { CompareStep, reportPath } from "./steps/compare-step.js";
 import { readCaseDetails } from "./steps/case-details.js";
 import { readDocument } from "./steps/read-document.js";
@@ -99,7 +100,7 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
   const goalHost = new ProcessGoalHost(paths, host, hostAttemptBuild(paths, host), levelCapture, stopAppsUnder, elsewhere);
   const steps = new HostSteps(paths, host,
     new CaptureStep({ paths, host, store: stepStore, log, now, createScratchFolder, changedInputs }),
-    new CompareStep({ paths, host, store: stepStore, log, now, changedInputs }), stepStore, now, createScratchFolder, goalHost);
+    new CompareStep({ paths, compare: pooledPictures(paths, host), store: stepStore, log, now, changedInputs }), stepStore, now, createScratchFolder, goalHost);
 
   // Diagnosis and repair share the model pools and the count of quota waits.
   const agents = agentRunners(process.env, memory, modelSlots(process.env));

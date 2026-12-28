@@ -1,5 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { picturesBlockSha256 } from "../blocks/compare-pictures.js";
 import { SetupError } from "../host/setup-error.js";
 import type { RunOptions } from "../options/run-options.js";
 import type { WorkflowPaths } from "../paths.js";
@@ -71,7 +72,8 @@ const changeable = {
   },
   overlay: (_paths, options) => (options.settingsOverlay === null ? "none" : fingerprintFolder(options.settingsOverlay, true)),
   captureTools: (paths) => captureTools(paths.captureTools),
-  compareTools: (paths) => compareTools(paths.compareTools),
+  compareTools: async (paths) =>
+    sha256Lines([await compareTools(paths.compareTools), await picturesBlockSha256(paths.harnessRoot, paths.repositoryRoot)]),
   /** The contents of a `--tessdata` folder; the default language data is part of the comparer's folder. */
   tessdata: (_paths, options) => (options.tessdata === null ? "default" : fingerprintFolder(options.tessdata, true)),
 } satisfies Record<string, Computer>;

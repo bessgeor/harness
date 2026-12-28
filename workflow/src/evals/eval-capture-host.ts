@@ -15,6 +15,7 @@ import { localDataFolder, type Environment, type Profile } from "../options/prof
 import { resolveRunOptions, type RunOptions } from "../options/run-options.js";
 import { workflowPaths } from "../paths.js";
 import { CaptureStep, readEnvironmentFingerprint, runCaptureRunner } from "../steps/capture-step.js";
+import { pooledPictures } from "../steps/pooled-pictures.js";
 import { CompareStep } from "../steps/compare-step.js";
 import { changedInputs, fingerprintInputs } from "../steps/input-fingerprints.js";
 import { StepStore } from "../steps/step-store.js";
@@ -96,7 +97,7 @@ export function hostScenarioCapture(repositoryRoot: string, profile: () => Profi
     const store = new StepStore(paths.steps);
     const steps = new HostSteps(paths, host,
       new CaptureStep({ paths, host, store, log, now, createScratchFolder, changedInputs }),
-      new CompareStep({ paths, host, store, log, now, changedInputs }), store, now, createScratchFolder);
+      new CompareStep({ paths, compare: pooledPictures(paths, host), store, log, now, changedInputs }), store, now, createScratchFolder);
     composed = { host, steps };
     return composed;
   };

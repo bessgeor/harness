@@ -22,6 +22,7 @@ import { loadProfile, localDataFolder } from "../options/profile.js";
 import { workflowPaths } from "../paths.js";
 import { projectRoot } from "../project-root.js";
 import { CaptureStep } from "../steps/capture-step.js";
+import { pooledPictures } from "../steps/pooled-pictures.js";
 import { CompareStep } from "../steps/compare-step.js";
 import { changedInputs } from "../steps/input-fingerprints.js";
 import { StepStore } from "../steps/step-store.js";
@@ -66,7 +67,7 @@ async function main(): Promise<number> {
   const stepStore = new StepStore(paths.steps);
   const hostSteps = new HostSteps(paths, host,
     new CaptureStep({ paths, host, store: stepStore, log, now, createScratchFolder, changedInputs }),
-    new CompareStep({ paths, host, store: stepStore, log, now, changedInputs }), stepStore, now, createScratchFolder);
+    new CompareStep({ paths, compare: pooledPictures(paths, host), store: stepStore, log, now, changedInputs }), stepStore, now, createScratchFolder);
   const checkpointer = openCheckpointSaver(folders.checkpoints);
   const store = new SqliteStore(paths.store);
   try {

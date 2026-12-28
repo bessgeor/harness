@@ -57,6 +57,11 @@ export class ProcessHostRunner implements HostRunner {
     return this.desktopLanes.lanes.map((lane) => lane.name);
   }
 
+  /** Does work that starts a program of its own in the CPU pool. */
+  inCpuPool<T>(label: string, signal: AbortSignal | undefined, work: () => Promise<T>): Promise<T> {
+    return this.pool.run(work, { label, signal });
+  }
+
   async run(command: HostCommand): Promise<number> {
     if (command.resource === "cpu") {
       if (command.lane === undefined) return this.pool.run(() => this.spawnChild(command), { label: command.label, signal: command.signal });
