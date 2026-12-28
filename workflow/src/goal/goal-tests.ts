@@ -4,6 +4,7 @@ import type { GoalDependencies, GoalInput } from "./goal-service.js";
 import type { PlannedTest } from "./goal-schemas.js";
 import type { GoalFeedback, GoalState } from "./goal-state.js";
 import { testFilter } from "./goal-task.js";
+import { guardTests } from "./guards.js";
 
 /** How many tests of each test project ran, by the project's path. */
 export type TestCounts = Readonly<Record<string, number>>;
@@ -109,8 +110,8 @@ export async function runGoalTests(
     const missing = missingTests(required, project, outcome.names);
     if (missing.length > 0)
       return failed(
-        `These tests of ${project} did not run and pass, and the task or an accepted one ` +
-          `before it names them: ${missing.join(", ")}`,
+        `These tests of ${project} did not run and pass, and the task, an accepted one ` +
+          `before it or a guard names them: ${missing.join(", ")}`,
       );
     counts[project] = outcome.tests;
     names[project] = outcome.names;
@@ -121,7 +122,8 @@ export async function runGoalTests(
 /**
  * Runs every test project on the accepted source before the thread's first step, so no step is
  * blamed for a test that this machine cannot pass, and later steps cannot lose a test unnoticed.
- * Of `planned`, the tests that accepted steps named, those that are still there have to stay.
+ * Of `planned`, the tests that accepted steps named, those that are still there have to stay; the
+ * tests that the goal's guards name have to be there.
  */
 export async function testBaseline(
   dependencies: Pick<GoalDependencies, "host" | "worktrees" | "log">,
@@ -130,6 +132,7 @@ export async function testBaseline(
   planned: readonly PlannedTest[],
 ): Promise<GoalState> {
   const { host, worktrees, log } = dependencies;
+  const guards = guardTests(input.goal.goal.guards);
   const source = join(folder, "source");
   host.stopTests(source);
   worktrees.remove(source);
@@ -148,7 +151,7 @@ export async function testBaseline(
         folder: join(folder, "tests"),
         desktop,
         before: {},
-        required: [],
+        required: guards,
         ...(isRemote ? { remoteCommit: commit } : {}),
       });
       if ("failed" in tested) {
@@ -166,7 +169,13 @@ export async function testBaseline(
       const isGoals = counts[test.project] !== undefined;
       return isGoals && !gone.includes(`${test.project} ${test.name}`);
     });
-    return { ...input.goal, testBaseline: counts, plannedTests, next: "assess" };
+    const kept = new Map([...plannedTests, ...guards].map((test) => [JSON.stringify(test), test]));
+    return {
+      ...input.goal,
+      testBaseline: counts,
+      plannedTests: [...kept.values()],
+      next: "assess",
+    };
   } finally {
     worktrees.remove(source);
   }
