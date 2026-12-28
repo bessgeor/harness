@@ -181,20 +181,24 @@ A task that ran out of rounds SHALL end the build with the task's name and reaso
 - **WHEN** the harness gives a task up
 - **THEN** the build has no result, and its reason names the task and the check it failed
 
-### Requirement: Only the approved goal is built
-A person's approval of a goal for the engine SHALL hold a fingerprint of the goal's file without the approval, of its intent and of its decisions. The build SHALL compare it before each wave, before each repair and before its result counts. Without a matching approval the build SHALL wait for a person, and after a new approval it SHALL go on without repeating finished work. Line ends SHALL not count as a change.
+### Requirement: The engine asks a person before it builds a goal
+Before each wave, before each repair and before its result counts, the build SHALL compare the goal's file, its intent and its decisions with what a person was last asked about. Without their consent to exactly these it SHALL lay a request with the goal's sentences, the intent and the decisions into the harness's records and wait. After the consent it SHALL go on without repeating finished work. The harness SHALL refuse an answer to a request that is no longer the open one. Line ends SHALL not count as a change.
+
+#### Scenario: A goal nobody was asked about
+- **WHEN** the build of a goal starts and no person consented
+- **THEN** no wave starts, a request lies in the records, and the build says that it waits for a person
 
 #### Scenario: A changed intent
-- **WHEN** the intent, the decisions or the goal's file change after the approval
-- **THEN** no further wave starts, and the build says that a person has to approve the goal
+- **WHEN** the intent, the decisions or the goal's file change after the consent
+- **THEN** no further wave starts, and the person is asked again with the new texts
 
-#### Scenario: Approved again
-- **WHEN** a person approves the changed goal and the build is started again
+#### Scenario: The person consents
+- **WHEN** the person's consent is passed on and the build is started again
 - **THEN** it goes on with the next wave, and finished tasks stay finished
 
-#### Scenario: An approval of the measure alone
-- **WHEN** a goal's approval has no fingerprint
-- **THEN** the engine builds nothing for it
+#### Scenario: The person wants a change
+- **WHEN** the person answers that the goal should be another
+- **THEN** the build keeps waiting and names what they said
 
 ### Requirement: Tasks after the same task are built side by side
 Tasks of one wave that change different files of the same earlier task SHALL be built at the same time, up to the build's limit. The harness SHALL reach this without changing a file of the engine, and SHALL still run every check on what the wave's tasks make together before the next wave starts.
