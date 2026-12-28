@@ -3,6 +3,7 @@ import type { QuotaWaitMark } from "../diagnosis/cluster-diagnosis.js";
 import type { GoalStage } from "../evals/eval-record.js";
 import type { ReviewOutput } from "../repair/review.js";
 import type { GoalFile, SourceGoal } from "./goal-file.js";
+import type { StepPlace } from "./goal-host.js";
 import type { StepModels } from "./goal-history.js";
 import type { GoalPlan, PlannedTest } from "./goal-schemas.js";
 import type { TestCounts } from "./goal-tests.js";
@@ -85,6 +86,8 @@ export type GoalStep = {
   /** The records of the step's jobs, and the last one of the developer. */
   readonly records: readonly string[];
   readonly devRecord: string | null;
+  /** The machine that proves the change; absent before that and in an older thread, which proves here. */
+  readonly place?: StepPlace;
   /** The capture run whose saved characters matched. */
   readonly savesRun: string | null;
   readonly spentMs: number;

@@ -227,3 +227,33 @@ test("a lane that is not in the pool is a programming error", () => {
   }
   ok(thrown instanceof Error && !(thrown instanceof SetupError));
 });
+
+test("a lane counts as free only when nobody holds or paused it for a while, and is left free", async () => {
+  const root = folder();
+  const path = join(root, "a.lock");
+  const paused = new Set<string>();
+  const pool = new LanePool([{ name: "a", lock: lock("a", path), remote: null }], 5, me, { paused: () => paused, log: () => {} });
+  equal(await pool.isFree(), true);
+  equal(existsSync(path), false);
+  paused.add("a");
+  equal(await pool.isFree(), false);
+  paused.clear();
+  holdLock(path, 42);
+  equal(await pool.isFree(), false);
+  equal(existsSync(path), true);
+});
+
+test("a lane that is taken again between two short commands is not free", async () => {
+  const path = join(folder(), "a.lock");
+  let looks = 0;
+  const pauses = {
+    log: () => {},
+    paused: () => {
+      if (++looks === 3) holdLock(path, 42);
+      return new Set<string>();
+    },
+  };
+  const pool = new LanePool([{ name: "a", lock: lock("a", path), remote: null }], 5, me, pauses);
+  equal(await pool.isFree(), false);
+  equal(looks, 3);
+});

@@ -18,6 +18,8 @@ type TestedSource = {
   readonly before: TestCounts;
   /** The tests that have to be among those that passed. */
   readonly required: readonly PlannedTest[];
+  /** The commit of the source, when a remote machine runs the tests. */
+  readonly remoteCommit?: string;
 };
 
 /** A nested class is written with + by .NET, and with a dot by people. */
@@ -48,7 +50,7 @@ type TestedProjects = {
 export async function runGoalTests(
   { host, worktrees }: Pick<GoalDependencies, "host" | "worktrees">,
   input: Pick<GoalInput, "goal" | "signal">,
-  { label, source, folder, desktop, before, required }: TestedSource,
+  { label, source, folder, desktop, before, required, remoteCommit }: TestedSource,
 ): Promise<TestedProjects | { readonly failed: GoalFeedback }> {
   const names: Record<string, readonly string[]> = {};
   const counts: Record<string, number> = {};
@@ -62,6 +64,7 @@ export async function runGoalTests(
       project,
       desktop,
       folder,
+      ...(remoteCommit === undefined ? {} : { remoteCommit }),
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     });
     const changed = worktrees.unstaged(source);
@@ -108,11 +111,15 @@ export async function testBaseline(
   const source = join(folder, "source");
   host.stopTests(source);
   worktrees.remove(source);
-  worktrees.addDetached(source, acceptedCommit(input.accepted));
+  const commit = acceptedCommit(input.accepted);
+  worktrees.addDetached(source, commit);
   try {
     let counts: TestCounts = {};
     const gone: string[] = [];
     for (const desktop of [false, true]) {
+      const hasTests = input.goal.goal.acceptance.tests.some((item) => item.desktop === desktop);
+      const isRemote =
+        desktop && hasTests && (await host.place(commit, input.options, input.signal)) === "remote";
       const tested = await runGoalTests(dependencies, input, {
         label: `goal ${desktop ? "window tests" : "tests"} baseline`,
         source,
@@ -120,6 +127,7 @@ export async function testBaseline(
         desktop,
         before: {},
         required: [],
+        ...(isRemote ? { remoteCommit: commit } : {}),
       });
       if ("failed" in tested) {
         const reason =
