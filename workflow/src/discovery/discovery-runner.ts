@@ -40,13 +40,13 @@ export type DiscoveryHost = {
 
 /** The discovery's host work through the host runner and its lanes. */
 export function hostDiscovery(paths: WorkflowPaths, host: HostRunner, steps: HostSteps, createScratchFolder: (prefix: string, parent?: string) => ScratchFolder,
-  round: Pick<RoundDesktop, "capture"> | null = null): DiscoveryHost {
+  round: Pick<RoundDesktop, "capture" | "captureIn"> | null = null): DiscoveryHost {
   const capture = hostLevelCapture(paths, host, createScratchFolder, null, round);
   return {
     buildTools: (options, signal) => steps.build(options, false, signal),
     readFacts: blockFactsReader(paths.harnessRoot, paths.repositoryRoot),
     capture: (options, cases, signal, countedLibrary) => capture({
-      label: "discovery capture", cases, captures: null, candidateExecutable: join(paths.candidateApp, originalApp().executable), options, hasTrees: true,
+      label: "discovery capture", cases, captures: null, candidateExecutable: join(paths.candidateApp, originalApp().executable), options, hasTrees: true, isAnywhere: true,
       ...(countedLibrary === undefined ? {} : { countedLibrary }), ...(signal === undefined ? {} : { signal }),
     }),
     changedInputs: (options, fingerprints) => changedInputs(paths, options, fingerprints, captureInputs),

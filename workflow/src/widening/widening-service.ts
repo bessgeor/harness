@@ -250,10 +250,13 @@ export class WideningService {
    * machine took it, whose environment is then looked at too.
    */
   private async captured(input: WideningInput, commit: string | undefined, request: LevelCaptureRequest) {
-    const isRemote = input.isRemote === true && commit !== undefined;
-    await this.requireSameInputs(input, request.label, !isRemote);
+    // A step toward a goal chooses its place itself; a cluster's fix is judged where its thread captures.
+    const place = input.widening.goal === undefined ? input.fingerprints.remoteEnvironment : undefined;
+    const isRemote = place === undefined && input.isRemote === true && commit !== undefined;
+    await this.requireSameInputs(input, request.label, !isRemote && place === undefined);
     const signal = input.signal === undefined ? {} : { signal: input.signal };
-    const ran = await this.dependencies.capture({ ...request, ...signal, ...(isRemote ? { remoteCommit: commit } : {}) });
+    const ran = await this.dependencies.capture({ ...request, ...signal, ...(isRemote ? { remoteCommit: commit } : {}),
+      ...(place === undefined ? {} : { remoteEnvironment: place }) });
     const machine = machineOf(ran.runFolder);
     if (isRemote && machine === null) await this.requireSameInputs(input, request.label, true);
     requireCoveredCases(request.label, ran.runFolder, request.cases);

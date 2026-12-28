@@ -35,6 +35,7 @@ import { ProcessHostRunner } from "./host/host-runner.js";
 import { controlFilePauses, hostLanePool } from "./lanes/host-lanes.js";
 import { laneDefinitions } from "./lanes/lane-settings.js";
 import { startAgentWithRider } from "./lanes/rider-dispatch.js";
+import { delay } from "./host/desktop-lane.js";
 import { stopAppsUnder } from "./host/stray-apps.js";
 import { gitHubDesktop } from "./remote-desktop/host-remote-desktop.js";
 import { RoundDesktop } from "./remote-desktop/round-desktop.js";
@@ -102,7 +103,7 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
     : { desktop: gitHubDesktop(paths, profile.remoteDesktop.atOnce, now, log), log, isFree: (stop?: AbortSignal) => lanes.isFree(stop) };
   // One look is enough for a round: it takes a free desktop case by case, as it always did.
   const round = elsewhere === null ? null
-    : new RoundDesktop({ paths, desktop: elsewhere.desktop, isFree: (stop) => lanes.isFree(stop, 1), git: processBranchGit(repositoryRoot), now, log });
+    : new RoundDesktop({ paths, desktop: elsewhere.desktop, isFree: (stop) => lanes.isFree(stop, 1), delay, git: processBranchGit(repositoryRoot), now, log });
   const levelCapture = hostLevelCapture(paths, host, createScratchFolder, elsewhere, round);
   // A project without an original names its own commands, and has no case.
   const goalHost = hasOriginal(adapter) ? new ProcessGoalHost(paths, host, hostAttemptBuild(paths, host), levelCapture, stopAppsUnder, elsewhere)
@@ -111,7 +112,7 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
     (hasOriginal(adapter) ? planCases(caseFile, cases, captures) : { cases: [], excluded: [] });
   const steps = new HostSteps(paths, host,
     new CaptureStep({ paths, host, store: stepStore, log, now, createScratchFolder, changedInputs, ...(round === null ? {} : { round }) }),
-    new CompareStep({ paths, compare: pooledPictures(paths, host), store: stepStore, log, now, changedInputs }), stepStore, now, createScratchFolder, goalHost);
+    new CompareStep({ paths, compare: pooledPictures(paths, host), store: stepStore, log, now, changedInputs }), stepStore, now, createScratchFolder, goalHost, round);
 
   // Diagnosis and repair share the model pools and the count of quota waits.
   const agents = agentRunners(process.env, memory, modelSlots(process.env));
@@ -120,13 +121,13 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
     repositoryRoot, threadFolder: paths.threadFolder, agents, quota,
     git: processGit(repositoryRoot), allCases: (caseFile) => planCases(caseFile, [], []).cases,
     readReport: (runFolder) => readDocument(join(runFolder, reportPath), CompareReportSchema),
-    checkCapture: hostCheckCapture(paths, host, createScratchFolder), createScratchFolder, now, log,
+    checkCapture: hostCheckCapture(paths, host, createScratchFolder, round), createScratchFolder, now, log,
   });
   const branchGit = processBranchGit(repositoryRoot);
   const worktrees = new Worktrees(branchGit, repositoryRoot);
   const reviewRules = () => rulesInForce(repositoryRoot);
   const repair = new RepairService({
-    threadFolder: paths.threadFolder, agents, quota, build: hostAttemptBuild(paths, host), narrowCheck: hostNarrowCheck(paths, host, createScratchFolder),
+    threadFolder: paths.threadFolder, agents, quota, build: hostAttemptBuild(paths, host), narrowCheck: hostNarrowCheck(paths, host, createScratchFolder, round),
     createScratchFolder, git: branchGit, worktrees, reviewRules, now, log,
   });
 

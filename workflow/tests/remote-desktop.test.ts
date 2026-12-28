@@ -1,5 +1,6 @@
 import { deepStrictEqual, equal, match, rejects } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -53,6 +54,8 @@ type Script = {
   /** Stops the work while it waits. */
   readonly stops?: boolean;
   readonly id?: string;
+  /** The environment of the machine that takes the `n`-th run. */
+  readonly machine?: (n: number) => string;
   /** GitHub starts the run, and its answer is lost. */
   readonly losesStart?: boolean;
   /** So many downloads break off. */
@@ -114,7 +117,7 @@ function project(script: Script = {}) {
       }
       const result = script.result?.(request, pushed.length) ?? passed;
       mkdirSync(folder, { recursive: true });
-      const answer = { id: script.id ?? request.id, environment, result };
+      const answer = { id: script.id ?? request.id, environment: script.machine?.(pushed.length) ?? environment, result };
       writeFileSync(join(folder, "answer.json"), JSON.stringify(answer));
       if (result.kind === "capture") {
         for (const { run: name } of result.runs) {
@@ -171,6 +174,7 @@ const options = (root: string): RunOptions =>
     settingsOverlay: null,
     threshold: null,
     canonicalCache: "cache",
+    only: null,
   }) as RunOptions;
 
 test("a request goes out as one commit on what GitHub has, and leaves nothing behind", async () => {
@@ -232,6 +236,7 @@ function round(script: Script = {}) {
     paths,
     desktop: run.desktop,
     isFree: async () => state.free,
+    delay: async (milliseconds) => void (state.now += milliseconds),
     git: processBranchGit(run.root),
     now: () => new Date(state.now),
     log: (line) => run.lines.push(line),
@@ -241,6 +246,7 @@ function round(script: Script = {}) {
     label: "capture 2 cases from build-a",
     cases: ["build-a", "build-b"],
     captures: null,
+    candidateExecutable: join(paths.candidateApp, "App.exe"),
     options: { ...options(run.root), settingsOverlay: overlay },
     countedLibrary: "Model.dll",
     hasTrees: true,
@@ -293,6 +299,78 @@ test("a round stays here for a while when no remote machine answers, and for goo
   other.state.now += 24 * 60 * 60_000;
   equal(await other.desktop.capture(other.request), null);
   equal(other.pushed.length, 1);
+  // An app that is sent along is no copy, so it may still go.
+  await other.desktop.chooseEnvironment(other.request.options);
+  equal(other.pushed.length, 2);
+});
+
+/** One case of a thread that repairs, whose app has a file and symbols beside it. */
+function repairing(script: Script = {}) {
+  const sent = createHash("sha256").update("built\r\n\0").digest("hex");
+  const result = () => ({ ...captured([1]), app: sent }) as RemoteAnswer["result"];
+  const run = round({ result, ...script });
+  const { candidateApp } = run.paths;
+  const files = { "App.exe": "built\r\n\0", "Model.dll": "model", "App.pdb": "symbols" };
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(candidateApp, name), text);
+  const { countedLibrary: _, isSplit: __, ...request } = run.request;
+  return { ...run, request: { ...request, cases: ["build-a"] } };
+}
+
+test("the app goes along byte for byte without its symbols, and another one's runs do not count", async () => {
+  const run = repairing();
+  const taken = await run.desktop.capture(run.request);
+  equal(taken?.runs[0]!.status, 1);
+  const { commit, request } = run.pushed[0]!;
+  deepStrictEqual(request.work.kind === "capture" && request.work.app, { kind: "sent" });
+  const names = git(run.remote, "ls-tree", "--name-only", commit, ".remote-desktop/app/").split("\n");
+  deepStrictEqual(names, [".remote-desktop/app/App.exe", ".remote-desktop/app/Model.dll"]);
+  const at = `${commit}:.remote-desktop/app/App.exe`;
+  equal(execFileSync("git", ["-C", run.remote, "show", at], { encoding: "utf8" }), "built\r\n\0");
+  const other = repairing({ result: () => captured([0]) });
+  equal(await other.desktop.capture(other.request), null);
+  match(other.lines.join("\n"), /another app than the one sent/);
+});
+
+test("a thread that starts while the desktop is taken gets a remote machine's environment as its place", async () => {
+  const run = round({ result: (request) => request.work as RemoteAnswer["result"] });
+  equal(await run.desktop.chooseEnvironment(run.request.options), environment);
+  deepStrictEqual(run.pushed[0]!.request.work, { kind: "environment" });
+  const covers = { ...run.request.options, goal: { coverage: {} } } as unknown as RunOptions;
+  equal(await run.desktop.chooseEnvironment(covers), null);
+  equal(await run.desktop.chooseEnvironment({ ...run.request.options, only: "capture" }), null);
+  equal(run.pushed.length, 1);
+  run.state.free = true;
+  equal(await run.desktop.chooseEnvironment(run.request.options), null);
+  const silent = round({ conclusion: () => "failure" });
+  equal(await silent.desktop.chooseEnvironment(silent.request.options), null);
+});
+
+test("a thread's piece is repeated until a machine has its environment, and else shows nothing", async () => {
+  const names = (n: number) => ({ ...captured([1]), runs: [{ status: 1, run: `20261001-${n}` }] });
+  const updated = (from: number) => {
+    const app = createHash("sha256").update("built\r\n\0").digest("hex");
+    const machine = (n: number) => environmentOf(n < from ? "c" : "a");
+    return repairing({ machine, result: (_, n) => ({ ...names(n), app }) as RemoteAnswer["result"] });
+  };
+  const late = updated(3);
+  late.state.free = true;
+  const run = await late.desktop.captureIn(environment, late.request);
+  deepStrictEqual([run.status, machineOf(run.runFolder), late.pushed.length], [1, environment, 3]);
+  const gone = updated(9);
+  const last = await gone.desktop.captureIn(environment, gone.request);
+  deepStrictEqual([last.status, machineOf(last.runFolder), gone.pushed.length], [2, environmentOf("c"), 3]);
+});
+
+test("a thread whose place is remote waits for an answer, and stops after hours without one", async () => {
+  const late = repairing({ conclusion: (n) => (n < 3 ? "failure" : "success") });
+  equal((await late.desktop.captureThere(late.request)).runs.length, 1);
+  equal(late.state.now - started, 40 * 60_000);
+  const never = repairing({ conclusion: () => "failure" });
+  await rejects(never.desktop.captureThere(never.request), /no answer for hours/);
+  equal(never.pushed.length, 8);
+  mkdirSync(join(never.root, "parity", "fixtures", "characters"), { recursive: true });
+  writeFileSync(join(never.root, "parity", "fixtures", "characters", "new.chum"), "new");
+  await rejects(never.desktop.captureThere(never.request), /have edits here/);
 });
 
 test("a round with characters that no commit has stays here, and says so once", async () => {

@@ -118,7 +118,7 @@ type Runs = {
   readonly folder: string;
   readonly app: string;
   readonly label: string;
-  /** The library counted when the app is a copy of the original, which a remote machine can make too. */
+  /** The library counted when the app is a copy of the original, which a remote machine makes itself; a build is sent. */
   readonly countedLibrary?: string;
 };
 
@@ -496,7 +496,7 @@ export class CoverageService {
 }
 
 const counted = ({ countedLibrary }: Runs) =>
-  countedLibrary === undefined ? {} : { countedLibrary };
+  countedLibrary === undefined ? { isAnywhere: true } : { countedLibrary };
 
 /**
  * Every capture of the thread's runs with whether two runs of the original showed the same. One

@@ -80,7 +80,7 @@ export class FakeWideningHost {
     coverage.invalidReasons = exit === 2 ? ["failure:build-alpha/candidate"] : [];
     coverage.cases = [...request.cases, ...(this.script.alsoCovered?.(request, baseline) ?? [])].map((name) => ({ ...coverage.cases[0]!, case: name }));
     writeFileSync(join(runFolder, "coverage.json"), JSON.stringify(coverage));
-    if (request.remoteCommit !== undefined) {
+    if (request.remoteCommit !== undefined || request.remoteEnvironment !== undefined) {
       const machine = this.script.machine === undefined ? environmentOf("a") : this.script.machine(request, this.captures.length);
       if (machine !== null) noteMachine(runFolder, machine);
     }

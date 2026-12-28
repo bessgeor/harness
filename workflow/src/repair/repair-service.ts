@@ -66,6 +66,8 @@ export type RepairInput = {
   readonly check: CheckResult;
   /** Model time the thread's finished jobs used, in milliseconds. */
   readonly spentMs: number;
+  /** The environment of the thread's remote machines, when they are its place. */
+  readonly remoteEnvironment?: string;
   readonly signal?: AbortSignal;
 };
 
@@ -640,7 +642,8 @@ export class RepairService {
     const manifest = readSealedManifest(input.diagnosis);
     const judged = await checkNarrowly(this.dependencies.narrowCheck, {
       label: `${label} check`, cases: manifest.cluster.cases, captures: manifest.cluster.captures,
-      candidateExecutable: join(workspace.build, "bin", originalApp().executable), options: input.options, ...(input.signal === undefined ? {} : { signal: input.signal }),
+      candidateExecutable: join(workspace.build, "bin", originalApp().executable), options: input.options,
+      ...(input.remoteEnvironment === undefined ? {} : { remoteEnvironment: input.remoteEnvironment }), ...(input.signal === undefined ? {} : { signal: input.signal }),
     });
     const check = { execution: judged.execution, rows: judged.rows };
     return judged.rejection === null ? { patch, guard: [], build, check, stage: null, reason: null } : rejected("check", judged.rejection, { build, check });

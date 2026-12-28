@@ -22,7 +22,7 @@ import { sha256File } from "../src/steps/fingerprint.js";
 import { createScratchFolder } from "../src/host/scratch-folder.js";
 import { currentFingerprints, fingerprintInputs, type ChangeableInput, type InputFingerprints } from "../src/steps/input-fingerprints.js";
 import { captureKey, compareKey } from "../src/steps/step-keys.js";
-import type { StepContext, StepMode } from "../src/steps/step-outcome.js";
+import type { StepContext, StepMode, StepOutcome } from "../src/steps/step-outcome.js";
 import { StepStore } from "../src/steps/step-store.js";
 
 const fingerprints: InputFingerprints = {
@@ -432,11 +432,18 @@ function covering(count: number, status: (name: string) => 0 | 1 | 2 | null) {
   const covers = { ...options, goal: { coverage: fixtureCoverageGoal } } as RunOptions;
   const batches: (readonly string[])[] = [];
   let environment: string | null = null;
+  const apps: (string | undefined)[] = [];
   let begin = () => {};
   const begun = new Promise<void>((resolve) => { begin = resolve; });
   const round: NonNullable<CaptureDependencies["round"]> = {
     environment: () => environment,
-    async capture({ cases, isSplit, hasTrees }) {
+    async captureThere(request) {
+      const taken = await round.capture(request);
+      if (taken === null) throw new SetupError("no answer for hours");
+      return taken;
+    },
+    async capture({ cases, isSplit, hasTrees, countedLibrary }) {
+      apps.push(countedLibrary);
       deepStrictEqual([isSplit, hasTrees], [true, true]);
       batches.push(cases);
       begin();
@@ -459,7 +466,7 @@ function covering(count: number, status: (name: string) => 0 | 1 | 2 | null) {
     for (const [index, item] of items.entries()) outcomes.push(await from.run(run.context("run", thread, covers), item, items.slice(index + 1)));
     return outcomes;
   };
-  return { ...run, items, batches, begun, covers, captureAll, round };
+  return { ...run, items, batches, apps, begun, covers, captureAll, round };
 }
 
 test("a thread that only covers has its cases captured remotely, in batches, and a later one reuses them", async () => {
@@ -492,6 +499,21 @@ test("two lanes share one remote run, and a case that no remote machine took is 
   const [outcome] = await silent.captureAll("t1");
   equal(outcome!.status, 1);
   equal(silent.host.commands.length, 1);
+});
+
+test("a thread that repairs in a remote place captures there with its own app, and never here", async () => {
+  const run = covering(3, (name) => (name === "case-2" ? null : 1));
+  const context = { ...run.context(), fingerprints: { ...fingerprints, remoteEnvironment: "f".repeat(64) } };
+  const [first, second, third] = run.items as [PlannedCase, PlannedCase, PlannedCase];
+  const outcome = await run.capture.run(context, first, [second]);
+  equal(outcome.key, captureKey(first, await sha256File(first.fixturePath), "f".repeat(64), options, fingerprints).key);
+  await run.capture.run(context, second);
+  equal((await run.capture.run({ ...context, threadId: "t2" }, second)).reusedFrom, "t1");
+  await run.capture.run(context, { ...first, captureFilter: ["common"] }, [second]);
+  deepStrictEqual([run.batches, run.apps], [[["case-0", "case-1"], ["case-0"]], [undefined, undefined]]);
+  await rejects(run.capture.run(context, third), /no answer for hours/);
+  await rejects(setup().capture.run(context, first), /no `remoteDesktop`/);
+  deepStrictEqual([run.host.commands.length, run.host.environmentReads], [0, 0]);
 });
 
 test("a thread that repairs captures here, and so does one whose cases show only some captures", async () => {
