@@ -172,7 +172,7 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
     const engineCheckpoints = engineCheckpointer;
     const goal: GoalService = new GoalService({
       engine: (input, jobs) => goalEngine({
-        repositoryRoot, goals: paths.engineGoals, home: join(paths.engine, "home"), threadFolder: paths.threadFolder, openEngine: openGsdPath, goal, agents, quota, worktrees, host: goalHost, blocks: () => readBlocks(paths.harnessRoot, repositoryRoot), guarded: () => guardedHere(paths),
+        repositoryRoot, goals: paths.engineGoals, home: join(paths.engine, "home"), taskWorktrees: join(localDataFolder(process.env), "engine"), threadFolder: paths.threadFolder, openEngine: openGsdPath, goal, agents, quota, worktrees, host: goalHost, blocks: () => readBlocks(paths.harnessRoot, repositoryRoot), guarded: () => guardedHere(paths),
         git: branchGit, checkpointer: engineCheckpoints, caseNames: (caseFile) => allCases(caseFile).map((item) => item.name), createScratchFolder, now, log,
       })(input, jobs),
       repositoryRoot, threadFolder: paths.threadFolder, agents, quota, widening, worktrees,

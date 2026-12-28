@@ -416,6 +416,13 @@ The guards that were found SHALL hold for the goal's plan, tasks, waves and end 
 - **WHEN** a goal with found guards is met
 - **THEN** its record has the fingerprint of the goal's file
 
+### Requirement: The tasks' worktrees lie outside the project
+The worktrees in which GSD Path has tasks built SHALL lie in the folder `engine` of the program's folder in the user's local application data, never inside the project's repository or one of its worktrees.
+
+#### Scenario: Records inside the repository
+- **WHEN** a goal is built by the engine while its thread's records lie in the project's `out/`
+- **THEN** its tasks are built, checked and landed, and the project holds none of their worktrees
+
 ### Requirement: A guard proves that it notices harm
 The job that finds a goal's guards SHALL name with each a change of the app that does what the guard is there to notice. Before a person is asked, the harness SHALL make each change alone on a checkout of the accepted source, build it, and take the guard there. A guard that counts SHALL get worse or no longer be countable, and a guard's test SHALL run and fail. Otherwise the answer SHALL go back with the reason, as it SHALL when the change names a file outside the goal's folders or of a test project, replaces a text that is not in its file exactly once, or does not build. The change SHALL be in no accepted source and no branch. The request to a person SHALL say what was broken in the trial of each guard.
 

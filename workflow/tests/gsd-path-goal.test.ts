@@ -65,6 +65,8 @@ function workflow(replies: GoalReplies = {}, prepare: (project: string) => void 
     spots: twoClusters.slice(0, 1),
     retakeDrops: ["d-0000000000000100"],
     repository: sources,
+    // As in a real project, whose records lie in its own folder.
+    root: join(sources, "out"),
     agents,
     repair: { deadlineMinutes: 60, host: (root) => new FakeRepairHost(root) },
     widening: {
