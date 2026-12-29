@@ -9,8 +9,8 @@ import "./scratch-project-answers.js";
 const spawn = childProcess.spawn;
 const own = fileURLToPath(import.meta.url);
 const withAnswers = (program: string, args: readonly string[], options: object) => {
-  const isLoop = args[2]?.endsWith("loop-main.ts") === true;
-  const given = isLoop ? ["--import", "tsx", own, "loop", ...args.slice(3)] : [...args];
+  const isLoop = Array.isArray(args) && args[2]?.endsWith("loop-main.ts") === true;
+  const given = isLoop ? ["--import", "tsx", own, "loop", ...args.slice(3)] : args;
   return spawn(program, given, options);
 };
 childProcess.spawn = withAnswers as typeof spawn;

@@ -28,9 +28,10 @@ const storedBeside = (origin: string) => join(dirname(origin), `${nameOf(origin)
 
 /** The repository in `folder` that a call of `gh` is about. */
 function askedOf(folder: string, args: readonly string[]): string {
-  const [given] = [args[args.indexOf("--repo") + 1], args[2]].filter((name) => name?.includes("/"));
-  const inPath = /(?:^repos|\.example)\/someone\/([^/]+)\//.exec(args[1] === "view" ? args[2]! : args[1]!);
-  const name = inPath?.[1] ?? basename(given!, ".git");
+  // `gh repo view` names it by the folder of its origin, which on Windows has \ between its parts.
+  if (args[0] === "repo") return join(folder, basename(args[2]!));
+  const named = args.includes("--repo") ? args[args.indexOf("--repo") + 1]! : args.join(" ");
+  const name = /\bsomeone\/([\w-]+)/.exec(named)![1]!;
   return join(folder, `${name}.git`);
 }
 

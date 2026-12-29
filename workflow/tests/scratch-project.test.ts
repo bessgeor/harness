@@ -65,6 +65,8 @@ function scratchProject(isEngine = false, harness = harnessRoot) {
       cwd: harness,
       encoding: "utf8",
       env: environment,
+      // A loop that waits for somebody would do so for hours; its output then says for whom.
+      timeout: 6 * 60_000,
     });
   const setVariable = (name: string, value: string) => void (environment[name] = value);
   const run = (...args: string[]) => start("tests/scratch-project-run.ts", ...args);
