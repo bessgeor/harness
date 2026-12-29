@@ -107,6 +107,12 @@ export const WorkflowState = Annotation.Root({
   outcomePath: Annotation<string | null>(),
 });
 
+/** The channels whose value a checkpoint may leave to the writes of the steps before it. */
+export const deltaChannels: readonly string[] = Object.entries(WorkflowState.spec as Record<string, unknown>).flatMap(([name, channel]) => {
+  const built: unknown = typeof channel === "function" ? (channel as () => unknown)() : channel;
+  return built instanceof DeltaChannel ? [name] : [];
+});
+
 export type WorkflowStateValue = typeof WorkflowState.State;
 export type WorkflowStateUpdate = typeof WorkflowState.Update;
 

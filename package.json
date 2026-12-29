@@ -16,6 +16,7 @@
     "retro": "node --import tsx workflow/src/retro/retro-main.ts",
     "loop": "node --import tsx workflow/src/loop-driver/loop-main.ts",
     "person": "node --import tsx workflow/src/engine/person-main.ts",
+    "steps:compact": "node --import tsx workflow/src/graph/compact-steps-main.ts",
     "lane-agent": "node --import tsx workflow/src/lanes/lane-agent-main.ts",
     "remote:answer": "node --import tsx workflow/src/remote-desktop/answer-main.ts",
     "remote:originals": "node --import tsx workflow/src/remote-desktop/originals-main.ts",

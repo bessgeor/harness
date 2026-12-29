@@ -3,71 +3,24 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { InMemoryStore, MemorySaver } from "@langchain/langgraph";
+import { MemorySaver } from "@langchain/langgraph";
 import type { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite";
-import type { PlannedCase } from "../src/cases/case-plan.js";
 import { openCheckpointSaver } from "../src/graph/checkpoint-database.js";
-import { recursionLimit } from "../src/graph/run-workflow.js";
-import { buildWorkflowGraph, type LoopSteps, type TriageInput, type WorkflowSteps } from "../src/graph/workflow-graph.js";
-import type { WorkflowStateValue } from "../src/graph/workflow-state.js";
-import type { StepOutcome } from "../src/steps/step-outcome.js";
+import type { WorkflowSteps } from "../src/graph/workflow-graph.js";
 import { challengeAnswer, diagnosisHarness, FakeAgents, hypothesisAnswer, twoClusters, type JobCall, type Reply } from "./diagnosis-harness.js";
 import { discoveryHarness, fixtureCase, threadOf } from "./discovery-harness.js";
 import { buildOlderStages } from "./older-state.js";
 import { FakeRepairHost, patchedReply, repairedSource } from "./repair-fixtures.js";
-import { noDiscovery } from "./thread-discovery-fixtures.js";
-import { noGoal } from "./goal-fixtures.js";
+import { names, savedConfig, Steps, threadInput, workflow } from "./saved-steps-fixtures.js";
 import { FakeWideningHost } from "./widening-fixtures.js";
 
 const threadId = "wf-saved";
-const config = { configurable: { thread_id: threadId }, recursionLimit, durability: "sync" as const };
-
-/** Steps that pass every case; `failing` names the capture or compare that fails. */
-class Steps {
-  readonly captureLanes = 1;
-  readonly calls: string[] = [];
-  readonly triaged: { plan: string[]; captures: string[]; compares: string[] }[] = [];
-  failing: string | null = null;
-
-  private outcome(step: "capture" | "compare", name: string): StepOutcome {
-    if (this.failing === `${step} ${name}`) throw new Error(`${step} ${name} stopped`);
-    this.calls.push(`${step} ${name}`);
-    return { case: name, status: 0, runFolder: `runs/${name}`, key: "k".repeat(64), reusedFrom: null };
-  }
-
-  build = async () => ({ candidateSource: "source" });
-  capture = async (_context: unknown, item: PlannedCase) => this.outcome("capture", item.name);
-  compare = async (_context: unknown, captured: StepOutcome) => this.outcome("compare", captured.case);
-  triage = async (input: TriageInput) => {
-    this.triaged.push({ plan: input.plan.map(({ name }) => name), captures: Object.keys(input.captures), compares: Object.keys(input.compares) });
-    return { path: "triage.json", discrepancies: 0, clusters: 0, newClusters: 0, otherFindings: 0 };
-  };
-  inventory = async () => ({ folder: "inventory" });
-}
-
-const off = new Proxy({}, { get: (_target, name) => () => Promise.reject(new Error(`${String(name)} is off`)) }) as never;
-
-function workflow(steps: Steps, checkpointer: SqliteSaver) {
-  const loop = { conclude: () => ({ document: { outcome: "verified_for_scope" }, path: "outcome.json" }) } as unknown as LoopSteps;
-  return buildWorkflowGraph(steps as unknown as WorkflowSteps, off, off, off, loop, noDiscovery, noGoal).compile({ checkpointer, store: new InMemoryStore() });
-}
-
-const names = (count: number) => Array.from({ length: count }, (_, index) => `case-${index}`);
-
-function threadInput(cases: readonly string[]): WorkflowStateValue {
-  return {
-    threadId, options: { only: null, diagnosis: false, repair: null, widening: false }, plan: cases.map((name) => ({
-      name, characterFile: `${name}.chum`, fixturePath: `${name}.chum`, mode: "build", actions: [], startupDelaySeconds: 0, settleMilliseconds: 0, captureFilter: null,
-    })), pendingCaseIndexes: [], fingerprints: null, captures: {}, compares: {}, triageSummary: null, retakeSummary: null, inventorySummary: null, clusters: {}, agentMilliseconds: 0, diagnosisCheck: null,
-    diagnosisPath: null, repairs: {}, repairPath: null, widenings: {}, earlierWidenings: [], accepted: null, wideningPath: null, threadDiscovery: null, goalWork: null, goalPath: null,
-    startedUtc: null, base: { branch: "main", commit: "c0ffee" }, outcome: null, outcomePath: null,
-  } as unknown as WorkflowStateValue;
-}
+const config = savedConfig(threadId);
 
 /** The bytes a whole round of `count` cases leaves in its checkpoint database. */
 async function savedBytes(count: number): Promise<number> {
   const saver = openCheckpointSaver(":memory:");
-  await workflow(new Steps(), saver).invoke(threadInput(names(count)), config);
+  await workflow(new Steps(), saver).invoke(threadInput(names(count), threadId), config);
   const bytes = saver.db.prepare(`SELECT (SELECT SUM(LENGTH(checkpoint) + LENGTH(metadata)) FROM checkpoints) + (SELECT SUM(LENGTH(value)) FROM writes)`).pluck().get() as number;
   saver.db.close();
   return bytes;
@@ -130,7 +83,7 @@ for (const stop of ["capture case-3", "compare case-2"]) {
       const steps = new Steps();
       steps.failing = stop;
       const first = openCheckpointSaver(path);
-      await rejects((start(steps, first) as ReturnType<typeof workflow>).invoke(threadInput(cases), config), /stopped/);
+      await rejects((start(steps, first) as ReturnType<typeof workflow>).invoke(threadInput(cases, threadId), config), /stopped/);
       first.db.close();
       ok(steps.calls.length > 3 && !steps.calls.includes(stop), steps.calls.join(", "));
 

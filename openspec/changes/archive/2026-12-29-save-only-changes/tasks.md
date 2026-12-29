@@ -7,4 +7,4 @@
 - [x] 5. Fail when a round's size grows with the square of its cases (evidence: the test fails on the older version)
 - [x] 6. Describe it in AGENTS.md
 - [x] 7. Write `verification.md`
-- [ ] 8. Archive the change
+- [x] 8. Archive the change
