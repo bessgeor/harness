@@ -138,6 +138,8 @@ export async function runBuild(
     const { command, failure } = await openDesk();
     const isDone = () =>
       tasksOf().every((task) => task.wave !== building || task.status === "done");
+    for (const task of await driver.clearUnstarted(signal))
+      log(`Task ${task} had a folder but was never started, so it starts again.`);
     for (let retries = 0; retries <= mostRetries; ) {
       signal.throwIfAborted();
       const receipt = await driver.round(building, command, capacity, signal);

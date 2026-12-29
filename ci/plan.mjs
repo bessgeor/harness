@@ -103,8 +103,9 @@ const SCANS = new Set(["workflow/tests/app-names.test.ts"]);
 /** Seconds of the slow test files on a hosted machine that runs three at a time (Dec 29, 2026), to spread them evenly; any other file counts as `otherSeconds`. */
 const slowSeconds = {
   "ability-growth": 674, "goal-graph": 439, "scratch-project": 270, "fix-publication": 293, "gsd-path-goal-end": 282, "gsd-path-goal": 251,
+  "gsd-path-goal-beside": 240,
   "gsd-path-build-loop": 247, "self-repair": 229, "widening-graph": 226, "gsd-path-intent": 224, "loop-graph": 195, "repair-service": 183,
-  "gsd-path-build-recovery": 182, "tuning-publication": 178, "gsd-path-build-repair": 159, "remote-desktop": 154, "build-tool": 137,
+  "gsd-path-build-recovery": 210, "tuning-publication": 178, "gsd-path-build-repair": 159, "remote-desktop": 154, "build-tool": 137,
   "gsd-path-plan": 109, "git-integration": 100, "case-publication": 93, "gsd-path-side-by-side": 89, "gsd-path-wave-check": 87, "tuning-worktree": 86,
   "repair-tries": 78, "gsd-path-new-project": 70, "program-version": 66, "gsd-path-approval": 57, "diagnosis-graph": 57, "repair-planned": 56,
   "repair-graph": 50, "tuning-graph": 50, "gsd-path-rounds": 49, "block-repair": 46, "gsd-path-desk": 44, "widening-branch": 36, "tuning-cycle": 36,
