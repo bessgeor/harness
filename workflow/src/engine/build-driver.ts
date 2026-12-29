@@ -25,6 +25,20 @@ const ReceiptSchema = z.looseObject({
 export type Receipt = z.infer<typeof ReceiptSchema>;
 export type StoppedTask = z.infer<typeof StoppedSchema>;
 
+/** The tasks that GSD Path finds in the folders of a build, and those it has a record of. */
+const FoundSchema = z.looseObject({
+  tasks: z.array(
+    z.looseObject({
+      task_id: z.string().nullish(),
+      verdict: z.string(),
+      worktree: z.looseObject({ path: z.string(), branch: z.string().nullish() }).nullish(),
+    }),
+  ),
+});
+const RecordedSchema = z.looseObject({
+  dispatches: z.array(z.looseObject({ task_id: z.string() })),
+});
+
 export const reasonsOf = (receipt: Receipt): string =>
   receipt.blocked.map((item) => item.reason ?? "no reason").join("; ") || receipt.status;
 
@@ -86,6 +100,34 @@ export class BuildDriver {
     const which = ["--wave", String(wave), "--cycle", String(cycle)];
     const child = ["--child-command", command, "--wait", String(this.patience)];
     return this.watch(signal, "review", ...which, ...child);
+  }
+
+  private async ask<T>(
+    script: "dispatch" | "isolation",
+    action: string,
+    schema: z.ZodType<T>,
+    signal: AbortSignal,
+  ): Promise<T> {
+    const given = [action, "--repo", this.project];
+    const { status, stdout, stderr } = await this.engine.run(script, given, this.project, signal);
+    if (status !== 0) throw new SetupError(`GSD Path's ${action} refused: ${stderr.trim()}`);
+    return schema.parse(JSON.parse(stdout));
+  }
+
+  /**
+   * Gives up the folders of tasks that a stopped harness made but never started a command in, which
+   * the driver would refuse to use or to replace. It returns their tasks.
+   */
+  async clearUnstarted(signal: AbortSignal): Promise<string[]> {
+    const { tasks } = await this.ask("isolation", "recover", FoundSchema, signal);
+    const left = tasks.filter((task) => task.verdict === "resume" && task.worktree?.branch);
+    if (left.length === 0) return [];
+    const { dispatches } = await this.ask("dispatch", "status", RecordedSchema, signal);
+    const started = new Set(dispatches.map((item) => item.task_id));
+    const unstarted = left.filter((task) => !started.has(task.task_id!));
+    for (const { task_id, worktree } of unstarted)
+      await this.release({ task_id: task_id!, worktree: worktree!.path }, signal);
+    return unstarted.map((task) => task.task_id!);
   }
 
   /** Commits the engine's records, as its driver does after each of its own steps. */

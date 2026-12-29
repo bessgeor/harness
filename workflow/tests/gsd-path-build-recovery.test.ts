@@ -1,6 +1,6 @@
 import { deepEqual, equal, ok, rejects } from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { BuildDriver } from "../src/engine/build-driver.js";
@@ -83,6 +83,26 @@ for (const [name, tasks] of [
       true,
     );
   });
+
+test("a task whose folder was made before a stop, but never recorded, starts again", async () => {
+  const run = await build([first, beside]);
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: run.project, encoding: "utf8" }).trim();
+  const base = git("rev-parse", "HEAD");
+  const act = async (action: string, folder: string, ...more: string[]) => {
+    const given = [action, "--repo", folder, "--base", base, "--task-id", "T001", ...more];
+    const { stdout } = await run.engine.run("isolation", given, run.project);
+    return JSON.parse(stdout) as { worktree: string; task_branch: string };
+  };
+  const made = await act("isolate-task", run.project, "--round-size", "2");
+  const task = ["--agent", "build_t001", "--task-file", ".project/tasks/T001-write.md"];
+  await act("activate-task", made.worktree, ...task, "--task-branch", made.task_branch);
+  const records = resolve(run.project, git("rev-parse", "--git-common-dir"), "gsd-path/dispatch");
+  rmSync(records, { recursive: true });
+  equal((await run.start()).reason, null);
+  ok(run.lines.includes("Task T001 had a folder but was never started, so it starts again."));
+  equal(run.lines.filter((line) => line.includes("was never started")).length, 1);
+});
 
 test("a check that could not run leaves the build where it is", async () => {
   const run = await build([first], writes, { savesStatus: () => 2 });
