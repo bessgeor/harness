@@ -18,13 +18,14 @@ import type { RegistryEntry } from "../src/discovery/registry-document.js";
 import { actionsSha256 } from "../src/discovery/scenario-cases.js";
 import { bringsProgram, programDiffers, restoreSetAside, updateBlocker, updateCheckout } from "../src/self/checkout-update.js";
 import { heldBack, readRepairs, signatureOf, type LoopFailure, type Repair } from "../src/self/failure.js";
-import { checkRepair, compileProblem, type RunNode } from "../src/self/self-checks.js";
+import { checkRepair, compileProblem, processNode, type RunNode } from "../src/self/self-checks.js";
 import { repairAfter } from "../src/self/self-repair.js";
 import type { SelfChange } from "../src/self/self-publication.js";
 import { repairRecord } from "../src/self/self-record.js";
 import { recordName } from "../src/self/self-specs.js";
 import { guardRepair, refusedExamples, repairableFiles } from "../src/self/self-scope.js";
 import type { Patch } from "../src/repair/patch.js";
+import { scratch } from "./diagnosis-fixtures.js";
 import { FakeAgents, type Reply } from "./discovery-harness.js";
 import { publishingRepository } from "./publication-fixtures.js";
 import { fixtureRules, showsRules } from "./review-rules-fixtures.js";
@@ -342,7 +343,7 @@ test("the checks need a new test that compiles and fails on the source as it was
       ok(existsSync(join(folder, "node_modules", "kept.txt")) && existsSync(join(folder, added)));
       return { passed: result(readFileSync(join(folder, source), "utf8") === "old\n", args[0]!.includes("tsc")), output: "output" };
     };
-    const problem = await checkRepair({ worktrees: loop.dependencies.worktrees, repositoryRoot: loop.folder, folder: join(loop.selfFolder, "check"), base, tip, tests: [added], node });
+    const problem = await checkRepair({ worktrees: loop.dependencies.worktrees, repositoryRoot: loop.folder, folder: join(loop.selfFolder, "check"), base, tip, tests: [added], node, project: null });
     deepStrictEqual([existsSync(join(loop.folder, "node_modules", "kept.txt")), existsSync(join(loop.selfFolder, "check", "after")), existsSync(join(loop.selfFolder, "check", "before"))], [true, false, false]);
     return problem;
   };
@@ -366,8 +367,57 @@ test("a new test of the parity tools is built and run by .NET, alone, on both so
     if (args[0] === "test") ok(args.includes("--no-build") && args.at(-1) === "FullyQualifiedName~Parity.Tests.ATests.");
     return { passed: !(isOld && args[0] === "test"), output: "output" };
   };
-  equal(await checkRepair({ worktrees: loop.dependencies.worktrees, repositoryRoot: loop.folder, folder: join(loop.selfFolder, "check"), base, tip, tests: [toolTest], node }), null);
+  equal(await checkRepair({ worktrees: loop.dependencies.worktrees, repositoryRoot: loop.folder, folder: join(loop.selfFolder, "check"), base, tip, tests: [toolTest], node, project: null }), null);
   deepStrictEqual(runs, ["new", "old"].flatMap((side) => [`${side} node tsc`, `${side} dotnet build`, `${side} dotnet test`]));
+});
+
+test("a test that reads the project itself runs with it, any other with the sample, and without a project it does not pass", async (t) => {
+  const loop = harness();
+  loop.plain("switch", "-q", "main");
+  const copied = (name: string) => readFileSync(join(harnessRoot, name), "utf8");
+  const ownership = { harness: ["ci/", "workflow/", "parity/"], project: ["Knobs/", "workflow/adapter.json"], both: [] };
+  // The planner takes a test with this name for one that reads the whole project; in two parts, or it would take this file for one.
+  const whole = ["project", "Root"].join("");
+  // One reads a file that only the project has, the other one that the sample holds, too.
+  const reading = (path: string, wanted: string, name = "file") => `import { equal } from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { turned } from "../src/turned.js";
+const ${name} = join(process.env.HARNESS_PROJECT ?? "", "${path}");
+test("reads", () => equal(turned && existsSync(${name}) && readFileSync(${name}, "utf8"), ${JSON.stringify(wanted)}));
+`;
+  const [ofApp, ofSample] = ["workflow/tests/dial.test.ts", "workflow/tests/adapter-name.test.ts"];
+  const toolTest = "parity/tests/Parity.Tests/DialTests.cs";
+  const base = loop.commit({
+    "ci/plan.mjs": copied("ci/plan.mjs"), "ci/ownership.mjs": copied("ci/ownership.mjs"), "ci/ownership.json": JSON.stringify(ownership), "package.json": '{ "type": "module" }',
+    "workflow/src/turned.ts": "export const turned = false;\n", "workflow/tests/sample-project/workflow/adapter.json": "sample",
+    [ofApp]: reading("Knobs/Dial.cs", "old", whole), [toolTest]: '[Trait("Side", "project")]\n',
+  }, "Program");
+  const tip = loop.commit({ "workflow/src/turned.ts": "export const turned = true;\n", [ofApp]: reading("Knobs/Dial.cs", "dial", whole), [ofSample]: reading("workflow/adapter.json", "sample"), [toolTest]: '[Trait("Side", "project")]\n// adjusted\n' }, "Ability");
+  const app = scratch("workflow-check-app-");
+  for (const folder of ["Knobs", "workflow"]) mkdirSync(join(app, folder));
+  writeFileSync(join(app, "Knobs/Dial.cs"), "dial");
+  writeFileSync(join(app, "workflow/adapter.json"), "theirs");
+  for (const args of [["init", "-q"], ["add", "-A"]]) execFileSync("git", args, { cwd: app });
+  const tools: (string | undefined)[] = [];
+  const node: RunNode = async (folder, args, program, project) => {
+    if (args[0] === "test") tools.push(project);
+    return args[0]!.includes("tsc") || program === "dotnet" ? { passed: true, output: "" } : await processNode()(folder, args, program, project);
+  };
+  // Inside a test Node runs no test files of another.
+  const context = process.env.NODE_TEST_CONTEXT;
+  delete process.env.NODE_TEST_CONTEXT;
+  t.after(() => void (context === undefined || (process.env.NODE_TEST_CONTEXT = context)));
+  const check = (project: string | null, existing: readonly string[], tests: readonly string[] = []) =>
+    checkRepair({ worktrees: loop.dependencies.worktrees, repositoryRoot: harnessRoot, folder: join(loop.selfFolder, "check"), base, tip, tests, existing, node, project });
+  deepStrictEqual([await check(app, [ofApp, toolTest], [ofSample]), tools], [null, [app]]);
+  for (const test of [ofApp, toolTest]) match((await check(null, [test]))!, new RegExp(`read the project itself, whose folder was not given: ${test}$`));
+  equal(await check(null, [], [ofSample]), null);
+  // With the project it still has to pass: another text there fails it.
+  writeFileSync(join(app, "Knobs/Dial.cs"), "other");
+  match((await check(app, [ofApp]))!, /dial\.test\.ts fails with the repair/);
+  await rejects(checkRepair({ worktrees: loop.dependencies.worktrees, repositoryRoot: harnessRoot, folder: join(loop.selfFolder, "check"), base, tip, tests: [], existing: [ofApp], project: app, node: async (_, args) => ({ passed: args[0]!.includes("tsc"), output: "broken planner" }) }), /could not be told which tests need the project:\nbroken planner/);
 });
 
 test("a change that does not compile goes back before anybody reviews it", async () => {

@@ -1,8 +1,10 @@
 // Checks a proposal of the loop apart from the loop, for CI and for whoever reviews it.
-//   node --import tsx workflow/src/self/check-proposal.ts <base commit> <head commit> [ability]
+//   node --import tsx workflow/src/self/check-proposal.ts [--project <folder>] <base commit> <head commit> [ability]
+// The tests that read the project itself run with that folder; without it a proposal that has such tests does not pass.
 // With `ability`, by the rules for a new ability of the loop, whose branch is `loop-proposal/ability-<id>`.
 // Exit status: 0 the files are ones a proposal may touch and its new tests fail without it and pass with it; 1 not so; 2 wrong usage.
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { processBranchGit } from "../git/branch-git.js";
 import { Worktrees } from "../git/worktrees.js";
 import { harnessRoot } from "../harness-root.js";
@@ -12,7 +14,9 @@ import { checkRepair, processNode } from "./self-checks.js";
 import { guardRepair, isChangedTest, isNewTest, type Reach } from "./self-scope.js";
 
 const repositoryRoot = harnessRoot;
-const [given, head, kind] = process.argv.slice(2);
+const { values, positionals } = parseArgs({ options: { project: { type: "string" } }, allowPositionals: true });
+const [given, head, kind] = positionals;
+const project = values.project === undefined ? null : resolve(values.project);
 
 async function problems(base: string, tip: string, reach: Reach): Promise<readonly string[]> {
   const worktrees = new Worktrees(processBranchGit(repositoryRoot), repositoryRoot);
@@ -23,7 +27,7 @@ async function problems(base: string, tip: string, reach: Reach): Promise<readon
     if (broken.length > 0) return broken;
     const tests = patch.files.filter(isNewTest).map((file) => file.path);
     const existing = patch.files.filter(isChangedTest).map((file) => file.path);
-    const problem = await checkRepair({ worktrees, repositoryRoot, folder: join(scratch.path, "trees"), base, tip, tests, existing, isAbility: reach === "ability", node: processNode() });
+    const problem = await checkRepair({ worktrees, repositoryRoot, folder: join(scratch.path, "trees"), base, tip, tests, existing, isAbility: reach === "ability", node: processNode(), project });
     return problem === null ? [] : [problem];
   } finally {
     scratch.remove();
@@ -31,7 +35,7 @@ async function problems(base: string, tip: string, reach: Reach): Promise<readon
 }
 
 if (given === undefined || head === undefined || (kind !== undefined && kind !== "ability")) {
-  console.error("usage: node --import tsx workflow/src/self/check-proposal.ts <base commit> <head commit> [ability]");
+  console.error("usage: node --import tsx workflow/src/self/check-proposal.ts [--project <folder>] <base commit> <head commit> [ability]");
   process.exitCode = 2;
 } else {
   const base = processBranchGit(repositoryRoot)(["merge-base", given, head]).trim();

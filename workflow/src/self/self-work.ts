@@ -323,14 +323,14 @@ export class SelfWork {
 
   /** The checks of the approved change, and its use. */
   private async prove<C extends GoalChange>(task: SelfTask<C>, work: SelfRound<C>): Promise<SelfRound<C> | Refusal> {
-    const { worktrees, node, repositoryRoot, check } = this.dependencies;
+    const { worktrees, node, repositoryRoot, project, check } = this.dependencies;
     const { base, folder } = this.input;
     const { rounds: round, tip } = work;
     const files = work.patch!.files;
     const tests = files.filter(isNewTest).map((file) => file.path);
     const existing = files.filter(isChangedTest).map((file) => file.path);
     const own = task.scope?.check(tip, join(folder, `check-${round}`));
-    const problem = await this.onMachine(own ?? check({ worktrees, repositoryRoot, folder: join(folder, `check-${round}`), base, tip, tests, existing, isAbility: task.reach === "ability", node }));
+    const problem = await this.onMachine(own ?? check({ worktrees, repositoryRoot, folder: join(folder, `check-${round}`), base, tip, tests, existing, isAbility: task.reach === "ability", node, project }));
     if (problem !== null) return { source: "checks", problem };
     const unproven = await task.prove?.(tip, work.last!, round) ?? null;
     return unproven === null ? work : { source: "its use in the real app", problem: unproven };
