@@ -1,11 +1,16 @@
-"""Starts the build driver of GSD Path with one of its rules replaced while it runs:
+"""Starts the build driver of GSD Path with two of its rules replaced while it runs:
 
     python -B side_by_side.py <dispatch_driver.py> <its arguments>
 
 GSD Path has tasks wait for each other when they change files of the same earlier task, so that the
 earlier task's check runs on each result. The harness runs every check on what a wave makes together
-(wave-check.ts), so here they are built side by side. No file of GSD Path changes. If the rule can't
-be replaced in a project's own copy of its scripts, the rule stays and the build is only slower.
+(wave-check.ts), so here they are built side by side. If this rule can't be replaced in a project's
+own copy of its scripts, it stays and the build is only slower.
+
+GSD Path looks for the folder that a task's own checkout belongs to among all checkouts of the
+repository, and stops unless exactly one is on a branch of its form. The harness keeps one for the
+goal, one for each slice and those of other goals, so here it is the folder that the driver was
+started for. No file of GSD Path changes.
 """
 import functools
 import pathlib
@@ -50,5 +55,21 @@ def reload_and_replace(*args, **kwargs):
 
 driver._reload_pinned_modules = reload_and_replace
 replace_rule()
+find_primary = driver.dispatch_primary
+
+
+@functools.wraps(find_primary)
+def primary_of_this_run(worktree):
+    isolation = driver.isolation
+    started_for = pathlib.Path(sys.argv[sys.argv.index("--repo") + 1]).resolve()
+    if not isolation.require_attached(worktree).startswith(isolation.TASK_BRANCH_PREFIX):
+        return find_primary(worktree)
+    if isolation.common_git_dir(worktree) != isolation.common_git_dir(started_for):
+        return find_primary(worktree)
+    isolation.require_bound(started_for)
+    return started_for
+
+
+driver.dispatch_primary = primary_of_this_run
 sys.argv = [str(script), *sys.argv[2:]]
 raise SystemExit(driver.main())
