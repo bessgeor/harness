@@ -67,7 +67,7 @@ function project(script: Script = {}) {
   let clock = Date.parse("2026-12-29T10:00:00Z");
   let ids = 0;
   const dependencies: BlockRepairDependencies = {
-    harness: harnessRoot, repositoryRoot: folder, git, worktrees: new Worktrees(git, folder),
+    harness: harnessRoot, repositoryRoot: folder, project: folder, git, worktrees: new Worktrees(git, folder),
     host: gitHubHost(git, gh), agents: () => fake, createScratchFolder, store: new InMemoryStore(),
     settings: resolveAgentSettings(undefined, {}), names: ["DESKTOP-1"],
     reviewRules: () => fixtureRules, openSpec: processOpenSpecCli(harnessRoot),
