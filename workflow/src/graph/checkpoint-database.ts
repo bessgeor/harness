@@ -9,6 +9,26 @@ import { SetupError } from "../host/setup-error.js";
 export const checkpointBusyTimeoutMs = 10_000;
 
 /**
+ * A saver that stores a checkpoint only after the writes given to it before. LangGraph gives both without waiting in
+ * between, and a channel that stores only what a step wrote (`DeltaChannel`) has its value in those writes: a process
+ * killed after the checkpoint but before them would resume without them. A write that failed fails the checkpoint.
+ */
+class OrderedSqliteSaver extends SqliteSaver {
+  private writes: Promise<void>[] = [];
+
+  override putWrites(...args: Parameters<SqliteSaver["putWrites"]>): Promise<void> {
+    const stored = super.putWrites(...args);
+    this.writes.push(stored);
+    return stored;
+  }
+
+  override async put(...args: Parameters<SqliteSaver["put"]>): ReturnType<SqliteSaver["put"]> {
+    await Promise.all(this.writes.splice(0));
+    return super.put(...args);
+  }
+}
+
+/**
  * Opens the checkpoint database at `path` (or `:memory:`) as a saver. Every checkpoint database (loop, workflow,
  * discovery, tuning) is opened here, with the busy timeout set and in WAL mode from the moment it opens, so a reader
  * that opens it while a graph writes neither blocks the writer nor sees a partial write. A database that cannot be put
@@ -26,5 +46,5 @@ export function openCheckpointSaver(path: string): SqliteSaver {
     database.close();
     throw error;
   }
-  return new SqliteSaver(database);
+  return new OrderedSqliteSaver(database);
 }

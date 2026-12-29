@@ -1,4 +1,4 @@
-import { Annotation, type LastValue } from "@langchain/langgraph";
+import { Annotation, DeltaChannel, type LangGraphRunnableConfig, type LastValue } from "@langchain/langgraph";
 import type { PlannedCase } from "../cases/case-plan.js";
 import type { CheckResult } from "../diagnosis/check.js";
 import { mergeClusters, type ClusterDiagnosis, type ClusterUpdate } from "../diagnosis/cluster-diagnosis.js";
@@ -14,6 +14,7 @@ import type { InputFingerprints } from "../steps/input-fingerprints.js";
 import type { StepOutcome } from "../steps/step-outcome.js";
 import type { RetakeSummary } from "../triage/retake.js";
 import { mergeWidenings, type AcceptedState, type ClusterWidening, type WideningUpdate } from "../widening/cluster-widening.js";
+import { taskState } from "./task-state.js";
 
 /** What triage reports back to the graph; the full result is in its `triage.json`. */
 export type TriageSummary = {
@@ -24,24 +25,33 @@ export type TriageSummary = {
   readonly otherFindings: number;
 };
 
-const byCase = () => Annotation<Record<string, StepOutcome>>({
-  reducer: (current, update) => ({ ...current, ...update }),
-  default: () => ({}),
-});
+/**
+ * The channels below that grow with the planned cases are `DeltaChannel`s: a step stores only what it wrote to them, and
+ * the value is put together again from the writes. As a plain channel each is stored whole after every step, and a stage
+ * takes some steps per case, so a round's checkpoints grow with the square of its cases. A thread stored that way
+ * is read as it is: the whole value it has is where its writes go on from. `getState` of the thread leaves the three out
+ * of an unfinished stage's values (LangGraph 1.4 rebuilds them only for the graph that holds the checkpointer); a run has them.
+ */
+type Outcomes = Record<string, StepOutcome>;
+const mergeOutcomes = (current: Outcomes, updates: Outcomes[]): Outcomes => Object.assign({}, current, ...updates) as Outcomes;
+const byCase = () => new DeltaChannel<Outcomes, Outcomes>(mergeOutcomes, { initialValueFactory: () => ({}) });
+
+const latestPlan = (current: PlannedCase[], updates: PlannedCase[][]): PlannedCase[] => updates.at(-1) ?? current;
+const planChannel = () => new DeltaChannel<PlannedCase[], PlannedCase[]>(latestPlan);
 
 /** The checkpointed state of one workflow thread. */
 export const WorkflowState = Annotation.Root({
   threadId: Annotation<string>(),
   options: Annotation<RunOptions>(),
-  plan: Annotation<PlannedCase[]>(),
+  plan: planChannel,
   /** Case indexes currently queued for capture or compare inside the capture stage. */
   pendingCaseIndexes: Annotation<number[], number[]>({
     reducer: (_current, update) => update,
     default: () => [],
   }),
   fingerprints: Annotation<InputFingerprints | null>(),
-  captures: byCase(),
-  compares: byCase(),
+  captures: byCase,
+  compares: byCase,
   triageSummary: Annotation<TriageSummary | null>(),
   /** What the retake after triage dropped; null when none ran, absent in a thread stored before it existed. */
   retakeSummary: Annotation<RetakeSummary | null>(),
@@ -109,8 +119,16 @@ export const ThreadState = Annotation.Root(
   Object.fromEntries(Object.keys(WorkflowState.spec).map((key) => [key, Annotation()])) as { [K in keyof WorkflowStateValue]: LastValue<WorkflowStateValue[K]> },
 );
 
-/** The payload `Send` gives the capture and compare nodes: the state plus the index of their case. */
-export type CaseTask = WorkflowStateValue & { readonly index: number };
+/** The payload `Send` gives the capture and compare nodes: their case, by its index in the plan and its name. A node reads the state with `taskState`. */
+export type CaseTask = { readonly index: number; readonly case: string };
 
-/** The payload `Send` gives a diagnosis job node, a repair node or a widening node: the state plus the cluster it works on. */
-export type ClusterTask = WorkflowStateValue & { readonly clusterId: string };
+/** The payload `Send` gives a diagnosis job node, a repair node or a widening node: the cluster it works on. A node reads the state with `taskState`. */
+export type ClusterTask = { readonly clusterId: string };
+
+/** The thread's state with what `Send` gave the task. */
+export type InState<Task> = WorkflowStateValue & Task;
+
+/** The state a task's node works on: its stage's, and what `Send` gave it. */
+export function inState<Task>(task: Task, config: LangGraphRunnableConfig): InState<Task> {
+  return { ...taskState<WorkflowStateValue>(WorkflowState.spec, config), ...task };
+}

@@ -5,7 +5,7 @@ import type { InventorySummary } from "../../inventory/inventory-service.js";
 import type { NodeName } from "../../options/arguments.js";
 import type { StepContext } from "../../steps/step-outcome.js";
 import type { WorkflowSteps } from "../workflow-graph.js";
-import { WorkflowState, type CaseTask, type WorkflowStateValue } from "../workflow-state.js";
+import { inState, WorkflowState, type CaseTask, type InState, type WorkflowStateValue } from "../workflow-state.js";
 import { nodeMode, requireStore, retakes } from "./stage-support.js";
 
 function context(state: WorkflowStateValue, node: NodeName, signal: AbortSignal | undefined): StepContext {
@@ -16,7 +16,7 @@ function context(state: WorkflowStateValue, node: NodeName, signal: AbortSignal 
   return { threadId: state.threadId, options: state.options, fingerprints: state.fingerprints, mode, ...(signal === undefined ? {} : { signal }) };
 }
 
-function caseAt(state: CaseTask): PlannedCase {
+function caseAt(state: InState<CaseTask>): PlannedCase {
   const item = state.plan[state.index];
   if (item === undefined) throw new Error(`No planned case at index ${state.index}.`);
   return item;
@@ -44,7 +44,7 @@ function pendingCases(state: WorkflowStateValue, lanes: number): { node: "captur
 
 function caseRoute(state: WorkflowStateValue, lanes: number): Send[] | "triage" | typeof END {
   const comparing = nodeMode("compare", state.options.only) !== "skip";
-  const sends = pendingCases(state, lanes).map(({ node, index }) => new Send(node, { ...state, index }));
+  const sends = pendingCases(state, lanes).map(({ node, index }) => new Send(node, { index, case: state.plan[index]!.name } satisfies CaseTask));
   if (sends.length > 0) return sends;
   return comparing && nodeMode("triage", state.options.only) !== "skip" ? "triage" : END;
 }
@@ -57,12 +57,14 @@ function caseRoute(state: WorkflowStateValue, lanes: number): Send[] | "triage" 
 export function buildCaptureStage(steps: WorkflowSteps) {
   return new StateGraph(WorkflowState)
     .addNode("route_cases", pausable((state: WorkflowStateValue) => ({ pendingCaseIndexes: pendingCases(state, steps.captureLanes).map(({ index }) => index) })))
-    .addNode("capture", pausable(async (state: CaseTask, config: LangGraphRunnableConfig) => {
+    .addNode("capture", pausable(async (task: CaseTask, config: LangGraphRunnableConfig) => {
+      const state = inState(task, config);
       const waiting = state.plan.slice(state.index + 1).filter((item) => state.captures[item.name] === undefined);
       const outcome = await steps.capture(context(state, "capture", config.signal), caseAt(state), waiting);
       return { captures: { [outcome.case]: outcome } };
     }))
-    .addNode("compare", pausable(async (state: CaseTask, config: LangGraphRunnableConfig) => {
+    .addNode("compare", pausable(async (task: CaseTask, config: LangGraphRunnableConfig) => {
+      const state = inState(task, config);
       const item = caseAt(state);
       const captured = state.captures[item.name];
       if (captured === undefined) throw new Error(`compare ${item.name} ran before its capture.`);

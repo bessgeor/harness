@@ -1,11 +1,11 @@
 import { Annotation, END, Send, START, StateGraph } from "@langchain/langgraph";
 import { nodeMode, type WorkflowSteps } from "../src/graph/workflow-graph.js";
-import { WorkflowState, type WorkflowStateValue } from "../src/graph/workflow-state.js";
+import { OlderState, type OlderStateValue } from "./older-state.js";
 import type { StepContext } from "../src/steps/step-outcome.js";
 
 /** The state of a thread in the older checkpoint format: the index of the case the latest capture handled. */
-const LegacyState = Annotation.Root({ ...WorkflowState.spec, lastCaptured: Annotation<number>() });
-type LegacyValue = WorkflowStateValue & { readonly lastCaptured: number };
+const LegacyState = Annotation.Root({ ...OlderState.spec, lastCaptured: Annotation<number>() });
+type LegacyValue = OlderStateValue & { readonly lastCaptured: number };
 type LegacyTask = LegacyValue & { readonly index: number };
 
 function context(state: LegacyValue, mode: StepContext["mode"]): StepContext {

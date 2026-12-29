@@ -1,6 +1,7 @@
 import { pausable } from "../loop/loop-control.js";
 import type { BaseStore } from "@langchain/langgraph-checkpoint";
 import { END, Send, START, StateGraph, type LangGraphRunnableConfig } from "@langchain/langgraph";
+import { taskState } from "../graph/task-state.js";
 import type { QuotaWaitMark } from "../diagnosis/cluster-diagnosis.js";
 import { DiscoveryState, type Concluded, type DiscoveryOptions, type DiscoveryStateValue, type Execution, type JobState, type Prepared, type Registered, type ScenarioJob, type ScenarioUpdate, type TargetTask } from "./discovery-state.js";
 import type { RankOutput } from "./job-schemas.js";
@@ -60,9 +61,9 @@ export function buildDiscoveryGraph(steps: DiscoverySteps) {
     }))
     .addNode("select", pausable(async (state: DiscoveryStateValue) => steps.select(state)))
     .addNode("route_scenarios", pausable(() => ({})))
-    .addNode("scenario", pausable(async (state: TargetTask, config: LangGraphRunnableConfig) => {
-      const step = await steps.scenario(state, state.targetId, requireStore(config), config.signal);
-      return { scenarios: { [state.targetId]: step.update }, agentMilliseconds: step.chargedMs };
+    .addNode("scenario", pausable(async ({ targetId }: TargetTask, config: LangGraphRunnableConfig) => {
+      const step = await steps.scenario(taskState<DiscoveryStateValue>(DiscoveryState.spec, config), targetId, requireStore(config), config.signal);
+      return { scenarios: { [targetId]: step.update }, agentMilliseconds: step.chargedMs };
     }))
     .addNode("wait_for_scenario_quota", pausable(async (state: DiscoveryStateValue, config: LangGraphRunnableConfig) => {
       const waiting = Object.values(state.scenarios).filter((job) => job.waiting !== null);
@@ -83,7 +84,7 @@ export function buildDiscoveryGraph(steps: DiscoverySteps) {
       const route = scenarioRoute(state.scenarios);
       if (route.kind === "wait") return "wait_for_scenario_quota";
       if (route.kind === "validate") return "validate";
-      return route.targets.map((targetId) => new Send("scenario", { ...state, targetId }));
+      return route.targets.map((targetId) => new Send("scenario", { targetId } satisfies TargetTask));
     }, ["scenario", "wait_for_scenario_quota", "validate"])
     // Plain edges: the router runs once after every job of the step finished, and sees all their writes.
     .addEdge("scenario", "route_scenarios")
