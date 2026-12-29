@@ -162,6 +162,9 @@ internal sealed class SideExecutor(IUiDriver driver)
             case DoubleClickAction doubled:
                 session.DoubleClick(doubled.Control, doubled.Item);
                 break;
+            case PressKeyAction pressed:
+                session.PressKey(pressed.Control, pressed.Key);
+                break;
             case CaptureAction capture:
                 string path = capturePath(capture.CaptureName);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -189,8 +192,11 @@ internal sealed class SideExecutor(IUiDriver driver)
     private static ActionRecord Record(int index, ParityAction action, OutcomeKind outcome, string? reason, ActionFailureKind? kind = null) =>
         new(index, action.Describe(), action.Required, outcome, reason, kind);
 
-    private static bool IsInterruption(Exception error) => error is PointerException or WindowActivationException { CausedByApp: false };
+    private static bool IsInterruption(Exception error) =>
+        error is PointerException or KeyboardException or WindowActivationException { CausedByApp: false };
 
     private static string Describe(Exception error) =>
-        error is WindowActivationException or PointerException or ActionFailedException ? error.Message : $"{error.GetType().Name}: {error.Message}";
+        error is WindowActivationException or PointerException or KeyboardException or ActionFailedException
+            ? error.Message
+            : $"{error.GetType().Name}: {error.Message}";
 }

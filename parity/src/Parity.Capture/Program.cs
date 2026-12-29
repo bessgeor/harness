@@ -48,6 +48,9 @@ internal static class Program
         services.AddSingleton<IPressWindows, Win32PressWindows>();
         services.AddSingleton<IPrimaryButton, PrimaryButton>();
         services.AddSingleton<PointerActions>();
+        services.AddSingleton<IKeyWindows, Win32KeyWindows>();
+        services.AddSingleton<IKeyboard, Win32Keyboard>();
+        services.AddSingleton<KeyActions>();
         services.AddSingleton<IPointerRest, PointerRest>();
         services.AddSingleton<TextCursor>();
         services.AddSingleton<KeyboardCues>();

@@ -4,6 +4,7 @@ import { SetupError } from "../host/setup-error.js";
 import { ModeSchema } from "../modes.js";
 import { selectionEvents } from "../inventory/coverage-manifest.js";
 import type { CoverageManifest } from "../inventory/coverage-manifest-document.js";
+import { keysOf, type PressedKey } from "../inventory/key-proofs.js";
 import { menuPathProofs, type MenuRoute } from "../inventory/menu-paths.js";
 import { pointerAction } from "../inventory/pointer-proofs.js";
 import { hoveredTooltip, isProvable, menusOf, tellingControls, toldMenus } from "../inventory/reach.js";
@@ -60,8 +61,8 @@ export const TargetSchema = z.strictObject({
   /** The inventory's names of a `tooltips` target's tooltips, `<Class>.<control>` or `<Class>.<tree>.nodes`; absent otherwise. */
   tooltips: z.array(z.string().min(1)).optional(),
   /**
-   * For a `tooltips` target, a menu's `controls` target or a `handler` target of bindings only a menu path or a press of the
-   * mouse proves, what proves it, which no prompt text says; absent otherwise.
+   * For a `tooltips` target, a menu's `controls` target or a `handler` target of bindings only a menu path, a press of the
+   * mouse or a press of a key proves, what proves it, which no prompt text says; absent otherwise.
    */
   proof: z.string().min(1).optional(),
 });
@@ -145,6 +146,49 @@ function pressProofText(kinds: ReadonlyMap<PressKind, readonly string[]>): strin
     return controls === undefined ? [] : [pressProofs[kind](controls.join(" or "))];
   });
   return `${texts.join(" ")} pointerClick and doubleClick do use the mouse, whatever is said elsewhere about what a scenario cannot do.`;
+}
+/**
+ * What a press of a key proves: a tree node's deletion, its check before and after, a move in the list beside a search box
+ * and the release of the key that moves up, or the closing of a dialog from its edit box.
+ */
+type KeyKind = "delete" | "beforeCheck" | "afterCheck" | "move" | "release" | "close";
+/** What proves the bindings of each kind of key press: the versioned prompt texts list no `pressKey`. */
+const keyProofs: Readonly<Record<KeyKind, (controls: string) => string>> = {
+  delete: (controls) => `A capture, then a pressKey with control ${controls} and item "Delete", then a capture, proves the KeyDown of that `
+    + "tree view. A node must be selected first, one below the root nodes.",
+  beforeCheck: (controls) => `A capture, then a pressKey with control ${controls} and item "Space", then a capture, proves the BeforeCheck of `
+    + "that tree view. A node must be selected first.",
+  afterCheck: (controls) => `A capture, then a pressKey with control ${controls} and item "Space", then a capture, proves the AfterCheck of `
+    + "that tree view. A node must be selected first. No message box may show after the press, so a node whose check asks a question "
+    + "proves the BeforeCheck and the message only.",
+  move: (controls) => `A capture, then a pressKey with control ${controls} and item "Up" or "Down", then a capture, proves the KeyDown of that `
+    + "search box. The list or tree beside the search box must have rows.",
+  release: (controls) => `A capture, then a pressKey with control ${controls} and item "Up", then a capture, proves the KeyUp of that search `
+    + "box. The key is Up, and the list or tree beside the search box must have rows.",
+  close: (controls) => `A capture, then a pressKey with control ${controls} and item "Escape", then a capture, proves the KeyDown of that edit `
+    + "box, which closes its window.",
+};
+function keyProofText(kinds: ReadonlyMap<KeyKind, readonly string[]>): string {
+  const texts = (["delete", "beforeCheck", "afterCheck", "move", "release", "close"] as const).flatMap((kind) => {
+    const controls = kinds.get(kind);
+    return controls === undefined ? [] : [keyProofs[kind](controls.join(" or "))];
+  });
+  return `${texts.join(" ")} pressKey does press keys, whatever is said elsewhere about what a scenario cannot do.`;
+}
+/** The kind of a binding that a key proves, from its event and the first key that proves it (see `keysOf`). */
+function keyKindOf(event: string, key: PressedKey): KeyKind {
+  if (event === "BeforeCheck") return "beforeCheck";
+  if (event === "AfterCheck") return "afterCheck";
+  if (event === "KeyUp") return "release";
+  if (key === "Delete") return "delete";
+  return key === "Escape" ? "close" : "move";
+}
+/** Adds a control to those a target's proof of one kind names, each once. */
+function addProved<Kind>(into: Map<string, Map<Kind, string[]>>, id: string, kind: Kind, control: string): void {
+  const kinds = into.get(id) ?? new Map<Kind, string[]>();
+  const named = kinds.get(kind) ?? [];
+  if (!named.includes(control)) kinds.set(kind, [...named, control]);
+  into.set(id, kinds);
 }
 /** The most tooltips one target asks for: a plan has few captures, and each tooltip needs its own. */
 const maximumTooltips = 3;
@@ -286,8 +330,8 @@ function tooltipTargets(
 /**
  * The targets of a baseline: unobserved controls of the active and reachable classes grouped by class and page chain, those
  * of a context menu that a capture can tell grouped by menu (see `toldMenus`), tab
- * controls with unexercised selection bindings, handlers with provable bindings (see `isProvable` and `pointerAction`) that
- * are unexercised or have unproved prompts (see `countedPrompts`), and unshown tooltips (see `tooltipTargets`). Every other unexercised binding
+ * controls with unexercised selection bindings, handlers with provable bindings (see `isProvable`, `pointerAction` and `keysOf`)
+ * that are unexercised or have unproved prompts (see `countedPrompts`), and unshown tooltips (see `tooltipTargets`). Every other unexercised binding
  * is out of reach. What the registry proved for this source counts as covered. A selection binding is proved by a tab
  * selection, which no prompt proof follows, so its prompts count for nothing.
  */
@@ -339,6 +383,8 @@ export function computeTargets(input: TargetInput): TargetsDocument {
     const routed = new Map<InventoryControl, MenuRoute>();
     /** The controls of each target whose bindings only a press of the mouse proves, by the kind of press. */
     const pressed = new Map<string, Map<PressKind, string[]>>();
+    /** The controls of each target whose bindings only a press of a key proves, by the kind of binding. */
+    const keyed = new Map<string, Map<KeyKind, string[]>>();
     for (const interaction of item.interactions) {
       const manifested = bindings.get(interaction.id);
       if (manifested === undefined || manifested.status === "deferred") continue;
@@ -347,7 +393,8 @@ export function computeTargets(input: TargetInput): TargetsDocument {
       const unproved = selection ? [] : countedPrompts(manifested.prompts).filter((prompt) => prompt.status === "unproved");
       if (manifested.status === "exercised" && unproved.length === 0) continue;
       const pointer = control === undefined || selection ? null : pointerAction(item, interaction);
-      if (control === undefined || (!selection && pointer === null && !isProvable(item, interaction, paths))) {
+      const [key] = selection ? [] : keysOf(item, interaction);
+      if (control === undefined || (!selection && pointer === null && key === undefined && !isProvable(item, interaction, paths))) {
         if (manifested.status === "unexercised") {
           increment(outOfReachEvents, interaction.event);
           increment(outOfReachTypes, control?.formsType ?? lastSegment(item.baseType));
@@ -382,14 +429,13 @@ export function computeTargets(input: TargetInput): TargetsDocument {
       }
       if (pointer !== null) {
         const kind: PressKind = pointer === "doubleClick" ? "row" : interaction.event === "MouseDown" ? "node" : "picture";
-        const kinds = pressed.get(id) ?? new Map<PressKind, string[]>();
-        const named = kinds.get(kind) ?? [];
-        if (!named.includes(control.name)) kinds.set(kind, [...named, control.name]);
-        pressed.set(id, kinds);
+        addProved(pressed, id, kind, control.name);
+      } else if (key !== undefined) {
+        addProved(keyed, id, keyKindOf(interaction.event, key), control.name);
       } else if (!isProvable(item, interaction)) {
-        const key = `${item.name}.${control.name}`;
+        const routedItem = `${item.name}.${control.name}`;
         const opening = interaction.event === "DropDownOpening";
-        const route = (opening ? paths.openable : paths.invocable).get(key)!;
+        const route = (opening ? paths.openable : paths.invocable).get(routedItem)!;
         routed.set(control, route);
         const proof = opening ? openProofText(route, control.name) : invokeProofText(route, control.name);
         target.proof = target.proof === undefined ? proof : `${target.proof} ${proof}`;
@@ -397,9 +443,12 @@ export function computeTargets(input: TargetInput): TargetsDocument {
       handlers.set(id, controls);
       groups.set(id, target);
     }
-    for (const [id, kinds] of pressed) {
+    const proofs = [
+      ...[...pressed].map(([id, kinds]) => [id, pressProofText(kinds)] as const),
+      ...[...keyed].map(([id, kinds]) => [id, keyProofText(kinds)] as const),
+    ];
+    for (const [id, proof] of proofs) {
       const target = groups.get(id)!;
-      const proof = pressProofText(kinds);
       target.proof = target.proof === undefined ? proof : `${target.proof} ${proof}`;
     }
     const chains = (control: InventoryControl): TargetPage[][] => {

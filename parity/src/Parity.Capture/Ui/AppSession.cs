@@ -35,6 +35,7 @@ internal sealed class AppSession(
     MessageRoundTrip roundTrip,
     HoverActions hovers,
     PointerActions presses,
+    KeyActions keys,
     DialogSafeCaller caller) : IAppSession
 {
     private static readonly TimeSpan WindowTimeout = TimeSpan.FromSeconds(60);
@@ -200,6 +201,14 @@ internal sealed class AppSession(
         ActionContext context = LeftActing();
         WaitForStableBounds();
         presses.DoubleClick(context, control, item, _pointerSpot);
+    }
+
+    public void PressKey(string control, string key)
+    {
+        ActionContext context = LeftActing();
+        // The key goes to the window that is active once nothing of it moves any more.
+        WaitForStableBounds();
+        keys.PressKey(context, control, key);
     }
 
     /// <summary>

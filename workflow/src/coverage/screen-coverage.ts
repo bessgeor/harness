@@ -5,6 +5,7 @@ import type {
   ExerciseProof,
   ManifestInteraction,
 } from "../inventory/coverage-manifest-document.js";
+import { keysOf } from "../inventory/key-proofs.js";
 import { menuPathProofs, type MenuPathProofs } from "../inventory/menu-paths.js";
 import { pointerAction } from "../inventory/pointer-proofs.js";
 import { isProvable } from "../inventory/reach.js";
@@ -161,7 +162,9 @@ function blockerOf(
 ): string | null {
   if (interaction.status === "deferred") return interaction.reason;
   if (interaction.status === "exercised") return null;
-  if (isSelection(item, source) || isProvable(item, source, paths) || pointerAction(item, source) !== null) return null;
+  if (isSelection(item, source) || isProvable(item, source, paths) || pointerAction(item, source) !== null || keysOf(item, source).length > 0) {
+    return null;
+  }
   return `${cannotDo} ${interaction.event}`;
 }
 

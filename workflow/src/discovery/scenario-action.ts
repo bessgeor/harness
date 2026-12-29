@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pressedKeys } from "../inventory/key-proofs.js";
 import { messageBoxButtons } from "./job-schemas.js";
 
 /** The actions a scenario may hold: the plan actions as the case file states them, without `optional`. */
@@ -20,5 +21,7 @@ export const ScenarioActionSchema = z.discriminatedUnion("type", [
   // Without an item the press is on a picture, else on the tree node of that text.
   z.strictObject({ type: z.literal("pointerClick"), control: z.string().min(1), item: z.string().min(1).optional() }),
   z.strictObject({ type: z.literal("doubleClick"), control: z.string().min(1), item: z.string().min(1) }),
+  // The item is the key.
+  z.strictObject({ type: z.literal("pressKey"), control: z.string().min(1), item: z.enum(pressedKeys) }),
 ]);
 export type ScenarioAction = z.infer<typeof ScenarioActionSchema>;

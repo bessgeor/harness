@@ -132,7 +132,23 @@ namespace Parity.Contracts.ParityCases
     /// blank, and the control may not hold '='. Both fail when the control or the row is
     /// missing, when the control does not take the action, when the mouse does not reach that
     /// place on it, and when the press has no effect; a pop-up menu that such a press opened is
-    /// closed.
+    /// closed. pressKey uses control and item: it gives the control the keyboard focus and
+    /// presses one key once, which no other action does; item is exactly one of Delete, Up,
+    /// Down, Escape and Space, and no other key, chord or field is taken. Delete and Space take
+    /// a tree view with a selected node: Delete removes what the node stands for, as the app
+    /// decides, and fails unless another window becomes active, or the tree's number of nodes or
+    /// its selected node changes; Space checks or unchecks the node of a tree view with check
+    /// boxes and fails unless another window becomes active or the check box of that node
+    /// changes. Up, Down and Escape take an edit box: Up and Down move in the list or tree
+    /// beside a search box and fail unless the selection of a list box, list view or tree view
+    /// of the same window changes while that window stays active; Escape closes a dialog and
+    /// fails unless another window becomes active. A moved caret or a moved focus is no effect.
+    /// pressKey fails when the control is missing or of another type, when the tree has no
+    /// selected node, when the control does not get the keyboard focus, when another window
+    /// becomes active or takes the foreground before the key is pressed, when a Shift, Ctrl, Alt
+    /// or Windows key or one of the five keys is held down, and when the press has no effect; a
+    /// pop-up menu that the press opened is closed. The key is never pressed again. The control
+    /// may neither be blank nor hold '='.
     /// </summary>
     public partial class CaseAction
     {
@@ -151,7 +167,8 @@ namespace Parity.Contracts.ParityCases
         /// <summary>
         /// The name of a list, combo box, tree or menu item, without accelerator ampersands; for
         /// pointerClick and doubleClick the text of a row as the control has it. For openMenu and
-        /// invokeMenu, the way to a menu item: such names joined by ' &gt; '.
+        /// invokeMenu, the way to a menu item: such names joined by ' &gt; '. For pressKey, the key:
+        /// exactly one of Delete, Up, Down, Escape and Space.
         /// </summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         [JsonPropertyName("item")]
@@ -193,7 +210,7 @@ namespace Parity.Contracts.ParityCases
     /// </summary>
     public enum MessageBoxButton { Abort, Cancel, Ignore, No, Ok, Retry, Yes };
 
-    public enum CaseActionType { AnswerMessageBox, Capture, Click, ContextMenu, DoubleClick, Hover, Include, InvokeMenu, OpenMenu, PointerClick, SaveReload, SelectItem, SelectTab, SetValue, Wait, WaitFor };
+    public enum CaseActionType { AnswerMessageBox, Capture, Click, ContextMenu, DoubleClick, Hover, Include, InvokeMenu, OpenMenu, PointerClick, PressKey, SaveReload, SelectItem, SelectTab, SetValue, Wait, WaitFor };
 
     public partial class ParityCases
     {
@@ -335,6 +352,8 @@ namespace Parity.Contracts.ParityCases
                     return CaseActionType.OpenMenu;
                 case "pointerClick":
                     return CaseActionType.PointerClick;
+                case "pressKey":
+                    return CaseActionType.PressKey;
                 case "saveReload":
                     return CaseActionType.SaveReload;
                 case "selectItem":
@@ -384,6 +403,9 @@ namespace Parity.Contracts.ParityCases
                     return;
                 case CaseActionType.PointerClick:
                     JsonSerializer.Serialize(writer, "pointerClick", options);
+                    return;
+                case CaseActionType.PressKey:
+                    JsonSerializer.Serialize(writer, "pressKey", options);
                     return;
                 case CaseActionType.SaveReload:
                     JsonSerializer.Serialize(writer, "saveReload", options);
