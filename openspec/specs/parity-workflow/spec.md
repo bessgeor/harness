@@ -79,6 +79,8 @@ Defines the workflow graph that runs visual parity capture, comparison and triag
 ### Requirement: Runs are checkpointed and resumable
 Each `npm start` SHALL be a thread whose graph state is checkpointed in `out/workflow/` after every step, and SHALL print its thread ID. `npm start -- --resume <thread>` SHALL continue that thread from its last checkpoint with the options it was started with, and SHALL NOT accept other options. Resuming a thread that does not exist or has finished SHALL be a setup error.
 
+What the captures and compares of a round store SHALL grow with the number of its cases and not with their square: a step SHALL store what it wrote to the plan and the outcomes, not their whole values, and a task SHALL be stored with what it works on, not with the thread's state. A checkpoint SHALL be stored only after the writes it rests on. A thread whose checkpoints hold whole values SHALL resume from its last checkpoint like any other.
+
 #### Scenario: Resume after an interruption
 - **WHEN** a run is stopped (killed, Ctrl+C or a setup error) after case 1 was captured and compared, and `npm start -- --resume <thread>` runs
 - **THEN** case 1 is neither captured nor compared again
@@ -87,6 +89,14 @@ Each `npm start` SHALL be a thread whose graph state is checkpointed in `out/wor
 #### Scenario: Finished thread
 - **WHEN** `npm start -- --resume <thread>` names a thread that ran to its end
 - **THEN** it exits with status 3 without running any step
+
+#### Scenario: Twice the cases
+- **WHEN** rounds of 40, 80 and 160 cases run to their end
+- **THEN** the last doubling adds about twice the stored bytes that the first added
+
+#### Scenario: Thread stored with whole values
+- **WHEN** a round that an older version stopped between two cases is resumed
+- **THEN** it goes on with the cases that had not completed, and triage gets every planned case
 
 ### Requirement: Host steps are idempotent
 Each capture and compare step SHALL be keyed by a hash of its inputs. For capture: the case's character entry and expanded actions, the case file's timing settings, the fixture, the environment fingerprint the capture runner reports (screens and scale, OS build, Windows colour and text settings, the app's options), the capture filter, the threshold, the canonical executable and support files, the settings files of the fixtures, the candidate folder, the settings overlay, whether the canonical side may come from the cache, and the capture runner's assemblies. For compare: the capture step and its results and coverage, whether OCR is on, the contents of the `--tessdata` folder, and every file of the comparer's output folder except debug symbols (its assemblies, the OCR engine's libraries and the default language data). A step that ended with status 0 or 1 SHALL be recorded with its key, run folder, status and the hashes of its outputs, which for capture include every screenshot. A later step with the same key SHALL reuse the recorded run folder only if every recorded output still has its hash, and SHALL otherwise run again and print why. Steps that end with status 2 or 3 SHALL NOT be recorded. `--recapture` SHALL make every capture step run again even when a valid record exists, and record the new run; it SHALL be a setup error together with `--only compare` or `--only triage`. If the candidate, the canonical files, the settings files of the fixtures, the overlay or the capture runner's assemblies change while a thread runs, the next capture step SHALL fail with a setup error, and so SHALL a compare step after the comparer's assemblies changed.
@@ -347,3 +357,15 @@ In a project whose adapter declares no original a thread SHALL need `--goal`, SH
 #### Scenario: No goal
 - **WHEN** `npm start` runs there without a goal
 - **THEN** it is a setup error that says what a thread can do there
+
+### Requirement: Saved steps are compacted only by a person
+`npm run steps:compact` SHALL list, for each thread in the workflow's checkpoint file, whether it finished, how many steps are saved and how many of them are still read, and SHALL change nothing. With `--write` it SHALL put what is still read into a new file, compare what every thread reads from both files, and swap them, keeping the old file beside the new one. It SHALL refuse, with nothing changed, while another process has the file open. No other part of the harness SHALL run it or delete a saved step.
+
+#### Scenario: Compact file
+- **WHEN** `npm run steps:compact -- --write` runs on a file with a finished and a stopped thread
+- **THEN** the finished thread still has its final state and the stopped one resumes where it was
+- **AND** the old file is kept unchanged under another name
+
+#### Scenario: File in use
+- **WHEN** the loop has the file open
+- **THEN** the command exits with status 3 and changes nothing
