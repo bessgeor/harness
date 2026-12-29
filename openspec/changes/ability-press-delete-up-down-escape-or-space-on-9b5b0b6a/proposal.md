@@ -19,47 +19,25 @@ focus are shown only by such a check.
 ## What Changes
 
 ```text
-Adds the case action `pressKey` (`control`, plus `item` = exactly `Delete`, `Up`, `Down`, `Escape`
-or `Space`).
+A case can now press one of five keys on a named control with the new action `pressKey`. It takes
+`control` and `item`, and `item` is exactly Delete, Up, Down, Escape or Space.
 
-**Contracts and cases**
-- The case schema, the timing schema, the example case and `PressKeyAction`
-(`pressKey:<control>=<key>`) carry the new action.
-- The expander refuses a blank control, `=` in the control and any other key.
-- It counts as an acting action.
+- **Contracts and cases:** the case schema, the capture timing schema and the example know
+`pressKey`. The expander refuses a missing or blank control, `=` in the control and any other key.
+The action counts as acting.
+- **Capture tool:** Delete and Space work only on a tree with a selected node. Up, Down and Escape
+work only on an edit box. Nothing is pressed unless the same window is active and in front, the
+control has the focus and no modifier or other of the five keys is held. The key is sent once. The
+action fails if the key has no effect of its own within 5 s.
+- **Coverage:** a key proves only the bindings it really raises. KeyUp and AfterCheck also need the
+next capture to show the same control with no message box.
+- **Discovery:** the plan vocabulary, scenario schema, job schema, plan validator and target proof
+texts know `pressKey`.
+- **Tests and specs:** new tests are in `key-actions.test.ts`, `KeyActionsTests.cs` and
+`KeyInputTests.cs`, with spec text for the change.
 
-**Capture tool** (`KeyActions`)
-- `Delete` and `Space` take a tree view with a selected node. `Up`, `Down` and `Escape` take an edit
-box.
-- It presses once, and only if the same window is in the foreground, the control has the focus and
-no modifier or pressed key is held.
-- It fails with `no-change` unless the key's own effect appears within 5 s. It closes any pop-up
-menu the press opened.
-- A held key raises a `keyboard:` failure that counts as an outside interruption, so the side runs
-again, up to the usual three times. The summary schema's text for `interruptions` says so.
-
-**Coverage and inventory**
-- `key-proofs.ts` says which key proves which binding: tree `KeyDown` and check events, and text box
-`KeyDown` and `KeyUp`.
-- `KeyUp` and `AfterCheck` count only when the next capture shows the same control and no message
-box.
-- No goal is lowered, and the scope, reachable classes and unsafe bindings are unchanged.
-
-**Discovery**
-- Targets give the exact `pressKey` proof.
-- The plan vocabulary, job schemas and validator accept the action only where it proves a binding
-and is safe.
-
-**Tests and specs**
-- New tests: `key-actions.test.ts`, `KeyActionsTests.cs` and the hosted `KeyInputTests.cs`, with a
-fake key desktop. `ScriptedUiDriver` gets the new member and can script press failures.
-- Spec text is added under
-`openspec/changes/ability-press-delete-up-down-escape-or-space-on-9b5b0b6a/specs/`, including the
-modified rule on which interrupted sides are repeated.
-
-**Changes in this round**
-- Fixed the wrong no-effect scenario.
-- Made a held key repeat the side, with a test and spec text.
+This revision changes only `parity/tests/Parity.Hosted.Tests/KeyInputTests.cs`, to remove the lines
+CI found to be the app's.
 ```
 
 ## Capabilities

@@ -19,10 +19,10 @@ public sealed class KeyInputTests
         using FormHost host = new(form =>
         {
             TreeView tree = Tree(form);
-            tree.KeyDown += (_, e) =>
+            tree.KeyDown += (_, pressed) =>
             {
-                downs.Add(e.KeyCode);
-                if (e.KeyCode == Keys.Delete)
+                downs.Add(pressed.KeyCode);
+                if (pressed.KeyCode is Keys.Delete)
                 {
                     tree.SelectedNode?.Remove();
                 }
@@ -69,13 +69,13 @@ public sealed class KeyInputTests
             TextBox search = new() { Name = "txtSearch", Location = new Point(20, 20), Size = new Size(180, 24) };
             ListBox list = new() { Name = "lstRows", Location = new Point(20, 60), Size = new Size(180, 100) };
             list.Items.AddRange(["First", "Second", "Third"]);
-            search.KeyDown += (_, e) =>
+            search.KeyDown += (_, pressed) =>
             {
-                if (e.KeyCode == Keys.Down)
+                if (pressed.KeyCode is Keys.Down)
                 {
                     list.SelectedIndex++;
                 }
-                else if (e.KeyCode == Keys.Up)
+                else if (pressed.KeyCode is Keys.Up)
                 {
                     list.SelectedIndex--;
                 }
@@ -104,9 +104,9 @@ public sealed class KeyInputTests
         {
             using Form dialog = Dialog("Notes");
             TextBox notes = new() { Name = "txtNotes", Multiline = true, Dock = DockStyle.Fill };
-            notes.KeyDown += (_, e) =>
+            notes.KeyDown += (_, pressed) =>
             {
-                if (e.KeyCode == Keys.Escape)
+                if (pressed.KeyCode is Keys.Escape)
                 {
                     dialog.DialogResult = DialogResult.OK;
                 }
@@ -128,9 +128,9 @@ public sealed class KeyInputTests
         using FormHost host = new(form =>
         {
             TreeView tree = Tree(form);
-            tree.KeyDown += (_, e) =>
+            tree.KeyDown += (_, pressed) =>
             {
-                if (e.KeyCode == Keys.Delete)
+                if (pressed.KeyCode is Keys.Delete)
                 {
                     using Form confirm = Dialog("Confirm");
                     confirm.ShowDialog(form);

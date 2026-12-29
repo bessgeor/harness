@@ -43,7 +43,8 @@ The loop checked the change before it committed this:
 - Both apps looked the same in that trial.
 - The coverage counts 1 of its 54 planned items as reached by that trial.
 - Its window tests passed on the loop's machine.
-- A reviewer approved it after 1 revision.
+- Revised for CI refused 2df9e93.
+- A reviewer approved it.
 - Found the cause: claude-opus-5-6.
 - Wrote the change and its test: claude-sonnet-5-6.
 - Reviewed it: claude-opus-5-6.
