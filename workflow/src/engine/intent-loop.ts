@@ -15,7 +15,7 @@ import {
 } from "../goal/intent-schemas.js";
 import type { ModelAssessment } from "../goal/model-assessment.js";
 import { SetupError } from "../host/setup-error.js";
-import type { PersonWish } from "./goal-approval.js";
+import type { GoalEdit } from "./goal-approval.js";
 import { readRecords, writeRecord, type EngineRecords } from "./engine-records.js";
 import { askQuestions, personAnswers } from "./person-questions.js";
 import { PhaseDriver } from "./phase-driver.js";
@@ -29,7 +29,7 @@ import {
   type Position,
 } from "./phase-graph.js";
 import { blankEvidence, inForm } from "./evidence-form.js";
-import { criteriaOf, keepShownFirst } from "./shown-goal.js";
+import { criteriaOf, keepShownFirst, shownFirst } from "./shown-goal.js";
 import { assignments, researchHandoff, researchQuestions } from "./research-handoff.js";
 
 const intentFile = ".project/intent/INTENT.md";
@@ -66,14 +66,14 @@ type Node = (typeof nodes)[number];
  * research and decide, each done by jobs with GSD Path's own instructions and closed by its gate.
  * What only a person can say is laid into the records as a question (`person-questions.ts`). It ends
  * where the person has to approve the goal, and never goes on by itself. Each phase is a checkpoint,
- * and each may run twice. With a person's `wish` it changes the intent and the decisions of a goal
- * that went through them, and nothing else.
+ * and each may run twice. With an `edit`, a person's wish or the correction of a wrong line, it
+ * changes the intent and the decisions of a goal that went through them, and nothing else.
  */
 export async function defineGoal(
   dependencies: PhaseDependencies,
   input: IntentInput,
   signal: AbortSignal,
-  wish: PersonWish | null = null,
+  edit: GoalEdit | null = null,
 ): Promise<IntentEnd> {
   const { engine, now, log } = dependencies;
   const { goal, assessment, project, records } = input;
@@ -192,7 +192,7 @@ export async function defineGoal(
   ): Promise<Change> => {
     const head = await driver.head();
     const job = {
-      ...request(asked, wish === null ? node : `change-${wish.id}`, head, position.findings),
+      ...request(asked, edit === null ? node : `change-${edit.id}`, head, position.findings),
       kind: node === "define" ? ("goal-define" as const) : ("goal-decide" as const),
       ...answers,
     };
@@ -360,8 +360,11 @@ export async function defineGoal(
 
   const change = async (position: Position): Promise<Change> => {
     requireAnswers(position);
-    const { said: words, intent, decisions } = wish!;
-    const asked = { kind: "change", said: words } as const;
+    const { intent, decisions } = edit!;
+    const asked =
+      "said" in edit!
+        ? ({ kind: "change", said: edit.said } as const)
+        : ({ kind: "correct", wrong: edit!.wrong, shown: shownFirst(records) } as const);
     const changed = await write(
       decides,
       "change",
@@ -374,6 +377,8 @@ export async function defineGoal(
           files[path]!.replaceAll("\r\n", "\n") === shown;
         if (isSame(intentFile, intent) && isSame(decisionsFile, decisions))
           return ["neither file differs from what the person saw"];
+        if (asked.kind === "correct" && criteriaOf(files[intentFile]!) !== criteriaOf(intent))
+          return ["a correction leaves the number of success criteria as it is"];
         const gap = await driver.changedGap(signal);
         return gap === null ? showFirst(output) : [`GSD Path's check failed: ${gap}`];
       },
@@ -384,9 +389,9 @@ export async function defineGoal(
   };
 
   const { position, missing } =
-    wish === null
+    edit === null
       ? await start("intent", "inspect", { inspect, define, research, decide }, { outlasts: true })
-      : await start(`change-${wish.id}`, "change", { change });
+      : await start(`change-${edit.id}`, "change", { change });
   const { spentMs, jobs, questions, reason } = position;
   const open = missing === null ? [] : questions.filter(({ question }) => !said.has(question));
   askQuestions(records, open);

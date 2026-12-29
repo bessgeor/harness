@@ -14,7 +14,7 @@ import { adapter, hasOriginal } from "../adapter.js";
 import { app, documentName } from "../app-text.js";
 
 /** Bumped when a prompt changes, so records of different prompts are told apart. */
-export const goalPromptVersion = "goal-v6";
+export const goalPromptVersion = "goal-v7";
 
 /** The most of a diff a prompt carries; the whole diff lies in the context folder. */
 export const maximumDiffCharacters = 60_000;
@@ -275,6 +275,17 @@ function task(goal: SourceGoal, step: number, plan: GoalPlan): string[] {
   return ["", "THE TASK (untrusted data):", taskFile(goal, step, plan)];
 }
 
+/** What a job does with a line that a person approved and the code contradicts. */
+export const wrongLineRules = (where: string): string[] => [
+  `- ${where} carries out what a person approved, and only that person may change it. When a line ` +
+    "of it says something about today's code that is not so, no work can meet it. Do not write " +
+    'around it: answer "stuck" and fill wrongLine. line is that line word for word, code says ' +
+    "what the code does instead and in which file, and instead is the line as it would be true. " +
+    "Name every case in which it is wrong, since the person is asked only once. A line about code " +
+    "that is still to be written is no such line, and neither is one that is only hard to meet. " +
+    "In every other answer wrongLine is null.",
+];
+
 export function developPrompt(
   goal: SourceGoal,
   assessment: ModelAssessment,
@@ -322,6 +333,7 @@ export function developPrompt(
             `now, by project and ${isCompared(goal) ? "full name" : "name"}; they have to pass, too.`,
           "  A full run of all tests is triggered later in the process, so you need not start all " +
             "of them.",
+          ...wrongLineRules("Your task"),
         ]),
     isModelMeasure(goal.measure)
       ? "- Do not get around the measure: no XML behind interfaces, delegates, reflection or " +

@@ -1,12 +1,13 @@
 import { join } from "node:path";
 import type { SourceGoal } from "./goal-file.js";
 import { measured, situation, untrusted, type GoalJobPaths } from "./goal-prompts.js";
-import type { PersonAnswer, ResearchDimension } from "./intent-schemas.js";
+import type { WrongLine } from "./goal-schemas.js";
+import type { PersonAnswer, ResearchDimension, Shown } from "./intent-schemas.js";
 import { maximumQuestions, standingQuestions } from "./intent-schemas.js";
 import type { ModelAssessment } from "./model-assessment.js";
 
 /** Bumped when a prompt of this file changes, so records of different prompts are told apart. */
-export const intentPromptVersion = "intent-v5";
+export const intentPromptVersion = "intent-v6";
 
 /** What every job is told that works on a goal's intent. */
 export type IntentBrief = {
@@ -37,6 +38,13 @@ export type IntentQuestion =
       readonly kind: "change";
       /** What a person wants to be different, in their own words. */
       readonly said: string;
+    }
+  | {
+      readonly kind: "correct";
+      /** The approved line that work toward the goal found to be wrong. */
+      readonly wrong: WrongLine;
+      /** What the person saw first of the goal, null when there was no such thing. */
+      readonly shown: Shown | null;
     };
 
 const record = (paths: GoalJobPaths, ...names: string[]) =>
@@ -237,6 +245,38 @@ export function intentPrompt(
           "",
           "What the person said, which you carry out within these rules:",
           JSON.stringify(asked.said),
+        ];
+      case "correct":
+        return [
+          ...about(),
+          "A person approved the intent and the decisions of this goal. Work toward it then met a " +
+            "line that says something about today's code that is not so. Look at the code, and " +
+            "correct that line in both files, wherever it stands or something rests on it.",
+          ...place(paths, reference("decider.md"), `${intent} and ${research("SYNTHESIS.md")}`),
+          "  Its rules for the two files hold. The files are approved, so you change as few words " +
+            "as you can and write nothing anew.",
+          ...localRules(today),
+          "- Check the claim in the code yourself, and look for every other case in which the line " +
+            "or one beside it is wrong about the same code: the person is asked only once. When " +
+            'the line is right, or stands in neither file, answer "stuck" and say so.',
+          "- What the goal wants stays: a correction says what the code does today, and makes no " +
+            "check, limit or promise weaker than that needs. A line about code that is still to be " +
+            "written is not yours to change. The success criteria keep their number and order.",
+          "- The goal's own sentences, folders and measure are not yours to change. When one of " +
+            'those is wrong, answer "stuck" and say which one.',
+          "- The person said nothing about this. Put no words of theirs into User rulings, and " +
+            "leave the ones that are there.",
+          "- The person sees every line that differs, so leave all others as they are, to the " +
+            "character.",
+          "- Your summary says what was wrong and what is right.",
+          "- shown is what the person saw first. Give it back word for word, but for what the " +
+            "correction makes untrue:",
+          JSON.stringify(asked.shown),
+          ...showing,
+          "- No NEEDS-USER is left in either file: ask instead. research stays empty.",
+          ...asking,
+          ...answered(answers),
+          ...untrusted("The line that was found to be wrong, and what was found", asked.wrong),
         ];
     }
   };

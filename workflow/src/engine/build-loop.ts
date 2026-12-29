@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { recursionLimit } from "../graph/run-workflow.js";
+import type { WrongLine } from "../goal/goal-schemas.js";
 import type { GoalFeedback, GoalState } from "../goal/goal-state.js";
 import { SetupError } from "../host/setup-error.js";
 import { BuildDriver, reasonsOf, type Receipt } from "./build-driver.js";
@@ -41,6 +42,8 @@ export type BuildEnd = {
   readonly executionFailure: boolean;
   /** Whether a person has to approve the goal, after which the build goes on when run again. */
   readonly needsApproval: boolean;
+  /** The approved line that the code contradicts, which a task was given up for; null without one. */
+  readonly wrongLine: (WrongLine & { readonly task: string }) | null;
   /** Model time of all jobs, also of tasks that were built side by side. */
   readonly spentMs: number;
 };
@@ -262,14 +265,19 @@ export async function runBuild(
     return all.filter((step) => step !== null);
   };
   /** The result with the records and the model time of the whole build. */
-  const ended = async (end: Omit<BuildEnd, "spentMs">): Promise<BuildEnd> => {
+  const ended = async (end: Omit<BuildEnd, "spentMs" | "wrongLine">): Promise<BuildEnd> => {
     const worked = await steps();
     const spentMs = worked.reduce((sum, step) => sum + step.spentMs, 0);
-    if (end.built === null) return { ...end, spentMs };
+    if (end.built === null) {
+      const stopped = worked.find((step) => step.rejection !== null && step.wrongLine);
+      const task = stopped?.id.slice(`${input.step}-`.length) ?? "";
+      const wrongLine = stopped === undefined ? null : { ...stopped.wrongLine!, task };
+      return { ...end, spentMs, wrongLine };
+    }
     const { goal } = end.built;
     const records = [...new Set(worked.flatMap((step) => step.records))];
     const step = { ...goal.step!, records, spentMs };
-    return { ...end, spentMs, built: { ...end.built, goal: { ...goal, step } } };
+    return { ...end, spentMs, wrongLine: null, built: { ...end.built, goal: { ...goal, step } } };
   };
   try {
     const saved = await apart(() => graph.getState({ configurable }));

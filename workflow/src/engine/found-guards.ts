@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { GoalFile, SourceGoal } from "../goal/goal-file.js";
 import { GuardSchema, ownGuards } from "../goal/guards.js";
+import { sha256Text } from "../steps/fingerprint.js";
 import { readDocument } from "../steps/read-document.js";
 import { writeDocument } from "../steps/write-document.js";
 
@@ -24,6 +25,10 @@ export const FoundGuardsSchema = z.strictObject({
 });
 export type FoundGuards = z.infer<typeof FoundGuardsSchema>;
 
+/** Stands for the goal's text, intent and decisions that guards are found for. */
+export const guardsOf = (goal: SourceGoal, intent: string, decisions: string): string =>
+  sha256Text(JSON.stringify([goal, intent, decisions]));
+
 const path = (records: string) => join(records, "guards.json");
 
 export const foundGuards = (records: string): FoundGuards | null =>
@@ -31,6 +36,21 @@ export const foundGuards = (records: string): FoundGuards | null =>
 
 export const keepFoundGuards = (records: string, found: FoundGuards): void =>
   writeDocument(path(records), FoundGuardsSchema.parse(found));
+
+/**
+ * Keeps the guards that a goal had when a line of its intent is corrected: the line says what the
+ * code does today, and that is what they were tried on.
+ */
+export function carryGuards(
+  records: string,
+  goal: SourceGoal,
+  before: { readonly intent: string; readonly decisions: string },
+  now: { readonly intent: string; readonly decisions: string },
+): void {
+  const found = foundGuards(records);
+  if (found?.of !== guardsOf(goal, before.intent, before.decisions)) return;
+  keepFoundGuards(records, { ...found, of: guardsOf(goal, now.intent, now.decisions) });
+}
 
 /** The goal with what a person wrote into its file, and nothing that was found. */
 export function ownGoal(goal: SourceGoal): SourceGoal {

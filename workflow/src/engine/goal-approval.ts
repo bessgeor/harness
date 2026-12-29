@@ -5,6 +5,7 @@ import { readBlocks } from "../blocks/block-lists.js";
 import { requireGoalBlocks } from "../blocks/goal-blocks.js";
 import { GoalFileSchema, readGoalFile } from "../goal/goal-file.js";
 import type { ApprovedGoal } from "../goal/approved-proof.js";
+import type { WrongLine } from "../goal/goal-schemas.js";
 import { ShownSchema } from "../goal/intent-schemas.js";
 import { harnessRoot } from "../harness-root.js";
 import { SetupError } from "../host/setup-error.js";
@@ -16,6 +17,13 @@ import { FoundGuardsSchema, foundGuards } from "./found-guards.js";
 import { criteriaOf, shownFirst } from "./shown-goal.js";
 import { askedQuestions } from "./person-questions.js";
 import { engineRecords } from "./proofs.js";
+import {
+  correctionId,
+  CorrectedSchema,
+  lineStands,
+  shownCorrection,
+  type FoundWrong,
+} from "./wrong-line.js";
 
 const PersonAnswerSchema = z.strictObject({
   /** Whether the goal may be planned and built as it was shown. */
@@ -42,6 +50,8 @@ const PersonRequestSchema = z.strictObject({
   answer: PersonAnswerSchema.nullable(),
   /** What they last wanted changed and why it was not done; absent when nothing was refused. */
   refused: z.strictObject({ said: z.string().min(1), reason: z.string().min(1) }).optional(),
+  /** The line they had approved that turned out wrong; absent when none did. */
+  corrected: CorrectedSchema.optional(),
 });
 export type PersonRequest = z.infer<typeof PersonRequestSchema>;
 
@@ -84,6 +94,7 @@ function shownGoal({ repositoryRoot, project, records, name }: GoalPlace): Perso
   const decisions = read(decisionsPath);
   const guards = foundGuards(records);
   const shown = shownFirst(records);
+  const corrected = shownCorrection(records, { intent, decisions });
   return {
     schemaVersion: 1,
     goal: name,
@@ -95,6 +106,7 @@ function shownGoal({ repositoryRoot, project, records, name }: GoalPlace): Perso
     shown,
     key: sha256Text(JSON.stringify([goal, intent, decisions, guards, shown])),
     answer: null,
+    ...(corrected === null ? {} : { corrected }),
   };
 }
 
@@ -129,6 +141,15 @@ export type PersonWish = Pick<PersonRequest, "intent" | "decisions"> & {
   readonly said: string;
 };
 
+/** An approved line that the code contradicts, to be corrected for the person who approved it. */
+export type LineCorrection = Pick<PersonRequest, "intent" | "decisions"> & {
+  readonly id: string;
+  readonly wrong: WrongLine;
+};
+
+/** What changes a goal that went through the engine's phases before the plan. */
+export type GoalEdit = PersonWish | LineCorrection;
+
 /** What a person wants changed and nobody has worked in yet, or null. */
 export function personWish(records: string): PersonWish | null {
   const asked = personRequest(records);
@@ -138,12 +159,33 @@ export function personWish(records: string): PersonWish | null {
   return { id, said: answer.said, intent, decisions };
 }
 
+type EditPlace = Pick<GoalPlace, "project" | "records">;
+
+/** Puts back what the person saw, since an edit that was refused may have left its files behind. */
+function putBack({ project, records }: EditPlace): PersonRequest {
+  const asked = personRequest(records)!;
+  writeRecord(project, `${engineRecords}/${intentPath}`, asked.intent);
+  writeRecord(project, `${engineRecords}/${decisionsPath}`, asked.decisions);
+  return asked;
+}
+
+/** The correction of a line that was found wrong in what a person approved. */
+export function lineCorrection(records: string, found: FoundWrong): LineCorrection {
+  const { intent, decisions } = personRequest(records)!;
+  const { line, code, instead } = found;
+  const id = correctionId(found, { intent, decisions });
+  return { id, wrong: { line, code, instead }, intent, decisions };
+}
+
+/** Leaves the goal as the person approved it, since a job found the line to be right. */
+export function refuseCorrection(place: EditPlace, found: FoundWrong): void {
+  putBack(place);
+  lineStands(place.records, found);
+}
+
 /** Asks the person again about the goal as it was, with the reason why it was not changed. */
-export function refuseWish(place: Pick<GoalPlace, "project" | "records">, reason: string): void {
-  const asked = personRequest(place.records)!;
-  // A try that was refused may have left its files behind.
-  writeRecord(place.project, `${engineRecords}/${intentPath}`, asked.intent);
-  writeRecord(place.project, `${engineRecords}/${decisionsPath}`, asked.decisions);
+export function refuseWish(place: EditPlace, reason: string): void {
+  const asked = putBack(place);
   const refused = { said: asked.answer!.said, reason };
   writeDocument(requestPath(place.records), { ...asked, answer: null, refused });
 }

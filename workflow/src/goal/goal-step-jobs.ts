@@ -288,10 +288,11 @@ export class GoalStepJobs extends GoalStepBase {
       devRecord: asked.work.step.records.at(-1)!,
     };
     if (asked.kind === "failed") return { kind: "failed", work, reason: asked.reason };
-    const { outcome, reason, summary, askedTests = [] } = asked.output;
+    const { outcome, reason, summary, askedTests = [], wrongLine = null } = asked.output;
     const made = outcome === "changed";
     const answer = { made, moved: tip !== from, changed: tip !== step.start, reason, summary };
-    return { kind: "answered", work: { ...work, ...(isPartial ? { askedTests } : {}) }, answer };
+    const more = { ...(isPartial ? { askedTests } : {}), ...(wrongLine === null ? {} : { wrongLine }) };
+    return { kind: "answered", work: { ...work, ...more }, answer };
   }
 
   private async reviewJob(

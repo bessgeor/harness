@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { BranchGit } from "../git/branch-git.js";
-import type { Worktrees } from "../git/worktrees.js";
+import { canonicalPath, type Worktrees } from "../git/worktrees.js";
 import { SetupError } from "../host/setup-error.js";
 import { readRecords, writeRecord } from "./engine-records.js";
 import type { GsdPath } from "./gsd-path.js";
@@ -85,6 +85,24 @@ export async function openProject(
   clear(dependencies, folder);
   await begin(dependencies, folder, null, signal);
   return folder;
+}
+
+/**
+ * Takes away what the tasks of a build left that was given up: their checkouts under `root`, their
+ * branches and the engine's marks for them. The engine names a task only by its number, so the
+ * next build could not start its own. What the tasks had done stays on the harness's branches.
+ */
+export function clearTasks(
+  { git, worktrees }: Pick<ProjectDependencies, "git" | "worktrees">,
+  root: string,
+): void {
+  const isOurs = (folder: string) =>
+    canonicalPath(folder).startsWith(`${canonicalPath(root)}/`);
+  for (const { branch } of worktrees.list())
+    if (branch?.startsWith("gsd-path-task/")) worktrees.removeLeft(branch, isOurs);
+  const left = ["refs/heads/gsd-path-task/", "refs/gsd-path/task-authorizations/"];
+  for (const ref of git(["for-each-ref", "--format=%(refname)", ...left]).split(/\r?\n/))
+    if (ref !== "") git(["update-ref", "-d", ref]);
 }
 
 export type SliceStart = {

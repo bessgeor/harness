@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BaseCheckpointSaver, BaseStore } from "@langchain/langgraph-checkpoint";
 import type { GoalStage } from "../evals/eval-record.js";
@@ -10,21 +10,26 @@ import { guardsNow } from "../goal/guard-runs.js";
 import { guardTests } from "../goal/guards.js";
 import { acceptedCommit } from "../widening/widening-service.js";
 import { runBuild, type BuildEnd, type BuildInput } from "./build-loop.js";
-import { openProject, openSlice } from "./engine-project.js";
+import { clearTasks, openProject, openSlice } from "./engine-project.js";
 import {
   approvalGap,
+  decided,
   engineProject,
+  lineCorrection,
   personWish,
+  refuseCorrection,
   refuseWish,
-  type PersonWish,
+  type GoalEdit,
 } from "./goal-approval.js";
-import { foundGuards, ownGoal, withFoundGuards } from "./found-guards.js";
+import { carryGuards, foundGuards, ownGoal, withFoundGuards } from "./found-guards.js";
 import { findGuards, type GuardDependencies } from "./guard-loop.js";
 import type { GsdPath, GsdPathFolders } from "./gsd-path.js";
 import { defineGoal } from "./intent-loop.js";
 import type { PhaseDependencies } from "./phase-graph.js";
 import { planSlice } from "./plan-loop.js";
+import { keptOnce } from "./slice-files.js";
 import type { EngineWorkDependencies } from "./task-work.js";
+import { keepWrongLine, lineCorrected, openWrongLine, takeKeptPlan } from "./wrong-line.js";
 
 export type GoalEngineDependencies = Omit<PhaseDependencies, "engine" | "store"> &
   Pick<GuardDependencies, "blocks" | "guarded" | "host" | "worktrees"> &
@@ -100,7 +105,7 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
 
     const whole = await open(records);
     const project = await openProject(whole.dependencies, engineProject(records), signal);
-    const define = (wish: PersonWish | null) =>
+    const define = (edit: GoalEdit | null) =>
       defineGoal(
         whole.dependencies,
         // The goal's own phases outlast the thread that started them.
@@ -114,11 +119,34 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
           records,
         },
         signal,
-        wish,
+        edit,
       );
+    /**
+     * Corrects an approved line that the code contradicts. What a person agreed to changes with
+     * it, so they are asked again before any more work. Null when nothing is left to correct, or
+     * why the goal has to be left; `stands` when a job found the line to be right.
+     */
+    const correct = async (): Promise<{ stands: string } | { wait: string } | null> => {
+      const found = openWrongLine(records);
+      if (found === null) return null;
+      const place = { project, records };
+      const correction = lineCorrection(records, found);
+      log(`Goal ${name}: ${found.foundBy} met an approved line that is wrong: ${found.line}`);
+      const changed = await define(correction);
+      if (changed.questions.length > 0) return { wait: changed.reason! };
+      if (changed.reason !== null) {
+        refuseCorrection(place, found);
+        return { stands: changed.reason };
+      }
+      carryGuards(records, own, correction, decided(project));
+      lineCorrected(records, found, correction);
+      return null;
+    };
     const defined = await define(null);
     if (defined.questions.length > 0) return waitForPerson(defined.reason!);
     if (defined.reason !== null) return leave(defined.reason);
+    const corrected = await correct();
+    if (corrected !== null && "wait" in corrected) return waitForPerson(corrected.wait);
     const wish = personWish(records);
     if (wish !== null) {
       const changed = await define(wish);
@@ -142,6 +170,7 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
 
     const folder = join(threadFolder(threadId), "goal", `${step.id}-engine`);
     const slice = await open(folder);
+    if (!existsSync(join(folder, "project"))) clearTasks({ git, worktrees }, taskWorktrees);
     const start = { commit: acceptedCommit(accepted), goal: project };
     const work = {
       threadId,
@@ -151,11 +180,21 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
       project: await openSlice(slice.dependencies, join(folder, "project"), start, signal),
       approvalGap: askPerson,
     };
+    /** Gives the step up, unless a wrong line in the approved goal is why it cannot go on. */
+    const giveUpOrCorrect = async (stage: GoalStage, reason: string, isDisturbed = false) => {
+      if (openWrongLine(records) === null) return giveUp(stage, reason, isDisturbed);
+      const end = await correct();
+      if (end !== null && "stands" in end)
+        return giveUp(stage, `${reason}\nThe approved line stays as it is: ${end.stands}`);
+      return waitForPerson(end?.wait ?? askPerson() ?? reason);
+    };
     const planned = await planSlice(
       slice.dependencies,
       {
         ...work,
         report,
+        kept: takeKeptPlan(records, `${threadId}/${step.id}`, decided(project)),
+        foundWrong: (wrong) => keepWrongLine(records, wrong, "the planner", {}),
         brief: {
           goal,
           assessment,
@@ -171,7 +210,8 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
     spentMs += planned.spentMs;
     jobs = planned.jobs;
     if (planned.needsApproval) return waitForPerson(planned.reason!);
-    if (planned.reason !== null) return giveUp("plan", planned.reason);
+    if (planned.reason !== null) return giveUpOrCorrect("plan", planned.reason);
+    const plan = keptOnce(join(folder, "approved-plan.json"), work.project);
 
     const build: BuildInput = {
       ...work,
@@ -192,7 +232,11 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
     }
     spentMs += built.spentMs;
     if (built.needsApproval) return waitForPerson(built.reason!);
-    if (built.built === null) return giveUp("build", built.reason!, built.executionFailure);
+    if (built.built === null) {
+      const { wrongLine } = built;
+      if (wrongLine !== null) keepWrongLine(records, wrongLine, `task ${wrongLine.task}`, plan);
+      return giveUpOrCorrect("build", built.reason!, built.executionFailure);
+    }
 
     const { goal: done, ...state } = built.built;
     const { spentMs: buildMs, records: buildJobs, ...checked } = done.step!;

@@ -1,9 +1,12 @@
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import type { SourceGoal } from "../goal/goal-file.js";
 import { taskErrors } from "../goal/goal-schemas.js";
 import { sentenceId } from "../goal/goal-task.js";
 import { maximumSliceTasks } from "../goal/slice-prompts.js";
+import { readDocument } from "../steps/read-document.js";
+import { writeDocument } from "../steps/write-document.js";
 import { readTask, readTasks, reviewDepth, successCriteria } from "./engine-files.js";
 import { readRecords, writeRecord, type EngineRecords } from "./engine-records.js";
 import { engineRecords, taskCheck, wholeCheck } from "./proofs.js";
@@ -45,6 +48,15 @@ export function takePlan(project: string, planned: EngineRecords): string[] {
   if (!Object.keys(planned).some((path) => taskPath.test(path)))
     problems.push(`there is no task file ${engineRecords}/tasks/T###-slug.md`);
   return problems;
+}
+
+/** The plan and the tasks as they were approved, kept in `file` before a build changes them. */
+export function keptOnce(file: string, project: string): EngineRecords {
+  if (!existsSync(file)) {
+    const planned = Object.entries(readRecords(project)).filter(([path]) => isPlanned(path));
+    writeDocument(file, Object.fromEntries(planned));
+  }
+  return readDocument(file, z.record(z.string(), z.string()));
 }
 
 /**

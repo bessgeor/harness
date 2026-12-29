@@ -1,10 +1,11 @@
 import { z } from "zod";
+import { wrongLineField, type WrongLine } from "../goal/goal-schemas.js";
 import { remaining } from "../goal/model-assessment.js";
 import { basename } from "node:path";
 import type { SliceBrief } from "../goal/slice-prompts.js";
 import { SetupError } from "../host/setup-error.js";
 import { ReviewOutputSchema, validateReview } from "../repair/review.js";
-import { readRecords } from "./engine-records.js";
+import { readRecords, type EngineRecords } from "./engine-records.js";
 import { PhaseDriver } from "./phase-driver.js";
 import {
   PersonNeeded,
@@ -15,11 +16,13 @@ import {
   type Position,
 } from "./phase-graph.js";
 import { isPlanned, sliceErrors, takePlan } from "./slice-files.js";
+import type { KeptPlan } from "./wrong-line.js";
 
 /** What the planner answers; its plan lies in the files it wrote. */
 export const SlicePlanSchema = z.strictObject({
   outcome: z.enum(["planned", "stuck"]),
   summary: z.string().min(1),
+  wrongLine: wrongLineField,
 });
 
 export type PlanInput = PhaseWork & {
@@ -28,6 +31,10 @@ export type PlanInput = PhaseWork & {
   readonly brief: SliceBrief;
   /** Why a person has to approve the goal first, null while they have (`goal-approval.ts`). */
   readonly approvalGap: () => string | null;
+  /** A plan to go on with that a wrong line in the approved goal had stopped; null without one. */
+  readonly kept?: KeptPlan | null;
+  /** Takes a line that the person approved and the code contradicts. */
+  readonly foundWrong?: (wrong: WrongLine) => void;
 };
 
 export type PlanEnd = {
@@ -52,7 +59,7 @@ export async function planSlice(
   signal: AbortSignal,
 ): Promise<PlanEnd> {
   const { engine, log } = dependencies;
-  const { brief, project, step, approvalGap } = input;
+  const { brief, project, step, approvalGap, kept = null, foundWrong } = input;
   const driver = new PhaseDriver(engine, project);
   const { over, sendBack, ask, start } = phaseGraph(dependencies, input, signal);
 
@@ -60,6 +67,21 @@ export async function planSlice(
     const gap = approvalGap();
     if (gap !== null) throw new PersonNeeded(gap);
   };
+
+  const errorsOf = (files: EngineRecords): string[] => {
+    const problems = takePlan(project, files);
+    if (problems.length > 0) return problems;
+    return sliceErrors(project, brief.goal, brief.cases, remaining(brief.assessment));
+  };
+
+  /** Lays the plan from before a correction into the project, and says what has to change in it. */
+  const goOnWith = ({ files, corrected: { was, now } }: KeptPlan): string[] => [
+    "The plan was approved, and none of its tasks is in the source. Then a line of the intent " +
+      `turned out wrong and was corrected. It was: ${was.join(" ")} It is now: ${now.join(" ")}`,
+    "Change what follows from that, and what the other points name. Leave the rest of the plan " +
+      "as it is.",
+    ...errorsOf(files),
+  ];
 
   const plan = async (position: Position): Promise<Change> => {
     requireApproval();
@@ -69,7 +91,8 @@ export async function planSlice(
     else if (phase !== "plan" || status !== "active")
       throw new SetupError(`GSD Path is at ${phase}/${status}, where no plan can be made.`);
     const head = await driver.head();
-    const { findings } = position;
+    const isFirst = position.tries === 0 && position.findings.length === 0;
+    const findings = isFirst && kept !== null ? goOnWith(kept) : position.findings;
     const request = {
       kind: "goal-plan",
       asked: { kind: "slice-plan", brief, skill: engine.skill, findings },
@@ -82,10 +105,12 @@ export async function planSlice(
     return ask(position, [request], async ([answer]) => {
       if (answer === undefined) return {};
       const { output, written } = answer;
-      if (output.outcome === "stuck") return over(`the planner knows no task: ${output.summary}`);
+      if (output.outcome === "stuck") {
+        if (output.wrongLine !== null) foundWrong?.(output.wrongLine);
+        return over(`the planner knows no task: ${output.summary}`);
+      }
       const tries = position.tries + 1;
-      let problems = takePlan(project, written);
-      if (problems.length === 0) problems = sliceErrors(project, brief.goal, brief.cases, remaining(brief.assessment));
+      let problems = errorsOf(written);
       if (problems.length === 0) {
         const gap = await driver.planGap(signal);
         if (gap !== null) problems = [`GSD Path's check of the plan failed: ${gap}`];

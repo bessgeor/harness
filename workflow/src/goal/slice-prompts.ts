@@ -11,13 +11,14 @@ import {
   situation,
   testNames,
   untrusted,
+  wrongLineRules,
   type GoalJobPaths,
 } from "./goal-prompts.js";
 import { maximumPlannedTests, maximumTitleLength } from "./goal-schemas.js";
 import { remaining, type ModelAssessment } from "./model-assessment.js";
 
 /** Bumped when a prompt of this file changes, so records of different prompts are told apart. */
-export const slicePromptVersion = "slice-v3";
+export const slicePromptVersion = "slice-v4";
 
 /** The most tasks that are planned at once; what comes after them is planned from the new code. */
 export const maximumSliceTasks = 10;
@@ -122,6 +123,7 @@ export function slicePlanPrompt(
       "of each task and as the plan's Project verify, and it puts its own checks there.",
     "- The review depth of a wave is full or verify-only.",
     "- Leave the template's comments out of the files.",
+    ...wrongLineRules("The plan"),
     "",
     "Answer with the outcome planned and a summary: the waves, the tasks and what the first wave " +
       "risks. Answer stuck only when no task is possible that a developer could finish, and say why.",
