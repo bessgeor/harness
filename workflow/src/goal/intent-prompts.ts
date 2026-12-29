@@ -266,8 +266,7 @@ export function intentPrompt(
             'those is wrong, answer "stuck" and say which one.',
           "- The person said nothing about this. Put no words of theirs into User rulings, and " +
             "leave the ones that are there.",
-          "- The person sees every line that differs, so leave all others as they are, to the " +
-            "character.",
+          "- The person sees every line that differs, so leave all others exactly as they are.",
           "- Your summary says what was wrong and what is right.",
           "- shown is what the person saw first. Give it back word for word, but for what the " +
             "correction makes untrue:",
