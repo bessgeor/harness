@@ -1,5 +1,6 @@
 // Decides what CI runs for a change.
 //   node ci/plan.mjs --base <commit> [--head <commit>] | --all [--shards <n>] [--project <folder>]     prints one line of JSON
+//   node ci/plan.mjs --project-tests --project <folder>     prints the test files that need the project, one a line
 //
 // With --project the project lies in a repository of its own: the commits are its, and only its jobs are planned. In a
 // checkout of the harness without a project only the harness's jobs are.
@@ -195,6 +196,10 @@ export function shards(tests, most) {
   return machines.map(({ name, tests: files }) => ({ name, tests: files }));
 }
 
+/** The test files that read more of the project than the sample holds. */
+export const projectTests = ({ files, read }, ownership = readOwnership()) =>
+  testFiles(files).filter((test) => needsProject(reach(test, files, read), files, ownership));
+
 /** `changed` is null to run everything; `side` leaves out the other side's jobs. */
 export function plan({ files: tracked, read, changed, maxShards = 4, ownership = readOwnership(), side = null }) {
   const files = new Set([...tracked, ...(changed ?? [])]);
@@ -232,13 +237,17 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
   };
   const base = option("base");
   const maxShards = Number(option("shards") ?? 4);
-  if ((base === undefined) !== process.argv.includes("--all") || !Number.isInteger(maxShards) || maxShards < 1) {
-    console.error("usage: node ci/plan.mjs --base <commit> [--head <commit>] | --all [--shards <n>] [--project <folder>]");
+  const lists = process.argv.includes("--project-tests");
+  if (lists ? option("project") === undefined : (base === undefined) !== process.argv.includes("--all") || !Number.isInteger(maxShards) || maxShards < 1) {
+    console.error("usage: node ci/plan.mjs --base <commit> [--head <commit>] | --all [--shards <n>] [--project <folder>] | --project-tests --project <folder>");
     process.exit(2);
   }
   const project = resolve(option("project") ?? root);
   const checkout = readCheckout(root, project);
-  const changed = base === undefined ? null : changedFiles(project, base, option("head") ?? "HEAD");
-  const side = project !== root ? "project" : checkout.files.has("workflow/adapter.json") ? null : "harness";
-  console.log(JSON.stringify(plan({ ...checkout, changed, maxShards, side })));
+  if (lists) for (const test of projectTests(checkout)) console.log(test);
+  else {
+    const changed = base === undefined ? null : changedFiles(project, base, option("head") ?? "HEAD");
+    const side = project !== root ? "project" : checkout.files.has("workflow/adapter.json") ? null : "harness";
+    console.log(JSON.stringify(plan({ ...checkout, changed, maxShards, side })));
+  }
 }

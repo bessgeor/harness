@@ -2,7 +2,7 @@ import { deepEqual, equal, notEqual, ok } from "node:assert/strict";
 import { test } from "node:test";
 import { addLcov, share } from "../coverage.mjs";
 import { readOwnership, sidesOf } from "../ownership.mjs";
-import { CHECKOUT_READS, inputKey, plan, readCheckout, shards, testFiles } from "../plan.mjs";
+import { CHECKOUT_READS, inputKey, plan, projectTests, readCheckout, shards, testFiles } from "../plan.mjs";
 import { isAlone, project, root } from "./checkouts.mjs";
 
 const checkout = readCheckout(root, project);
@@ -92,6 +92,7 @@ test("the harness's tests are those that the sample project is enough for", () =
   const files = (list) => list.flatMap(({ tests }) => tests);
   deepEqual([...files(harness), ...files(project)].sort(), all);
   for (const name of ["loop-graph", "fix-changes", "adapter"]) ok(files(harness).includes(`workflow/tests/${name}.test.ts`), name);
+  deepEqual(projectTests(checkout), files(project).sort());
   for (const name of ["app-inventory", "committed-cases", "committed-tuning"]) ok(files(project).includes(`workflow/tests/${name}.test.ts`), name);
 });
 
