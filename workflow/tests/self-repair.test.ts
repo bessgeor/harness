@@ -1,4 +1,5 @@
 import { deepStrictEqual, equal, match, ok, rejects, throws } from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -71,7 +72,7 @@ function harness(script: Script = {}) {
   let ids = 0;
   const dependencies: Parameters<typeof repairAfter>[0] = {
     agents: () => fake, worktrees: new Worktrees(repository.git, repository.folder), createScratchFolder, quota: new QuotaWaiter("process-1", async () => {}), now: () => new Date(clock), log: (line) => repository.lines.push(line),
-    git: repository.git, store: new InMemoryStore(), settings: resolveAgentSettings(undefined, {}), repositoryRoot: repository.folder, selfFolder, newRepairId: () => `self-${++ids}`, openSpec: processOpenSpecCli(harnessRoot),
+    git: repository.git, store: new InMemoryStore(), settings: resolveAgentSettings(undefined, {}), repositoryRoot: repository.folder, project: repository.folder, selfFolder, newRepairId: () => `self-${++ids}`, openSpec: processOpenSpecCli(harnessRoot),
     names: ["DESKTOP-1"], reviewRules: () => fixtureRules, node: async () => ({ passed: true, output: "" }), check: async () => (script.checks ?? [null])[checked++] ?? null, host: gitHubHost(repository.git, repository.gh),
     update: (commit, branch) => updateCheckout(repository.git, repository.folder, commit, branch, join(selfFolder, "aside")), blocker: (commit, branch) => updateBlocker(repository.git, repository.folder, commit, branch),
     programDiffers: (commit) => programDiffers(repository.git, repository.folder, commit), bringsProgram: (commit) => bringsProgram(repository.git, commit),
@@ -389,20 +390,49 @@ test("a change of the parity tools is compiled with all their tests, and a machi
     const runs: string[] = [];
     const node: RunNode = async (folder, args, program = "node") => {
       const isOld = readFileSync(join(folder, tool), "utf8") === "old\n";
-      const what = program === "node" ? "tsc" : `${args[0]} ${args[1]!.split("/").at(-1)}`;
+      const what = program === "node" ? (args[0]!.startsWith("ci/") ? "lines" : "tsc") : `${args[0]} ${args[1]!.split("/").at(-1)}`;
       runs.push(`${isOld ? "old" : "new"} ${what}`);
       return { passed: passes(isOld, what), output: `${what} failed` };
     };
-    const problem = await compileProblem({ worktrees: loop.dependencies.worktrees, repositoryRoot: loop.folder, folder: join(loop.selfFolder, "compile"), base, tip, node }, paths);
+    const problem = await compileProblem({ worktrees: loop.dependencies.worktrees, repositoryRoot: loop.folder, folder: join(loop.selfFolder, "compile"), base, tip, node, project: loop.folder }, paths);
     return { runs, problem };
   };
   const tools = "build Parity.slnx";
-  deepStrictEqual(await compiled([source], () => true), { runs: ["new tsc"], problem: null });
-  deepStrictEqual(await compiled([source, tool], () => true), { runs: ["new tsc", `new ${tools}`], problem: null });
+  deepStrictEqual(await compiled([source], () => true), { runs: ["new lines", "new tsc"], problem: null });
+  deepStrictEqual(await compiled([source, tool], () => true), { runs: ["new lines", "new tsc", `new ${tools}`], problem: null });
   const broken = await compiled([tool], (isOld) => isOld);
-  deepStrictEqual(broken.runs, ["new tsc", `new ${tools}`, `old ${tools}`]);
+  deepStrictEqual(broken.runs, ["new lines", "new tsc", `new ${tools}`, `old ${tools}`]);
   match(broken.problem!, /^The program does not compile:\ntsc failed\nThe parity tools or their tests do not compile:\nbuild Parity\.slnx failed/);
   await rejects(compiled([tool], (_, what) => what === "tsc"), /do not build here even without the change/);
+});
+
+test("a change that copies a line of the app's code goes back before its review, and other files' lines are not held against it", async () => {
+  const loop = harness();
+  const app = join(loop.folder, "..", "app");
+  mkdirSync(join(app, "Knobs"), { recursive: true });
+  mkdirSync(join(app, "workflow"), { recursive: true });
+  const copied = "if (dial.Turns == Turn.Left)";
+  writeFileSync(join(app, "Knobs/Dial.cs"), `class Dial\n{\n    ${copied}\n}\n`);
+  writeFileSync(join(app, "workflow/adapter.json"), JSON.stringify({ compiledFolders: ["Knobs"] }));
+  const inApp = (...args: string[]) => execFileSync("git", args, { cwd: app });
+  inApp("init", "-q");
+  inApp("add", "-A");
+  mkdirSync(join(loop.folder, "node_modules"));
+  loop.plain("switch", "-q", "main");
+  const scripts = Object.fromEntries(["app-lines.mjs", "ownership.mjs"].map((name) => [`ci/${name}`, readFileSync(join(harnessRoot, "ci", name), "utf8")]));
+  const old = "workflow/tests/old.test.ts";
+  const base = loop.commit({ ...scripts, "ci/ownership.json": JSON.stringify({ harness: ["ci/", "workflow/"], project: [], both: [] }), "ci/app-lines-exceptions.json": "[]", [old]: `// ${copied}\n` }, "Program");
+  const tip = loop.commit({ [added]: `const sample = "${copied}";\n` }, "Change");
+  const node: RunNode = async (folder, args) => {
+    if (!args[0]!.startsWith("ci/")) return { passed: true, output: "" };
+    const { status, stderr } = spawnSync(process.execPath, [...args], { cwd: folder, encoding: "utf8" });
+    return { passed: status === 0, output: stderr };
+  };
+  const problem = (paths: readonly string[]) => compileProblem({ worktrees: loop.dependencies.worktrees, repositoryRoot: loop.folder, folder: join(loop.selfFolder, "compile"), base, tip, node, project: app }, paths);
+  const found = await problem([source, added]);
+  match(found!, /^These lines stand in the app's code, too/);
+  ok(found!.includes(`${added}:1: ${copied}\n  the app's: Knobs/Dial.cs:3`) && !found!.includes(old), found!);
+  equal(await problem([source]), null);
 });
 
 test("an update of the checkout keeps uncommitted edits, and refuses to touch them or the packages", () => {

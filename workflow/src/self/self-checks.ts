@@ -138,15 +138,25 @@ function buildsUnchanged(request: Compiled, build: readonly string[]): Promise<v
   });
 }
 
+/** The lines of the app's code that CI's job `lines` would find in the changed files, as `ci/app-lines.mjs` prints them. */
+function copiedLines(output: string, paths: readonly string[]): string[] {
+  const changed = new Set(paths);
+  return [...output.matchAll(/^(.+?):\d+: .*\r?\n  the app's: .*$/gm)].filter(([, path]) => changed.has(path!)).map(([found]) => found);
+}
+
 /**
- * What of a change to `paths` does not compile, or null: the program, and with C# the parity tools with all their tests, those on
- * windows too. It runs nothing of the change, so it needs no review before it.
+ * What CI would refuse of a change to `paths` without running anything of it, or null: lines of the app's code, which the
+ * harness may not hold, and what does not compile, the program and with C# the parity tools with all their tests, those on
+ * windows too. It needs no review before it.
  */
-export async function compileProblem(request: Compiled, paths: readonly string[]): Promise<string | null> {
+export async function compileProblem(request: Compiled & { /** The folder of the app's code. */ readonly project: string }, paths: readonly string[]): Promise<string | null> {
   const { node } = request;
   return await inTree(request, "compiled", request.tip, async (folder) => {
+    // A run that fails otherwise, or for a file that the change leaves alone, says nothing about the change; CI looks again.
+    const copied = copiedLines((await node(folder, ["ci/app-lines.mjs", request.project])).output, paths);
+    const problems = copied.length === 0 ? [] : [`These lines stand in the app's code, too, which the harness may not hold. Write made-up ones, with names the app does not use:\n${copied.join("\n")}`];
     const types = await node(folder, typecheck);
-    const problems = types.passed ? [] : [`The program does not compile:\n${types.output}`];
+    if (!types.passed) problems.push(`The program does not compile:\n${types.output}`);
     // Both, since a round learns only what it is told.
     if (paths.some(isTool)) {
       const built = await node(folder, buildAllTools, "dotnet");

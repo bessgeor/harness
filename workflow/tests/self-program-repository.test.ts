@@ -115,6 +115,7 @@ function repair(project: Repository, harness: Repository, file: string) {
   const repository = programRepository(harness.folder, join(selfFolder, "set-aside"), harness.gh);
   const dependencies: Parameters<typeof repairAfter>[0] = {
     ...repository,
+    project: project.folder,
     agents: () => agents,
     createScratchFolder,
     quota: new QuotaWaiter("process-1", async () => {}),

@@ -329,6 +329,7 @@ function harness(script: Script = {}) {
     store: new InMemoryStore(),
     settings: resolveAgentSettings(undefined, {}),
     repositoryRoot: folder,
+    project: folder,
     selfFolder,
     newToolId: () => `tool-${++ids}`,
     names: ["DESKTOP-1"],

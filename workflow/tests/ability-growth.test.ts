@@ -122,7 +122,7 @@ function harness(script: Script = {}) {
   let ids = 0;
   const dependencies: AbilityDependencies = {
     agents: () => fake, worktrees: new Worktrees(repository.git, repository.folder), createScratchFolder, quota: new QuotaWaiter("process-1", async () => {}), now: () => new Date(clock), log: (line) => repository.lines.push(line),
-    git: repository.git, store: new InMemoryStore(), settings: resolveAgentSettings(undefined, {}), isLimited: () => script.isLimited ?? true, repositoryRoot: repository.folder, selfFolder, newAbilityId: () => `ability-${++ids}`,
+    git: repository.git, store: new InMemoryStore(), settings: resolveAgentSettings(undefined, {}), isLimited: () => script.isLimited ?? true, repositoryRoot: repository.folder, project: repository.folder, selfFolder, newAbilityId: () => `ability-${++ids}`,
     names: ["DESKTOP-1"], reviewRules: () => fixtureRules, host: gitHubHost(repository.git, repository.gh), threadFolder, caseFile,
     node: async (folder, args) => {
       if (args[0]!.startsWith("contracts/")) writeFileSync(join(folder, generated), `from ${readFileSync(join(folder, schema), "utf8")}`.replace(/\n/g, "\r\n"));
