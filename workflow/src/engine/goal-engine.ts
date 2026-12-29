@@ -188,13 +188,14 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
         return giveUp(stage, `${reason}\nThe approved line stays as it is: ${end.stands}`);
       return waitForPerson(end?.wait ?? askPerson() ?? reason);
     };
+    const keptPlan = takeKeptPlan(records, `${threadId}/${step.id}`, decided(project));
     const planned = await planSlice(
       slice.dependencies,
       {
         ...work,
         report,
-        kept: takeKeptPlan(records, `${threadId}/${step.id}`, decided(project)),
-        foundWrong: (wrong) => keepWrongLine(records, wrong, "the planner", {}),
+        kept: keptPlan,
+        foundWrong: (wrong) => keepWrongLine(records, wrong, "the planner", keptPlan?.files ?? {}),
         brief: {
           goal,
           assessment,
