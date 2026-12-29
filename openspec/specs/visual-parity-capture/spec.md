@@ -46,7 +46,7 @@ Before any case runs, the runner SHALL compute the SHA-256 of the executable giv
 - **AND** all four equal the pinned hash
 
 ### Requirement: Runs are staged in a run-scoped folder with the canonical settings
-Each run SHALL create `out/runs/<runId>/` and stage both executables there, each with copies of the files and folders named with `--support-files` from the canonical executable's folder, and with copies of the fixtures. Both staged `settings` folders SHALL also get the settings files of `parity/fixtures/settings/`, before any overlay; one with the name of a canonical settings file SHALL be a setup error. Both executables SHALL load the staged fixture copies. A case whose actions hold `setValue`, `click`, `selectItem`, `contextMenu`, `openMenu`, `invokeMenu`, `pointerClick`, `doubleClick`, `answerMessageBox` or `saveReload` SHALL get one copy of its fixture per side, so that neither side opens a file the other changed; every other case SHALL have one copy for both sides. Nothing the run writes SHALL land outside `out/runs/<runId>/`, except the app's own registry key. A named file or folder that is missing SHALL be a setup error.
+Each run SHALL create `out/runs/<runId>/` and stage both executables there, each with copies of the files and folders named with `--support-files` from the canonical executable's folder, and with copies of the fixtures. Both staged `settings` folders SHALL also get the settings files of `parity/fixtures/settings/`, before any overlay; one with the name of a canonical settings file SHALL be a setup error. Both executables SHALL load the staged fixture copies. A case whose actions hold `setValue`, `click`, `selectItem`, `contextMenu`, `openMenu`, `invokeMenu`, `pointerClick`, `doubleClick`, `pressKey`, `answerMessageBox` or `saveReload` SHALL get one copy of its fixture per side, so that neither side opens a file the other changed; every other case SHALL have one copy for both sides. Nothing the run writes SHALL land outside `out/runs/<runId>/`, except the app's own registry key. A named file or folder that is missing SHALL be a setup error.
 
 #### Scenario: Committed files are untouched
 - **WHEN** a run completes
@@ -206,7 +206,7 @@ When the capture runner is given `--canonical-cache <dir>`, it SHALL compute for
 - **THEN** nothing is stored for that case
 
 ### Requirement: The pointer position does not decide captures
-Once the app's main window is maximized and its bounds are stable, the capture runner SHALL move the mouse pointer to the middle of the window's title bar, before the startup delay. Before each capture it SHALL check that the pointer is still there; if it is not, or if it cannot be moved or read, the capture action SHALL fail with a reason that starts with `pointer:`. A side that such a failure stopped, or a `window-activation:` failure while the app's window existed and responded and the foreground window was none or one of another process other than the Windows crash dialog, or a failure because another process' dialog disabled the app's window, SHALL run again, up to three times, after the pointer has rested for 10 s or 2 minutes have passed: its captures and UI trees SHALL be deleted, the character copy restored from the fixture and the app started anew. The side's outcomes SHALL be those of its last run, and the summary SHALL list the failures of the interrupted runs in the side's `interruptions`. No other failure SHALL be repeated. The cache key's format version SHALL change whenever this placement changes.
+Once the app's main window is maximized and its bounds are stable, the capture runner SHALL move the mouse pointer to the middle of the window's title bar, before the startup delay. Before each capture it SHALL check that the pointer is still there; if it is not, or if it cannot be moved or read, the capture action SHALL fail with a reason that starts with `pointer:`. A side that such a failure stopped, or a `keyboard:` failure for a held key, or a `window-activation:` failure while the app's window existed and responded and the foreground window was none or one of another process other than the Windows crash dialog, or a failure because another process' dialog disabled the app's window, SHALL run again, up to three times, after the pointer has rested for 10 s or 2 minutes have passed: its captures and UI trees SHALL be deleted, the character copy restored from the fixture and the app started anew. The side's outcomes SHALL be those of its last run, and the summary SHALL list the failures of the interrupted runs in the side's `interruptions`. No other failure SHALL be repeated. The cache key's format version SHALL change whenever this placement changes.
 
 #### Scenario: Pointer left over a control
 - **WHEN** the pointer rests over a button or a text box of the app's window before a side starts
@@ -552,3 +552,26 @@ An action SHALL fail when no control has the name; when the control does not tak
 - **WHEN** a case performs `pointerClick` without `item` on a picture whose click does nothing
 - **THEN** the action fails with the kind `no-change`
 - **AND** the pointer is back on the title bar
+
+### Requirement: Keys are pressed on a named control
+A case action of type `pressKey` SHALL name a `control` and, as `item`, the key: exactly `Delete`, `Up`, `Down`, `Escape` or `Space`. The control SHALL be on the active window as for `click`. `Delete` and `Space` SHALL take a tree view, and `Up`, `Down` and `Escape` an edit box. The runner SHALL give the control the keyboard focus and SHALL press and release the key once, as one input. It SHALL press only when the window that had the control is still the active one and in the foreground, the control has the focus, and no Shift, Ctrl, Alt or Windows key and none of the five keys is held down.
+
+The action SHALL succeed only when the key had its effect within 5 s: after `Delete` another window is active, or the tree has another number of nodes or another selected node; after `Space` another window is active, or the check box of the node that was selected changed; after `Up` or `Down` the selection of a list box, list view or tree view of the same window changed; after `Escape` another window is active. A moved caret or focus SHALL be no effect.
+
+An action SHALL fail when no control has the name; when the control is not of the kind the key takes (`wrong-type`); when a tree has no selected node, before it gets the focus (`no-item`); when the press had no effect (`no-change`), after any pop-up menu it opened was closed; when `Up` or `Down` made another window active; and, with nothing pressed, when a condition of the press does not hold. The failure for a held key SHALL have a reason that starts with `keyboard:`.
+
+#### Scenario: A node deleted
+- **WHEN** a case performs `pressKey` with `Delete` on a tree view with a selected node that the app removes on that key
+- **THEN** the key is pressed once and the action succeeds when the tree has one node fewer or the app asks first
+
+#### Scenario: A tree without a selection
+- **WHEN** a case performs `pressKey` with `Delete` on a tree view that has no selected node
+- **THEN** the action fails with the kind `no-item` and nothing is pressed
+
+#### Scenario: A key that does nothing
+- **WHEN** a case performs `pressKey` with `Down` on a search box whose list has one row, which is selected
+- **THEN** the action fails with the kind `no-change`
+
+#### Scenario: A key held down
+- **WHEN** a Shift key is held down as the action is about to press
+- **THEN** the action fails with a `keyboard:` reason, nothing is pressed and the side runs again
