@@ -3,10 +3,11 @@ import { END, Send, START, StateGraph, type LangGraphRunnableConfig } from "@lan
 import { nextRepairRoute } from "../../repair/cluster-repair.js";
 import type { RepairInput } from "../../repair/repair-service.js";
 import type { RepairSteps } from "../workflow-graph.js";
-import { WorkflowState, type ClusterTask, type WorkflowStateValue } from "../workflow-state.js";
+import { inState, WorkflowState, type ClusterTask, type WorkflowStateValue } from "../workflow-state.js";
 import { remotePlace, requireStore, retries, retryRepair, widens } from "./stage-support.js";
 
-function repairInput(state: ClusterTask, config: LangGraphRunnableConfig): RepairInput {
+function repairInput(task: ClusterTask, config: LangGraphRunnableConfig): RepairInput {
+  const state = inState(task, config);
   const repair = state.repairs[state.clusterId];
   const cluster = state.clusters[state.clusterId];
   if (repair === undefined || cluster === undefined || state.diagnosisCheck === null) throw new Error(`No confirmed diagnosis to repair for cluster ${state.clusterId}.`);
@@ -26,8 +27,8 @@ export function buildRepairStage(repair: RepairSteps) {
   return new StateGraph(WorkflowState)
     .addNode("prepare_repair", pausable((state: WorkflowStateValue) => ({ repairs: repair.prepare(state.threadId, state.clusters, state.diagnosisCheck) })))
     .addNode("route_repair", pausable(() => ({})))
-    .addNode("repair", pausable(async (state: ClusterTask, config: LangGraphRunnableConfig) => {
-      const step = await repair.repair(repairInput(state, config), requireStore(config));
+    .addNode("repair", pausable(async (task: ClusterTask, config: LangGraphRunnableConfig) => {
+      const step = await repair.repair(repairInput(task, config), requireStore(config));
       return { repairs: { [step.update.clusterId]: step.update }, agentMilliseconds: step.chargedMs };
     }))
     .addNode("wait_for_repair_quota", pausable(async (state: WorkflowStateValue, config: LangGraphRunnableConfig) => {
@@ -43,7 +44,7 @@ export function buildRepairStage(repair: RepairSteps) {
     .addConditionalEdges("route_repair", (state: WorkflowStateValue) => {
       const route = nextRepairRoute(state.repairs);
       switch (route.kind) {
-        case "repair": return route.clusters.map((clusterId) => new Send("repair", { ...state, clusterId }));
+        case "repair": return route.clusters.map((clusterId) => new Send("repair", { clusterId } satisfies ClusterTask));
         case "end": return "finish_repair";
         default: return route.kind;
       }

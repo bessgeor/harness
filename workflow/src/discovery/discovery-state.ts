@@ -192,5 +192,5 @@ export const DiscoveryState = Annotation.Root({
 
 export type DiscoveryStateValue = typeof DiscoveryState.State;
 
-/** The payload `Send` gives a scenario job node: the state plus its target. */
-export type TargetTask = DiscoveryStateValue & { readonly targetId: string };
+/** The payload `Send` gives a scenario job node: its target. The node reads the state with `taskState`. */
+export type TargetTask = { readonly targetId: string };

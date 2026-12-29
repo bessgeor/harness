@@ -3,10 +3,11 @@ import { END, Send, START, StateGraph, type LangGraphRunnableConfig } from "@lan
 import { nextWideningRoute } from "../../widening/cluster-widening.js";
 import type { WideningInput, WideningStep } from "../../widening/widening-service.js";
 import type { WideningSteps } from "../workflow-graph.js";
-import { WorkflowState, type ClusterTask, type WorkflowStateValue } from "../workflow-state.js";
+import { inState, WorkflowState, type ClusterTask, type WorkflowStateValue } from "../workflow-state.js";
 import { requireStore, retries, retryRepair } from "./stage-support.js";
 
-function wideningInput(state: ClusterTask, config: LangGraphRunnableConfig): WideningInput {
+function wideningInput(task: ClusterTask, config: LangGraphRunnableConfig): WideningInput {
+  const state = inState(task, config);
   const widening = state.widenings[state.clusterId];
   if (widening === undefined || state.accepted === null || state.fingerprints === null) throw new Error(`No widening of cluster ${state.clusterId}.`);
   return {
@@ -40,18 +41,18 @@ export function buildWidenStage(widening: WideningSteps) {
       });
     }))
     .addNode("route_widening", pausable(() => ({})))
-    .addNode("widen", pausable(async (state: ClusterTask, config: LangGraphRunnableConfig) => applyWidening(await widening.widen(wideningInput(state, config)))))
-    .addNode("promote", pausable(async (state: ClusterTask, config: LangGraphRunnableConfig) =>
-      applyWidening(await widening.promote(wideningInput(state, config), requireStore(config)))))
-    .addNode("roll_back", pausable(async (state: ClusterTask, config: LangGraphRunnableConfig) =>
-      applyWidening(await widening.rollBack(wideningInput(state, config), requireStore(config)))))
+    .addNode("widen", pausable(async (task: ClusterTask, config: LangGraphRunnableConfig) => applyWidening(await widening.widen(wideningInput(task, config)))))
+    .addNode("promote", pausable(async (task: ClusterTask, config: LangGraphRunnableConfig) =>
+      applyWidening(await widening.promote(wideningInput(task, config), requireStore(config)))))
+    .addNode("roll_back", pausable(async (task: ClusterTask, config: LangGraphRunnableConfig) =>
+      applyWidening(await widening.rollBack(wideningInput(task, config), requireStore(config)))))
     .addNode("finish_widening", pausable((state: WorkflowStateValue) => ({ wideningPath: widening.finish(state.threadId, state.widenings, state.accepted, state.earlierWidenings ?? []) })))
     .addNode("retry_repair", pausable(retryRepair))
     .addEdge(START, "prepare_widening")
     .addEdge("prepare_widening", "route_widening")
     .addConditionalEdges("route_widening", (state: WorkflowStateValue) => {
       const route = nextWideningRoute(state.widenings);
-      return route.kind === "end" ? "finish_widening" : [new Send(route.kind, { ...state, clusterId: route.clusterId })];
+      return route.kind === "end" ? "finish_widening" : [new Send(route.kind, { clusterId: route.clusterId } satisfies ClusterTask)];
     }, ["widen", "promote", "roll_back", "finish_widening"])
     .addEdge("widen", "route_widening")
     .addEdge("promote", "route_widening")

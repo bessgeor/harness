@@ -42,12 +42,14 @@ const taskKey = (thread: string, checkpointNamespace: string) => `${thread}\u000
 const record = (value: unknown): Record<string, unknown> | null => (typeof value === "object" && value !== null ? value as Record<string, unknown> : null);
 
 /**
- * The case, cluster or job a task works on, from the input `Send` gave it: a capture's or compare's case (its plan
- * index), a cluster's job (with its hypothesis when it has one) and a discovery target's scenario; null otherwise.
+ * The case, cluster or job a task works on, from the input `Send` gave it: a capture's or compare's case, a cluster's
+ * job (with its hypothesis when it has one) and a discovery target's scenario; null otherwise. A capture or compare an
+ * older version stored names its case only by its index in the plan it holds.
  */
 export function taskSubject(input: unknown): string | null {
   const value = record(input);
   if (value === null) return null;
+  if (typeof value["index"] === "number" && typeof value["case"] === "string") return value["case"];
   if (typeof value["index"] === "number" && Array.isArray(value["plan"])) {
     const name = record(value["plan"][value["index"]])?.["name"];
     return typeof name === "string" ? name : null;

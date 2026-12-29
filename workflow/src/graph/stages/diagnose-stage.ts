@@ -4,13 +4,14 @@ import { isWaiting, nextDiagnosisRoute } from "../../diagnosis/cluster-diagnosis
 import type { JobInput, JobStep } from "../../diagnosis/diagnosis-service.js";
 import { hypothesesOf, usesFixChanges } from "../../options/run-options.js";
 import type { DiagnosisSteps } from "../workflow-graph.js";
-import { WorkflowState, type ClusterTask, type WorkflowStateValue } from "../workflow-state.js";
+import { inState, WorkflowState, type ClusterTask, type WorkflowStateValue } from "../workflow-state.js";
 import { remotePlace, requireStore } from "./stage-support.js";
 
 /** The payload `Send` gives a diagnosis job node: a cluster task and the hypothesis it runs; a task stored with one hypothesis per cluster has none and runs the first. */
 type VariantTask = ClusterTask & { readonly variant?: number };
 
-function jobInput(state: VariantTask, config: LangGraphRunnableConfig): JobInput {
+function jobInput(task: VariantTask, config: LangGraphRunnableConfig): JobInput {
+  const state = inState(task, config);
   const cluster = state.clusters[state.clusterId];
   if (cluster === undefined) throw new Error(`No diagnosis for cluster ${state.clusterId}.`);
   return {
@@ -39,10 +40,10 @@ export function buildDiagnoseStage(diagnosis: DiagnosisSteps) {
       return { clusters };
     }))
     .addNode("route_diagnosis", pausable(() => ({})))
-    .addNode("hypothesize", pausable(async (state: VariantTask, config: LangGraphRunnableConfig) =>
-      applyJob(await diagnosis.hypothesize(jobInput(state, config), requireStore(config)))))
-    .addNode("challenge", pausable(async (state: VariantTask, config: LangGraphRunnableConfig) =>
-      applyJob(await diagnosis.challenge(jobInput(state, config), requireStore(config)))))
+    .addNode("hypothesize", pausable(async (task: VariantTask, config: LangGraphRunnableConfig) =>
+      applyJob(await diagnosis.hypothesize(jobInput(task, config), requireStore(config)))))
+    .addNode("challenge", pausable(async (task: VariantTask, config: LangGraphRunnableConfig) =>
+      applyJob(await diagnosis.challenge(jobInput(task, config), requireStore(config)))))
     .addNode("wait_for_quota", pausable(async (state: WorkflowStateValue, config: LangGraphRunnableConfig) => {
       await diagnosis.waitForQuota(Object.values(state.clusters).filter(isWaiting).map((cluster) => cluster.waiting!), config.signal);
       const marked = Object.values(state.clusters).filter((cluster) => cluster.waiting !== null);
@@ -58,7 +59,7 @@ export function buildDiagnoseStage(diagnosis: DiagnosisSteps) {
       const route = nextDiagnosisRoute(state.clusters, (state.diagnosisCheck ?? null) !== null);
       switch (route.kind) {
         case "hypothesize":
-        case "challenge": return route.jobs.map((job) => new Send(route.kind, { ...state, clusterId: job.clusterId, variant: job.variant }));
+        case "challenge": return route.jobs.map((job) => new Send(route.kind, { clusterId: job.clusterId, variant: job.variant } satisfies VariantTask));
         case "end": return "finish_diagnosis";
         default: return route.kind;
       }
