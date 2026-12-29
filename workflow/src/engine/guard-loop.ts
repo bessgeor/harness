@@ -13,9 +13,8 @@ import {
   type GuardArea,
   type GuardBrief,
 } from "../goal/guard-prompts.js";
-import { sha256Text } from "../steps/fingerprint.js";
 import { acceptedCommit } from "../widening/widening-service.js";
-import { foundGuards, keepFoundGuards, type FoundGuards } from "./found-guards.js";
+import { foundGuards, guardsOf, keepFoundGuards, type FoundGuards } from "./found-guards.js";
 import { decided } from "./goal-approval.js";
 import { tryGuards } from "./guard-trial.js";
 import {
@@ -121,7 +120,7 @@ export async function findGuards(
   const { store, log, guarded } = dependencies;
   const { goal, project, records, thread } = input;
   const { intent, decisions } = decided(project);
-  const of = sha256Text(JSON.stringify([goal, intent, decisions]));
+  const of = guardsOf(goal, intent, decisions);
   if (foundGuards(records)?.of === of) return { reason: null, spentMs: 0, jobs: [] };
   const { over, sendBack, ask, start } = phaseGraph(dependencies, input, signal);
   const { blocks, files } = countingBlocks(dependencies);

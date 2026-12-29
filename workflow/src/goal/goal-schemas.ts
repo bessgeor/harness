@@ -50,12 +50,30 @@ export type GoalChange = z.infer<typeof GoalChangeSchema>;
 export const maximumTitleLength = 72;
 export const maximumPlannedTests = 5;
 
+/** A line that a person approved, and that the code contradicts. */
+export const WrongLineSchema = z.strictObject({
+  /** The line, word for word as it was read. */
+  line: z.string().min(1),
+  /** What the code does instead, in every case where it does, and where that is written. */
+  code: z.string().min(1),
+  /** The line as it would be true. */
+  instead: z.string().min(1),
+});
+export type WrongLine = z.infer<typeof WrongLineSchema>;
+
+/** Why work stops at a line that only the person who approved it may change; else null. */
+export const wrongLineField = WrongLineSchema.nullable().default(null);
+
 /** The developer's answer to a task whose tests all run only where it lands. */
 export const TaskChangeSchema = GoalChangeSchema.extend({
   /** Tests to run before that, besides those the task names. */
   askedTests: z.array(PlannedTestSchema),
+  wrongLine: wrongLineField,
 });
-export type TaskChange = GoalChange & { readonly askedTests?: readonly PlannedTest[] };
+export type TaskChange = GoalChange & {
+  readonly askedTests?: readonly PlannedTest[];
+  readonly wrongLine?: WrongLine | null;
+};
 
 const testName = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+(?:\+[A-Za-z_]\w*)*\.[A-Za-z_]\w*$/;
 
@@ -158,4 +176,7 @@ export function validateChange(change: GoalChange): string[] {
 export const validateTaskChange = (change: TaskChange, goal: SourceGoal): string[] => [
   ...validateChange(change),
   ...nameErrors("askedTests", change.askedTests ?? [], goal),
+  ...(change.wrongLine != null && change.outcome !== "stuck"
+    ? ["wrongLine: work that a wrong line stops is stuck, not changed"]
+    : []),
 ];

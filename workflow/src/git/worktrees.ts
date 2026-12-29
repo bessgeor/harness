@@ -308,7 +308,7 @@ function samePath(left: string, right: string): boolean {
  * A path in the form git lists worktrees in: absolute, with the existing part resolved (a Windows 8.3 short name such as
  * a temporary folder's becomes its long name, a link its target), with forward slashes and without case.
  */
-function canonicalPath(path: string): string {
+export function canonicalPath(path: string): string {
   let existing = resolve(path);
   const rest: string[] = [];
   while (!existsSync(existing) && dirname(existing) !== existing) {
