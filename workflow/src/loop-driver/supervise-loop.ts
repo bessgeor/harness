@@ -163,8 +163,8 @@ async function supervised(args: readonly string[], dependencies: SupervisorDepen
     // What may run beside the threads does not hold up the next one.
     const isBeside = isBetween && beside?.mayRun(loopId) === true;
     const failure: LoopFailure = { loopId, exitStatus: status, log: lines };
-    const look = () => (isIdle || isBetween
-      ? thread === null ? Promise.resolve({ goOn: false, reason: "it ran no thread" }) : dependencies.develop({ loopId, thread, isIdle, ...(isBeside ? { only: "takeIn" as const } : {}) })
+    const look = (takesIn = isBeside) => (isIdle || isBetween
+      ? thread === null ? Promise.resolve({ goOn: false, reason: "it ran no thread" }) : dependencies.develop({ loopId, thread, isIdle, ...(takesIn ? { only: "takeIn" as const, isBusy: beside?.isBusy === true } : {}) })
       : dependencies.repair(failure)).catch((error: unknown): RepairResult => {
       if (isInterrupted()) throw error;
       return { goOn: false, reason: (error as Error).message };
@@ -172,6 +172,12 @@ async function supervised(args: readonly string[], dependencies: SupervisorDepen
     let result: RepairResult = await look();
     if (isBetween) {
       log(`Loop ${loopId}: ${result.reason}.`);
+      // Work on an ability can take an hour, in which CI may have passed on a newer program.
+      if (!result.goOn && !isBeside && thread !== null) {
+        if (isInterrupted()) return end("it was interrupted");
+        result = await look(true);
+        log(`Loop ${loopId}: ${result.reason}.`);
+      }
       lookedAt = result.goOn && !isBeside ? "none" : thread ?? "none";
     } else {
       const { waitsFor } = result;

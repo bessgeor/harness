@@ -61,9 +61,11 @@ export type AbilityRequest = {
   readonly isIdle: boolean;
   /**
    * `beside`: a thread runs meanwhile, so the checkout stays as it is, and a merged or newer program is left for later.
-   * `takeIn`: only that is done, since the rest is done beside the threads, perhaps just now.
+   * `takeIn`: only that is done, since the rest is done beside the threads, perhaps just now, or was done just before.
    */
   readonly only?: "beside" | "takeIn";
+  /** With `takeIn`: work beside the threads goes on right now. */
+  readonly isBusy?: boolean;
   /**
    * An earlier loop ran the thread. What it counts as out of reach may be in reach of the program that runs now, so no new
    * ability starts from it; open proposals are worked on.
@@ -351,11 +353,11 @@ export async function developAbility(dependencies: AbilityDependencies, request:
     }
     const due = () => (gap === null ? (request.isEarlier === true ? "the loop has not measured its coverage yet" : "no item of a coverage goal is out of the cases' reach") : notDue(readAbilities(selfFolder), gap, now(), request.isIdle, dependencies.isLimited));
     if (request.only === "takeIn") {
-      const goesOn = { goOn: false, reason: "its work on the program goes on beside the next thread" };
-      if (due() !== null) return goesOn;
+      // An ability is tried and counted with the program it was begun on.
+      if (request.isBusy === true && readAbilities(selfFolder).some((item) => item.outcome === "running")) return { goOn: false, reason: "its work on an ability goes on beside the next thread" };
       const { branch, base, held, blocker } = fetched();
-      if (blocker === null && dependencies.bringsProgram(base)) return takeIn(branch, base);
-      return held === null ? goesOn : { goOn: false, reason: held.reason };
+      if (dependencies.bringsProgram(base)) return blocker === null ? takeIn(branch, base) : { goOn: false, reason: `a newer program cannot be taken in: ${blocker}` };
+      return { goOn: false, reason: held?.reason ?? `${branch} holds no newer program` };
     }
     const approved = readAbilities(selfFolder).find((item) => item.outcome === "waiting");
     if (approved !== undefined) {

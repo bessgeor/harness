@@ -27,6 +27,7 @@ import { checkRepair, processNode } from "../self/self-checks.js";
 import { abilityWork, developAbility, type AbilityRequest } from "../self/develop-ability.js";
 import { buildTool } from "../self/build-tool.js";
 import { repairBlock } from "../self/block-repair.js";
+import { newerProgram } from "../self/passed-program.js";
 import { programRepository, projectRepository, restoreProgram, type ProgramRepository } from "../self/program-repository.js";
 import { repairAfter } from "../self/self-repair.js";
 import { littleRoom, subscriptionUse } from "../self/subscription-use.js";
@@ -87,7 +88,7 @@ function composeLoop(repositoryRoot: string, profile: Profile, loopId: string, n
 }
 
 /**
- * Asks between two threads whether the supervisor has work on the program; a GitHub that does not answer is asked after the
+ * Asks between two threads whether the supervisor has work on the program or a newer one to take in; a GitHub that does not answer is asked after the
  * next thread. `lookedAt` is the thread it looked at last, or false for a loop that publishes nothing.
  */
 function handOver(selfFolder: string, threadFolder: (thread: string) => string, lookedAt: () => string | false, now: () => Date, log: (line: string) => void) {
@@ -96,10 +97,11 @@ function handOver(selfFolder: string, threadFolder: (thread: string) => string, 
     const done = lookedAt();
     if (done === false || done === thread) return null;
     try {
-      return abilityWork(programIn(selfFolder).host, selfFolder, threadFolder(thread), thread, now(), isLimited);
+      const { git, host, bringsProgram } = programIn(selfFolder);
+      return abilityWork(host, selfFolder, threadFolder(thread), thread, now(), isLimited) ?? newerProgram(git, host, bringsProgram, log);
     } catch (error) {
       if (!isExpected(error)) throw error;
-      log(`The loop's proposals and coverage could not be looked at: ${error.message}`);
+      log(`The loop's proposals, coverage and program could not be looked at: ${error.message}`);
       return null;
     }
   };

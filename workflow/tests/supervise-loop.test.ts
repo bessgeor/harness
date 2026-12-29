@@ -41,8 +41,8 @@ async function supervise(runs: readonly LoopRun[], documents: readonly LoopDocum
       failures.push(`${failure.loopId} ${failure.exitStatus}`);
       return result();
     },
-    develop: async ({ loopId, thread, isIdle }) => {
-      developed.push(`${loopId} ${thread} ${isIdle ? "idle" : "between"}`);
+    develop: async ({ loopId, thread, isIdle, only }) => {
+      developed.push(`${loopId} ${thread} ${only ?? (isIdle ? "idle" : "between")}`);
       return result();
     },
     sleep: async () => void sleeps++,
@@ -84,10 +84,12 @@ const withThread = (status: LoopDocument["status"], options: Partial<LoopDocumen
 const waiting: RepairResult = { goOn: false, reason: "waits", waitsFor: "https://example.test/1" };
 
 test("between two threads the supervisor works on the program, and the loop goes on whatever came of it, without asking again for the same thread", async () => {
-  for (const [result, lookedAt] of [[{ goOn: false, reason: "gave up" }, "wf-1"], [waiting, "wf-1"], [{ goOn: true, reason: "updated" }, "none"]] as const) {
-    const { status, started, developed, failures, sleeps } = await supervise([ended("loop-1", 4), fine], [withThread("running")], { results: [result] });
+  const [gaveUp, updated] = [{ goOn: false, reason: "gave up" }, { goOn: true, reason: "updated" }];
+  // Whatever kept it from a newer program at first, it looks for one again after its work, which can take an hour.
+  for (const [results, looks, lookedAt] of [[[gaveUp], 2, "wf-1"], [[waiting], 2, "wf-1"], [[updated], 1, "none"], [[gaveUp, updated], 2, "none"]] as const) {
+    const { status, started, developed, failures, sleeps } = await supervise([ended("loop-1", 4), fine], [withThread("running")], { results });
     deepStrictEqual([status, started, developed, failures, sleeps], [
-      0, [["--pull-requests", "--hands-over", "none"], ["--resume", "loop-1", "--hands-over", lookedAt]], ["loop-1 wf-1 between"], [], 0,
+      0, [["--pull-requests", "--hands-over", "none"], ["--resume", "loop-1", "--hands-over", lookedAt]], ["loop-1 wf-1 between", "loop-1 wf-1 takeIn"].slice(0, looks), [], 0,
     ]);
   }
 });
