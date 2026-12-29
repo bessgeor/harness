@@ -107,6 +107,7 @@ export const lineRules = (hasTools: boolean): string[] => [
     `  In C#: ${refusedExamples.tool.join("  ")}`,
     `  In parity/tests/Parity.Tests/ also: ${refusedExamples.toolTest.join("  ")}`,
   ] : []),
+  "- No line of the app's own code is copied, not into a test either: a sample is made up, with names the app does not use.",
 ];
 
 const isTool = (path: string) => path.endsWith(".cs");
