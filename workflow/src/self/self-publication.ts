@@ -25,7 +25,7 @@ export type SelfChange = {
 /** Text of a job for a public page: a text that may hold something private is left out whole. */
 export const shown = (text: string, names: readonly string[]) => (text.split("\n").some((line) => unpublishable(line, names) !== null) ? "_Left out: it names something of the machine._" : quoted(text));
 
-const effectTexts = {
+export const effectTexts = {
   stricter: "stricter: less can pass", neutral: "neutral: the same can pass", more_forgiving: "more forgiving: something that failed before can pass",
 } as const;
 

@@ -1,6 +1,6 @@
 import { deepEqual, doesNotMatch, equal, match, ok } from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { test } from "node:test";
 import { harnessRoot } from "../src/harness-root.js";
@@ -10,11 +10,25 @@ import { standInState } from "./stand-in-github.js";
 
 const tests = join(harnessRoot, "workflow", "tests");
 
+/** Makes a folder a repository of its own, with a bare origin. */
+function withOrigin(folder: string, origin: string) {
+  const git = (...args: string[]) => execFileSync("git", ["-C", folder, ...args], { stdio: "pipe" });
+  git("init", "-q", "-b", "main");
+  git("config", "user.name", "Test");
+  git("config", "user.email", "test@example.invalid");
+  git("config", "core.autocrlf", "false");
+  git("add", "-A");
+  git("commit", "-q", "-m", "As it is");
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin]);
+  git("remote", "add", "origin", origin);
+  git("push", "-q", "origin", "main");
+}
+
 /**
  * A copy of the scratch project as a repository of its own, and how the workflow runs in it, with a
  * bare origin and what stands in for its GitHub. With `isEngine` its goal goes through GSD Path.
  */
-function scratchProject(isEngine = false) {
+function scratchProject(isEngine = false, harness = harnessRoot) {
   const root = scratch("scratch-project-");
   const project = join(root, "project");
   cpSync(join(tests, "scratch-project"), project, { recursive: true });
@@ -25,16 +39,8 @@ function scratchProject(isEngine = false) {
     const file = JSON.parse(readFileSync(goal, "utf8")) as object;
     writeFileSync(goal, JSON.stringify({ ...file, engine: "gsd-path" }));
   }
-  git("init", "-q", "-b", "main");
-  git("config", "user.name", "Test");
-  git("config", "user.email", "test@example.invalid");
-  git("config", "core.autocrlf", "false");
-  git("add", "-A");
-  git("commit", "-q", "-m", "The tool as it is");
-  const origin = join(root, "origin.git");
-  execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin]);
-  git("remote", "add", "origin", origin);
-  git("push", "-q", "origin", "main");
+  const origin = join(root, "tally.git");
+  withOrigin(project, origin);
   const profile = join(root, "profile.json");
   const claude = { provider: "claude" };
   writeFileSync(
@@ -48,18 +54,19 @@ function scratchProject(isEngine = false) {
     LOCALAPPDATA: join(root, "local"),
     PARITY_WORKFLOW_PROFILE: profile,
     SCRATCH_JOBS: jobs,
-    SCRATCH_GITHUB: origin,
+    SCRATCH_GITHUB: root,
     ...(isEngine ? { SCRATCH_ENGINE: "1" } : {}),
   };
   // Set in a test's own process, it would make the project's tests report to it.
   delete environment["NODE_TEST_CONTEXT"];
   mkdirSync(join(root, "local"));
   const start = (program: string, ...args: string[]) =>
-    spawnSync(process.execPath, ["--import", "tsx", join(harnessRoot, "workflow", program), ...args], {
-      cwd: harnessRoot,
+    spawnSync(process.execPath, ["--import", "tsx", join(harness, "workflow", program), ...args], {
+      cwd: harness,
       encoding: "utf8",
       env: environment,
     });
+  const setVariable = (name: string, value: string) => void (environment[name] = value);
   const run = (...args: string[]) => start("tests/scratch-project-run.ts", ...args);
   /** What `npm run person` prints. */
   const person = (...args: string[]) => {
@@ -72,7 +79,19 @@ function scratchProject(isEngine = false) {
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line) as { readonly kind: string; readonly prompt: string });
-  return { root, project, origin, git, run, person, asked };
+  return { root, project, origin, git, run, person, asked, setVariable };
+}
+
+/** The harness as it is here in a repository of its own, since a loop that repairs brings merges into it. */
+function harnessCopy() {
+  const root = scratch("scratch-harness-");
+  const folder = join(root, "harness");
+  const listed = ["ls-files", "-z", "--cached", "--others", "--exclude-standard"];
+  const files = execFileSync("git", ["-C", harnessRoot, ...listed], { encoding: "utf8" });
+  for (const path of files.split("\0").filter((name) => /^(?:package|workflow|contracts|openspec\/config)/.test(name)))
+    if (existsSync(join(harnessRoot, path))) cpSync(join(harnessRoot, path), join(folder, path));
+  symlinkSync(join(harnessRoot, "node_modules"), join(folder, "node_modules"), "junction");
+  return folder;
 }
 
 /** The thread that ran last, and what became of its goal. */
@@ -195,6 +214,43 @@ test("a change that the project's own checks refuse stays unmerged, and its goal
   match(loop.stdout, /goal-1: NOT merged, .*; CI's gate failed/);
   deepEqual(standInState(origin).pulls.map(({ state }) => state), ["OPEN"]);
   equal(git("-C", origin, "rev-parse", "main"), commit);
+});
+
+test("the project's own block is repaired in the project's repository, and a person merges it when it judges", () => {
+  const harness = harnessCopy();
+  const { root, project, origin, git, run, asked, setVariable } = scratchProject(false, harness);
+  setVariable("SCRATCH_PERSON", "merges");
+  withOrigin(harness, join(root, "harness.git"));
+  mkdirSync(join(project, "src", "notes"));
+  writeFileSync(join(project, "src", "notes", "words.txt"), "one two\n");
+  git("add", "-A");
+  git("commit", "-q", "-m", "Notes");
+  git("push", "-q", "origin", "main");
+  const options = ["--goals", "--no-dashboard", "--pull-requests", "--self-repair"];
+  const loop = run("loop", ...options, "--max-runs", "3");
+  equal(loop.status, 0, loop.stdout + loop.stderr);
+
+  // The loop only opened it; a person merged it, and the loop went on with what they merged.
+  match(loop.stdout, /pull\/1 waits for a review\. It changes a block that judges the work/);
+  match(loop.stdout, /main held a newer block 'printing-lines', which runs now/);
+  equal(newestThread(project).goal["status"], "met");
+  const { pulls, calls } = standInState(origin);
+  const [proposal, ...others] = pulls;
+  match(proposal!.branch, /^loop-proposal\/self-/);
+  match(proposal!.body, /PROPOSAL, not merged by the loop[^]*neutral: the same can pass/);
+  deepEqual(pulls.map(({ state }) => state), ["MERGED", "MERGED", "MERGED"]);
+  equal(calls.filter((call) => call === "pr merge").length, others.length);
+  const { headCommit } = proposal!;
+  const changedFiles = git("-C", origin, "diff", "--name-only", `${headCommit}^`, headCommit!);
+  equal(changedFiles, "workflow/blocks/printing-lines.mjs");
+  match(git("-C", origin, "log", "-1", "--format=%B", headCommit!), /Change-Origin: evolution/);
+  // Nothing of it went to the harness's repository.
+  deepEqual(standInState(join(root, "harness.git")).pulls, []);
+  equal(git("-C", harness, "rev-list", "--count", "HEAD"), "1");
+  equal(git("status", "--porcelain"), "");
+  const own = asked().filter(({ kind }) => kind.startsWith("self-"));
+  deepEqual(own.map(({ kind }) => kind), ["self-plan", "self-dev", "self-review"]);
+  aboutThisProject(own);
 });
 
 test("GSD Path takes the same goal from its text to the merged change, with one look of a person", () => {

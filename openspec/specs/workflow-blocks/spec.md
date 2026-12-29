@@ -28,7 +28,7 @@ The harness SHALL start such a block as a program of its own, in the folder of i
 - **THEN** the run is a setup error
 
 ### Requirement: A block that breaks has judged nothing
-A block that cannot start, ends with another status than 0 or from a signal, writes no answer or one that does not match its schema, names proof that is not in the folder of proof, or runs longer than its entry allows SHALL be a setup error that names the block and shows the end of its output. It SHALL never count as passed or as failed work, whatever it wrote before.
+A block that cannot start, ends with another status than 0 or from a signal, writes no answer or one that does not match its schema, names proof that is not in the folder of proof, or runs longer than its entry allows SHALL be a setup error that names the block and shows the end of its output. It SHALL never count as passed or as failed work, whatever it wrote before. What a block of the project's own list broke on SHALL be kept in the project's `out/blocks/broken/`: its request, its output, its answer if it wrote one, and the commit it worked on in a checkout made for it; the error SHALL name that folder.
 
 #### Scenario: An answer before a crash
 - **WHEN** a block writes `passed` and then ends with status 1
@@ -37,6 +37,10 @@ A block that cannot start, ends with another status than 0 or from a signal, wri
 #### Scenario: A block that hangs
 - **WHEN** a block runs longer than the minutes of its entry
 - **THEN** it is stopped, and the run is a setup error that says after how long
+
+#### Scenario: The checkout is gone
+- **WHEN** a block broke on a checkout that was removed afterwards
+- **THEN** the kept run names the commit, so that the same request can be asked again
 
 ### Requirement: A block gets no keys
 A block's environment SHALL hold no variable whose name says that it holds a key, token, secret, password or credential, and none that bills a model job to another account.

@@ -1,14 +1,16 @@
 import { spawn } from "node:child_process";
 import {
-  closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, statSync, writeFileSync,
+  closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, statSync,
+  writeFileSync,
 } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import { basename, join, resolve, sep } from "node:path";
 import { keylessEnvironment } from "../agents/child-environment.js";
 import { resolveExecutable } from "../agents/executable.js";
 import { killTree } from "../host/host-runner.js";
 import { SetupError } from "../host/setup-error.js";
 import { readDocument } from "../steps/read-document.js";
 import type { ProgramBlock } from "./block-lists.js";
+import { brokenLine, brokenRuns, writeBrokenRun } from "./broken-run.js";
 import {
   BlockAnswerSchema, BlockRequestSchema, type BlockAnswer, type BlockRequest,
 } from "./envelope.js";
@@ -117,7 +119,7 @@ function requireProof(block: ProgramBlock, answer: BlockAnswer, proof: string): 
  * gets the paths of the request and of the answer it has to write as its last two arguments, and
  * ends with status 0 once it has answered, also when the answer is `failed`. Anything else, such
  * as another status, no answer or one that breaks the contract, is a setup error: a block that
- * broke has judged nothing.
+ * broke has judged nothing. What a project's own block broke on is kept, for its repair.
  */
 export async function runBlock(
   block: ProgramBlock,
@@ -145,6 +147,24 @@ export async function runBlock(
     minutes: block.minutes,
   };
   const status = await runProgram(program, log, options);
+  try {
+    return judged(block, status, folder);
+  } catch (error) {
+    if (block.home !== "project" || !(error instanceof SetupError)) throw error;
+    // The folder of the run and the checkout it worked on may be gone when somebody looks.
+    const kept = freshFolder(brokenRuns(work.folders.project), block.name);
+    mkdirSync(kept, { recursive: true });
+    for (const path of [requestFile, answerFile, log])
+      if (existsSync(path)) copyFileSync(path, join(kept, basename(path)));
+    writeBrokenRun(kept, block.name, work.folders, error.message);
+    throw new SetupError(`${error.message}\n${brokenLine(block.name, kept)}`);
+  }
+}
+
+/** The answer of a block that ended; one that broke is a setup error. */
+function judged(block: ProgramBlock, status: number | null, folder: string): BlockAnswer {
+  const answerFile = join(folder, "answer.json");
+  const log = join(folder, "output.log");
   if (status === null)
     throw new SetupError(
       `The block '${block.name}' was stopped after ${block.minutes} minutes: ${said(log)}`,
@@ -154,6 +174,6 @@ export async function runBlock(
   if (!existsSync(answerFile))
     throw new SetupError(`The block '${block.name}' wrote no answer: ${said(log)}`);
   const answer = readDocument(answerFile, BlockAnswerSchema);
-  requireProof(block, answer, proof);
+  requireProof(block, answer, join(folder, "proof"));
   return answer;
 }

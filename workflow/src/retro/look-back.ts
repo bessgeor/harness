@@ -9,7 +9,7 @@ import { readGoals } from "../goal/met-goal.js";
 import { SetupError } from "../host/setup-error.js";
 import type { WorkflowPaths } from "../paths.js";
 import { readAbilities } from "../self/ability-history.js";
-import { readRepairs } from "../self/failure.js";
+import { blockRepairsFolder, readRepairs } from "../self/failure.js";
 import { readTools, toolsFor, type Tool } from "../self/tool-history.js";
 import {
   autoDatasetSeed,
@@ -108,6 +108,7 @@ function selfWork(paths: WorkflowPaths, before: string | null): WorkOf {
   const folder = join(paths.repositoryRoot, "out", "self");
   const outcomes = new Map<string, WorkOutcome & { readonly endedUtc: string | null }>([
     ...readRepairs(folder).map((repair) => [repair.repairId, repair] as const),
+    ...readRepairs(blockRepairsFolder(folder)).map((repair) => [repair.repairId, repair] as const),
     ...readAbilities(folder).map((ability) => [ability.abilityId, ability] as const),
     ...readTools(folder).map((tool) => [tool.toolId, tool] as const),
   ]);

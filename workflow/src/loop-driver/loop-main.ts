@@ -26,7 +26,8 @@ import { processOpenSpecCli } from "../fixes/fix-archiver.js";
 import { checkRepair, processNode } from "../self/self-checks.js";
 import { abilityWork, developAbility, type AbilityRequest } from "../self/develop-ability.js";
 import { buildTool } from "../self/build-tool.js";
-import { programRepository, restoreProgram, type ProgramRepository } from "../self/program-repository.js";
+import { repairBlock } from "../self/block-repair.js";
+import { programRepository, projectRepository, restoreProgram, type ProgramRepository } from "../self/program-repository.js";
 import { repairAfter } from "../self/self-repair.js";
 import { littleRoom, subscriptionUse } from "../self/subscription-use.js";
 import { textOf } from "../self/self-work.js";
@@ -182,7 +183,12 @@ function supervise(repositoryRoot: string, args: readonly string[], log: (line: 
     readLoop, stopRequested: (loopId) => stopRequested(paths, loopId), log, signal,
     sleep: (milliseconds) => delay(milliseconds, undefined, { signal }).catch(() => undefined),
     repair: (failure) => withProgram(failure.loopId, readLoop(failure.loopId)?.iterations.at(-1)?.thread,
-      (program) => repairAfter({ ...program, newRepairId: () => newThreadId(now(), "self") }, failure)),
+      async (program) => {
+        const newRepairId = () => newThreadId(now(), "self");
+        // A block is the project's own code: its repair is made, checked and published where the project lies.
+        const project = { ...projectRepository(repositoryRoot), repositoryRoot, harness: harnessRoot, newRepairId };
+        return await repairBlock({ ...program, ...project }, failure) ?? await repairAfter({ ...program, newRepairId }, failure);
+      }),
     develop: (request) => develop(request, signal),
   };
   return superviseLoop(args, dashboard === null ? dependencies : withDashboard(dependencies, dashboard));

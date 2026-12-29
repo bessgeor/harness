@@ -52,6 +52,18 @@ export class Ended<O extends string = string> extends Error {
   }
 }
 
+/** What another change than one of the program may touch, and what shows that it works. */
+export type ChangeScope = {
+  /** The folders whose review rules its developer is told. */
+  readonly folders: readonly string[];
+  /** The files it changes and may not touch. */
+  readonly outside: (patch: Patch) => readonly string[];
+  /** Every rule it breaks. */
+  readonly broken: (patch: Patch) => readonly string[];
+  /** What the approved commit fails, or null; `folder` does not exist yet. */
+  readonly check: (tip: string, folder: string) => Promise<string | null>;
+};
+
 /** What a kind of change to the program differs in from another. */
 export type SelfTask<C extends GoalChange> = {
   readonly reach: Reach;
@@ -72,6 +84,8 @@ export type SelfTask<C extends GoalChange> = {
   readonly review: (paths: SelfPaths, diff: string, earlier: readonly ReviewOutput[], output: C, /** What a revision changes in the change it is made from. */ since: string | null, goalRules: readonly ReviewRule[]) => string;
   /** Adds what the program makes from the change itself, such as generated code: the new commit, or why it cannot. */
   readonly complete?: (tip: string, patch: Patch, round: number) => Promise<{ readonly tip: string } | { readonly problem: string }>;
+  /** Its own scope and checks, when it changes something else than the program. */
+  readonly scope?: ChangeScope;
   /** What the checked change does not show in use, or null. */
   readonly prove?: (tip: string, output: C, round: number) => Promise<string | null>;
 };
@@ -220,14 +234,14 @@ export class SelfWork {
     const { tip: from, feedback, last } = work;
     const round = work.rounds + 1;
     let tip = from;
-    const goalRules = rulesOfFolders(this.dependencies.reviewRules(), changedFolders);
+    const goalRules = rulesOfFolders(this.dependencies.reviewRules(), task.scope?.folders ?? changedFolders);
     const size = from === base ? null : sizeOf(commitPatch(worktrees, base, from, join(folder, `round-${round}-start`)), task.reach);
     const written = await this.ask<C>({
       kind: "self-dev", source: { commit: from, branch: workBranch(id) }, schema: task.schema, validate: task.validate,
       prompt: (paths) => task.dev(paths, feedback, { size, last, goalRules }),
       collect: (source) => {
         // An editor on Windows may end lines its own way; the repository's sources end them with a line feed.
-        for (const path of worktrees.stagedNames(source, from).filter((name) => /\.(?:tsx?|cs|md)$/.test(name))) {
+        for (const path of worktrees.stagedNames(source, from).filter((name) => /\.(?:tsx?|[cm]?js|cs|md)$/.test(name))) {
           const text = textOf(join(source, path));
           if (text?.includes("\r\n") === true) writeFileSync(join(source, path), text.replaceAll("\r\n", "\n"));
         }
@@ -250,15 +264,16 @@ export class SelfWork {
     const patch = commitPatch(worktrees, base, tip, join(folder, `round-${round}`));
     const since = revised === undefined ? null : commitPatch(worktrees, revised.tip, tip, join(folder, `round-${round}-since`));
     if (since !== null && since.files.length === 0) return { source: "the revision", problem: 'You changed nothing. Change what is needed, or answer "stuck" with the reason when nothing is.' };
-    const broken = [...guardRepair(patch, names, task.reach, join(folder, `round-${round}`)), ...(since === null ? [] : weakenedSince(since, join(folder, `round-${round}-since`)))];
+    const broken = [...(task.scope?.broken(patch) ?? guardRepair(patch, names, task.reach, join(folder, `round-${round}`))), ...(since === null ? [] : weakenedSince(since, join(folder, `round-${round}-since`)))];
     const { specs } = task;
     const strays = specs === undefined ? [] : patch.files.map((file) => file.path).filter((path) => path.startsWith("openspec/") && !path.startsWith(`${recordFolder(specs.name)}/`));
     broken.push(...strays.map((path) => `${path}: the text for the specs goes to ${recordFolder(specs!.name)}/specs/`));
     if (broken.length > 0) {
       log(`Change ${id}: round ${round} breaks ${broken.length} rules.`);
       // A job cannot delete a file, so what it may not touch is put back for it.
-      return { source: "the rules", problem: `${broken.join("\n")}\nThe files out of reach were put back.`, tip: this.withoutFiles(tip, [...new Set([...outsideScope(patch, task.reach), ...strays])]) };
+      return { source: "the rules", problem: `${broken.join("\n")}\nThe files out of reach were put back.`, tip: this.withoutFiles(tip, [...new Set([...(task.scope?.outside(patch) ?? outsideScope(patch, task.reach)), ...strays])]) };
     }
+    if (task.scope !== undefined) return { ...work, patch, since };
     const unclear = specs === undefined ? null : await this.onMachine((async () => specsProblem(this.dependencies, specs, base, tip))());
     if (unclear !== null) return { source: "the rules", problem: unclear };
     const completed = await task.complete?.(tip, patch, round) ?? { tip };
@@ -300,7 +315,8 @@ export class SelfWork {
     const files = work.patch!.files;
     const tests = files.filter(isNewTest).map((file) => file.path);
     const existing = files.filter(isChangedTest).map((file) => file.path);
-    const problem = await this.onMachine(check({ worktrees, repositoryRoot, folder: join(folder, `check-${round}`), base, tip, tests, existing, isAbility: task.reach === "ability", node }));
+    const own = task.scope?.check(tip, join(folder, `check-${round}`));
+    const problem = await this.onMachine(own ?? check({ worktrees, repositoryRoot, folder: join(folder, `check-${round}`), base, tip, tests, existing, isAbility: task.reach === "ability", node }));
     if (problem !== null) return { source: "checks", problem };
     const unproven = await task.prove?.(tip, work.last!, round) ?? null;
     return unproven === null ? work : { source: "its use in the real app", problem: unproven };

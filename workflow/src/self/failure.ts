@@ -53,6 +53,9 @@ export function readRepairs(selfFolder: string): Repair[] {
   return existsSync(path) ? readDocument(path, HistorySchema).repairs : [];
 }
 
+/** Where the repairs of the project's own blocks are recorded, apart from those of the program. */
+export const blockRepairsFolder = (selfFolder: string) => join(selfFolder, "blocks");
+
 /** Adds a repair, or replaces the one with its ID. */
 export function recordRepair(selfFolder: string, repair: Repair): void {
   const others = readRepairs(selfFolder).filter((item) => item.repairId !== repair.repairId);
