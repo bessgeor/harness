@@ -122,8 +122,10 @@ test("nothing starts while the loop is paused", async () => {
 
 test("a batch without an answer gives its cases back", async () => {
   const run = round(60, 2);
+  // The second one outlasts the first until its cases are taken again, however slow the clock is.
   run.script.batch = async (n, signal) => {
-    await delay(n === 1 ? 5 : 30, signal);
+    do await delay(5, signal);
+    while (n === 2 && run.sizes.length < 3);
     return n !== 1;
   };
   const outcomes = await run.all();
