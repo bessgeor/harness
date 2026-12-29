@@ -129,7 +129,7 @@ function supervise(repositoryRoot: string, args: readonly string[], log: (line: 
     const folders = [paths.folder(loopId), ...threadFolders].filter((folder) => existsSync(folder));
     return {
       ...programIn(selfFolder), agents: context.agents, createScratchFolder: context.createScratchFolder, now, log, store: context.store,
-      settings: context.agentSettings(), selfFolder,
+      settings: context.agentSettings(), selfFolder, project: repositoryRoot,
       quota: new QuotaWaiter(loopId, sleepUnlessStopped(() => stopRequested(paths, loopId)), log),
       names: [userInfo().username, hostname()], node: processNode(signal), check: checkRepair, reviewRules: () => rulesInForce(repositoryRoot), openSpec: processOpenSpecCli(harnessRoot),
       runFiles: (id: string) => ({ folders, loopJson: textOf(paths.document(id)) }),

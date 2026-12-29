@@ -27,6 +27,8 @@ export type SelfWorkDependencies = GoalJobDependencies & {
   readonly store: BaseStore;
   readonly settings: AgentSettings;
   readonly repositoryRoot: string;
+  /** The folder of the project, whose code no change of the program may copy. */
+  readonly project: string;
   /** The names of the machine and its user. */
   readonly names: readonly string[];
   readonly node: RunNode;
@@ -243,7 +245,7 @@ export class SelfWork {
 
   /** What a program can say of the change before anyone reads it; it also adds what is made from the change. */
   private async keepRules<C extends GoalChange>(task: SelfTask<C>, work: SelfRound<C>): Promise<SelfRound<C> | Refusal> {
-    const { worktrees, names, log, node, repositoryRoot } = this.dependencies;
+    const { worktrees, names, log, node, repositoryRoot, project } = this.dependencies;
     const { id, base, folder } = this.input;
     const { rounds: round, tip } = work;
     const revised = task.from;
@@ -265,7 +267,7 @@ export class SelfWork {
     if ("problem" in completed) return { source: "the generated code", problem: completed.problem };
     const whole = completed.tip === tip ? patch : commitPatch(worktrees, base, completed.tip, join(folder, `round-${round}-complete`));
     // Compiling runs nothing of the change, and a review of what does not compile would be paid for in vain.
-    const request = { worktrees, repositoryRoot, folder: join(folder, `compile-${round}`), base, tip: completed.tip, node };
+    const request = { worktrees, repositoryRoot, folder: join(folder, `compile-${round}`), base, tip: completed.tip, node, project };
     const problem = await this.onMachine(compileProblem(request, whole.files.map((file) => file.path)));
     if (problem !== null) return { source: "compiling", problem, tip: completed.tip };
     return { ...work, tip: completed.tip, patch: whole, since };

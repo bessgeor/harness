@@ -11,7 +11,7 @@ import { specRules, type SpecsTask } from "./self-specs.js";
 import { judgingFolders, lineRules, maximumLines, repairableFiles, type Size } from "./self-scope.js";
 import { app, documentName } from "../app-text.js";
 
-export const abilityPromptVersion = "ability-v6";
+export const abilityPromptVersion = "ability-v7";
 
 export const AbilityPlanSchema = z.strictObject({
   outcome: z.enum(["build", "enough", "needs_person", "stuck"]),
