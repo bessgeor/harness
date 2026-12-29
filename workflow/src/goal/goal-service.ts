@@ -29,6 +29,13 @@ import type {
 import type { CandidateRun, WideningService } from "../widening/widening-service.js";
 import { acceptedCommit } from "../widening/widening-service.js";
 import {
+  ProofAuditSchema,
+  unprovenTests,
+  validateProofAudit,
+  type ApprovedGoal,
+  type ProofAudit,
+} from "./approved-proof.js";
+import {
   currentGoal,
   GoalFileSchema,
   isCompared,
@@ -60,7 +67,7 @@ import {
   remaining,
   type ModelAssessment,
 } from "./model-assessment.js";
-import { ReviewOutputSchema, validateReview } from "../repair/review.js";
+import { ReviewOutputSchema, validateReview, type ReviewOutput } from "../repair/review.js";
 import type { ReviewRule } from "../repair/review-rules.js";
 import { measureCommit } from "./measure-commit.js";
 
@@ -83,6 +90,8 @@ export type GoalDependencies = GoalJobDependencies & {
   readonly guarded: () => readonly SourceGoal[];
   /** A goal with the guards that the harness found for it, if it did. */
   readonly withFoundGuards: (goal: GoalFile) => GoalFile;
+  /** What a person agreed to for a goal of the engine; null as long as they did not. */
+  readonly approved: (name: string) => ApprovedGoal | null;
   /** Plans and builds a step of a goal that names an engine. */
   readonly engine: (input: GoalInput, store: BaseStore) => Promise<GoalUpdate>;
   /** The met coverage goals whose ways a step's source and the thread's cases break, with what. */
@@ -391,7 +400,11 @@ export class GoalService {
       `Goal ${goal.goal.name}: ${describeAssessment(assessment)} at ${assessment.commit}.`,
     );
     const measured: GoalState = { ...goal, assessment, first: goal.first ?? assessment };
-    if (remaining(assessment) === 0 && goal.audit === null) return { ...measured, next: "audit" };
+    const isEngines = goal.goal.engine !== undefined;
+    // The audit holds a goal of the engine to what a person approved, so that has to be there first.
+    const canEnd = !isEngines || this.dependencies.approved(goal.goal.name) !== null;
+    if (remaining(assessment) === 0 && goal.audit === null && canEnd)
+      return { ...measured, next: "audit" };
     const unmet = (reason: string): GoalState => ({ ...measured, status: "unmet", reason });
     const last = goal.steps.at(-1);
     if (last?.stage === "plan")
@@ -418,8 +431,6 @@ export class GoalService {
         `${step.sizeLimit} lines` +
         `${mayPrepare(history) ? "" : ", which must lower the number of uses"}.`,
     );
-    // What an audit found lies beyond the measure, which the engine plans by.
-    const isEngines = goal.goal.engine !== undefined && goal.audit === null;
     return { ...measured, step, next: isEngines ? "slice" : "plan_step" };
   }
 
@@ -471,6 +482,8 @@ export class GoalService {
     }
     const { worktrees, log, quota } = this.dependencies;
     const assessment = goal.assessment!;
+    const approved =
+      goal.goal.engine === undefined ? null : this.dependencies.approved(goal.goal.name);
     // A block's measure is not about the library alone, and there may be none.
     const isJudged = isModelMeasure(goal.goal.measure)
       ? (path: string) => path.startsWith(libraryFolder()) && path.endsWith(".cs")
@@ -488,9 +501,17 @@ export class GoalService {
       goal: goal.goal,
       assessment,
       longFiles: long,
+      ...(approved === null
+        ? {}
+        : { approved: { criteria: approved.criteria, proof: approved.proof } }),
     };
-    const context = { "model.json": readFileSync(assessment.report, "utf8") };
-    const result = await runGoalJob(this.dependencies, store, {
+    const context = {
+      "model.json": readFileSync(assessment.report, "utf8"),
+      ...(approved === null
+        ? {}
+        : { "INTENT.md": approved.intent, "SYNTHESIS.md": approved.decisions }),
+    };
+    const result = await runGoalJob<ReviewOutput | ProofAudit>(this.dependencies, store, {
       kind: "goal-audit",
       threadId,
       options,
@@ -507,8 +528,12 @@ export class GoalService {
           asked,
           context,
         ),
-      schema: ReviewOutputSchema,
-      validate: validateReview,
+      ...(approved === null
+        ? { schema: ReviewOutputSchema, validate: validateReview }
+        : {
+            schema: ProofAuditSchema,
+            validate: (output) => validateProofAudit(output as ProofAudit, goal.goal, approved),
+          }),
       ...(signal === undefined ? {} : { signal }),
     });
     const audited: GoalState = {
@@ -532,7 +557,21 @@ export class GoalService {
     // Without an audit nobody looked behind the measure, so the goal is not called met.
     if (result.status === "failed")
       return { ...audited, status: "unmet", reason: `the audit failed: ${result.reason}` };
-    if (result.output.verdict === "approve") {
+    const { output } = result;
+    if ("criteria" in output) {
+      for (const { criterion, holds, by, shown } of output.criteria)
+        log(`Goal ${goal.goal.name}: ${criterion} ${holds ? "holds" : "is open"} (${by}): ${shown}`);
+      const unproven =
+        output.verdict === "approve"
+          ? await unprovenTests(this.dependencies, input, output, join(folder, "proof"))
+          : [];
+      if (unproven.length > 0) {
+        const summary = "A test that was named as proof of an approved criterion did not pass.";
+        const audit = { verdict: "revise" as const, summary, findings: unproven };
+        return { ...audited, audit, next: "assess" };
+      }
+    }
+    if (output.verdict === "approve") {
       log(`Goal ${goal.goal.name}: met; ${result.output.summary}`);
       return { ...audited, status: "met", reason: result.output.summary };
     }

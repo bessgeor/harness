@@ -47,8 +47,16 @@ export function takePlan(project: string, planned: EngineRecords): string[] {
   return problems;
 }
 
-/** What the harness demands of a slice besides GSD Path's own check, for tasks it can read. */
-export function sliceErrors(project: string, goal: SourceGoal, cases: readonly string[]): string[] {
+/**
+ * What the harness demands of a slice besides GSD Path's own check, for tasks it can read. With no
+ * use `left` there is none to lower, and the slice is about what the goal's audit found.
+ */
+export function sliceErrors(
+  project: string,
+  goal: SourceGoal,
+  cases: readonly string[],
+  left: number,
+): string[] {
   const tasks = readTasks(project);
   const criteria = successCriteria(project).map((_, index) => sentenceId(index));
   const errors = tasks.flatMap(({ id, plan }) =>
@@ -56,7 +64,7 @@ export function sliceErrors(project: string, goal: SourceGoal, cases: readonly s
   );
   if (tasks.length > maximumSliceTasks)
     errors.push(`the slice has ${tasks.length} tasks, more than ${maximumSliceTasks}`);
-  if (tasks.every(({ plan }) => plan.preparatory))
+  if (left > 0 && tasks.every(({ plan }) => plan.preparatory))
     errors.push("every task is preparatory, so the slice lowers no use");
   for (const wave of new Set(tasks.map((task) => task.wave))) {
     const depth = reviewDepth(project, wave);

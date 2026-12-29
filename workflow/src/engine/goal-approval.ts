@@ -4,6 +4,7 @@ import { z } from "zod";
 import { readBlocks } from "../blocks/block-lists.js";
 import { requireGoalBlocks } from "../blocks/goal-blocks.js";
 import { GoalFileSchema, readGoalFile } from "../goal/goal-file.js";
+import type { ApprovedGoal } from "../goal/approved-proof.js";
 import { ShownSchema } from "../goal/intent-schemas.js";
 import { harnessRoot } from "../harness-root.js";
 import { SetupError } from "../host/setup-error.js";
@@ -12,7 +13,7 @@ import { readDocument } from "../steps/read-document.js";
 import { writeDocument } from "../steps/write-document.js";
 import { writeRecord } from "./engine-records.js";
 import { FoundGuardsSchema, foundGuards } from "./found-guards.js";
-import { shownFirst } from "./shown-goal.js";
+import { criteriaOf, shownFirst } from "./shown-goal.js";
 import { askedQuestions } from "./person-questions.js";
 import { engineRecords } from "./proofs.js";
 
@@ -155,13 +156,29 @@ export function refuseWish(place: Pick<GoalPlace, "project" | "records">, reason
 export function needsPerson(repositoryRoot: string, goals: string, name: string): boolean {
   const records = join(goals, name);
   if (askedQuestions(records).some(({ answer }) => answer === null)) return true;
-  const project = engineProject(records);
   const asked = personRequest(records);
   if (asked === null || asked.answer !== null) return false;
+  return isShown(repositoryRoot, records, name, asked);
+}
+
+/** Whether the goal is still exactly what the person was asked about. */
+function isShown(root: string, records: string, name: string, { key }: PersonRequest): boolean {
+  const project = engineProject(records);
   const files = [intentPath, decisionsPath].map((path) => join(project, engineRecords, path));
   if (!files.every((path) => existsSync(path))) return false;
-  return asked.key === shownGoal({ repositoryRoot, project, records, name }).key;
+  return key === shownGoal({ repositoryRoot: root, project, records, name }).key;
 }
+
+/** What a person agreed to, by the harness's folder of records for each goal; null before that. */
+export const approvedIn =
+  (repositoryRoot: string, goals: string) =>
+  (name: string): ApprovedGoal | null => {
+    const records = join(goals, name);
+    const asked = personRequest(records);
+    if (asked?.answer?.goOn !== true || !isShown(repositoryRoot, records, name, asked)) return null;
+    const { intent, decisions, shown } = asked;
+    return { intent, decisions, criteria: criteriaOf(intent), proof: shown?.proof ?? null };
+  };
 
 /** Takes what a person said to the request `key`; one that is not the open request is refused. */
 export function answerRequest(

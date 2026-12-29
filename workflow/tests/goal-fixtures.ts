@@ -332,6 +332,23 @@ export const revise = (...findings: string[]): ReviewOutput => ({
   findings,
 });
 
+/** What an audit says that finds all of the `SC1 to SC<n>` that its prompt names proven. */
+export function allProven(
+  prompt: string,
+  tests = [{ project: "tests/Unit.csproj", name: "Unit.ModelTests.Loads" }],
+) {
+  const last = /success criteria SC1 to SC(\d+)/.exec(prompt)?.[1];
+  if (last === undefined) return approved;
+  const criteria = Array.from({ length: Number(last) }, (_, index) => ({
+    criterion: `SC${index + 1}`,
+    holds: true,
+    shown: "A test loads it.",
+    by: "tests",
+    tests,
+  }));
+  return { ...approved, criteria };
+}
+
 /** Writes files into the job's working folder and answers that it changed them. */
 export function changed(
   files: Readonly<Record<string, string>>,
@@ -362,7 +379,7 @@ export function goalReply(replies: GoalReplies = {}): (call: JobCall, attempt: n
     "goal-challenge": () => ({ answer: approved }),
     "goal-dev": changed({ "Core/XmlManager.cs": "class Manager { /* netstandard */ }\r\n" }),
     "goal-review": () => ({ answer: approved }),
-    "goal-audit": () => ({ answer: approved }),
+    "goal-audit": ({ prompt }) => ({ answer: allProven(prompt) }),
   };
   return (call, attempt) => {
     const reply = { ...standard, ...replies }[call.kind as keyof GoalReplies];

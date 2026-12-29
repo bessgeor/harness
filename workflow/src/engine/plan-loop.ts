@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { remaining } from "../goal/model-assessment.js";
 import { basename } from "node:path";
 import type { SliceBrief } from "../goal/slice-prompts.js";
 import { SetupError } from "../host/setup-error.js";
@@ -84,7 +85,7 @@ export async function planSlice(
       if (output.outcome === "stuck") return over(`the planner knows no task: ${output.summary}`);
       const tries = position.tries + 1;
       let problems = takePlan(project, written);
-      if (problems.length === 0) problems = sliceErrors(project, brief.goal, brief.cases);
+      if (problems.length === 0) problems = sliceErrors(project, brief.goal, brief.cases, remaining(brief.assessment));
       if (problems.length === 0) {
         const gap = await driver.planGap(signal);
         if (gap !== null) problems = [`GSD Path's check of the plan failed: ${gap}`];

@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { documentName } from "../app-text.js";
 import { isCompared, type SourceGoal } from "./goal-file.js";
 import { sizeTolerance } from "./goal-guard.js";
+import type { ReviewOutput } from "../repair/review.js";
 import type { GoalHistoryEntry } from "./goal-history.js";
 import {
   historyLines,
@@ -13,10 +14,10 @@ import {
   type GoalJobPaths,
 } from "./goal-prompts.js";
 import { maximumPlannedTests, maximumTitleLength } from "./goal-schemas.js";
-import type { ModelAssessment } from "./model-assessment.js";
+import { remaining, type ModelAssessment } from "./model-assessment.js";
 
 /** Bumped when a prompt of this file changes, so records of different prompts are told apart. */
-export const slicePromptVersion = "slice-v2";
+export const slicePromptVersion = "slice-v3";
 
 /** The most tasks that are planned at once; what comes after them is planned from the new code. */
 export const maximumSliceTasks = 10;
@@ -25,6 +26,8 @@ export const maximumSliceTasks = 10;
 export type SliceBrief = {
   readonly goal: SourceGoal;
   readonly assessment: ModelAssessment;
+  /** What is missing although the measure shows no use; absent in an older kept input. */
+  readonly audit?: ReviewOutput | null;
   readonly history: readonly GoalHistoryEntry[];
   /** The most changed lines a task should need. */
   readonly sizeLimit: number;
@@ -32,6 +35,16 @@ export type SliceBrief = {
   /** The tests that accepted steps named, which have to stay. */
   readonly keptTests: readonly string[];
 };
+
+/** What the goal's end still lacks, once the measure has nothing left to count. */
+const missing = ({ audit }: SliceBrief): string[] =>
+  audit == null
+    ? []
+    : untrusted(
+        "The measure shows no use, but an auditor found that what the person approved is not " +
+          "all there. The slice has to add this",
+        audit,
+      );
 
 const records = (paths: GoalJobPaths, ...names: string[]) => join(paths.source, ".project", ...names);
 
@@ -75,9 +88,12 @@ export function slicePlanPrompt(
       `count twice. More than ${sizeTolerance * sizeLimit} is refused, so this limit splits ` +
       "tasks, too.",
     `- A task changes files under ${goal.areas.join(", ")} only.`,
-    "- A task lowers the number of uses, unless its field preparatory is true: a task that only " +
-      "makes later ones possible, such as tests that pin down today's behaviour or a new " +
-      "structure that is not used yet. At least one task of the slice lowers it.",
+    remaining(brief.assessment) === 0
+      ? "- No use is left to lower. The slice adds what is missing below, and the field " +
+        "preparatory of each task is true."
+      : "- A task lowers the number of uses, unless its field preparatory is true: a task that " +
+        "only makes later ones possible, such as tests that pin down today's behaviour or a new " +
+        "structure that is not used yet. At least one task of the slice lowers it.",
     `- The title of a task has at most ${maximumTitleLength} characters.`,
     "- The front matter of each task file has three more fields:",
     "  preparatory: true or false.",
@@ -109,6 +125,7 @@ export function slicePlanPrompt(
     "",
     "Answer with the outcome planned and a summary: the waves, the tasks and what the first wave " +
       "risks. Answer stuck only when no task is possible that a developer could finish, and say why.",
+    ...missing(brief),
     ...historyLines(brief.history),
     ...(findings.length === 0
       ? []
@@ -152,6 +169,7 @@ export function sliceChallengePrompt(
       "tests that the task names and all others. It is not part of the plan.",
     'Answer "approve" when the developers may start, or "revise" with findings, each a concrete ' +
       "flaw of the plan that names its task.",
+    ...missing(brief),
     ...historyLines(brief.history),
   ].join("\n");
 }

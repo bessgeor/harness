@@ -23,6 +23,7 @@ import { knownRuns } from "./coverage/covering-cases.js";
 import { coverageFolder, readCoverageGoal } from "./coverage/coverage-goal.js";
 import { CoverageService } from "./coverage/coverage-service.js";
 import { guardedBy } from "./engine/found-guards.js";
+import { approvedIn } from "./engine/goal-approval.js";
 import { goalEngine } from "./engine/goal-engine.js";
 import { openGsdPath } from "./engine/gsd-path.js";
 import { ProcessGoalHost } from "./goal/goal-host.js";
@@ -192,7 +193,7 @@ export function composeWorkflow(repositoryRoot: string, profile: Profile, log: (
       })(input, jobs),
       repositoryRoot, threadFolder: paths.threadFolder, agents, quota, widening, worktrees,
       host: goalHost, capturedApp: paths.candidateApp, coverage: new CoverageService({ host: goalHost, folder: coverageFolder(paths.workflowFolder), readGoal: (name) => readCoverageGoal(repositoryRoot, name), allCases, now, log }),
-      git: branchGit, reviewRules, sourceGit: processGit(repositoryRoot), allCases, createScratchFolder, now, log, blocks: () => readBlocks(paths.harnessRoot, repositoryRoot), guarded: () => guardedHere(paths), withFoundGuards: guardedBy(paths.engineGoals), brokenWays: (source, suite) => brokenWaysHere(paths, source, suite),
+      git: branchGit, reviewRules, sourceGit: processGit(repositoryRoot), allCases, createScratchFolder, now, log, blocks: () => readBlocks(paths.harnessRoot, repositoryRoot), guarded: () => guardedHere(paths), withFoundGuards: guardedBy(paths.engineGoals), approved: approvedIn(repositoryRoot, paths.engineGoals), brokenWays: (source, suite) => brokenWaysHere(paths, source, suite),
     });
     const graph = buildWorkflowGraph(steps, diagnosis, repair, widening, loop, discovery, goal).compile({ checkpointer, store });
     const dependencies: RunDependencies = {

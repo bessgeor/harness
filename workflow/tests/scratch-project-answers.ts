@@ -6,7 +6,7 @@ import type { AgentJob, AgentResult } from "../src/agents/agent-job.js";
 import { ClaudeAdapter } from "../src/agents/claude-adapter.js";
 import { finishOutput } from "../src/agents/job-output.js";
 import type { JobCall } from "./diagnosis-harness.js";
-import { changed, type GoalReplies } from "./goal-fixtures.js";
+import { allProven, changed, type GoalReplies } from "./goal-fixtures.js";
 import { guardsFor, intentReplies, leaves, looksForGuards } from "./gsd-path-intent-replies.js";
 import { planFiles } from "./gsd-path-project.js";
 
@@ -64,7 +64,8 @@ const answers: Readonly<Record<string, (job: AgentJob<unknown>, nth: number) => 
     return { outcome: "changed", reason: "Done.", summary: "Only main.mjs prints." };
   },
   "goal-review": () => approved,
-  "goal-audit": () => approved,
+  "goal-audit": ({ prompt }) =>
+    allProven(prompt, [{ project: "all", name: "a text without words has none" }]),
 };
 
 const words = [
