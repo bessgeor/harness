@@ -1,5 +1,6 @@
 import type { ReviewOutput } from "../repair/review.js";
 import { authorRules, reviewerRules, type ReviewRule } from "../repair/review-rules.js";
+import type { ApprovedGoal } from "./approved-proof.js";
 import { isCompared, isModelMeasure, type SourceGoal } from "./goal-file.js";
 import { sizeTolerance } from "./goal-guard.js";
 import type { GoalHistoryEntry } from "./goal-history.js";
@@ -13,7 +14,7 @@ import { adapter, hasOriginal } from "../adapter.js";
 import { app, documentName } from "../app-text.js";
 
 /** Bumped when a prompt changes, so records of different prompts are told apart. */
-export const goalPromptVersion = "goal-v5";
+export const goalPromptVersion = "goal-v6";
 
 /** The most of a diff a prompt carries; the whole diff lies in the context folder. */
 export const maximumDiffCharacters = 60_000;
@@ -438,11 +439,45 @@ export function goalReviewPrompt(brief: ReviewBrief, paths: GoalJobPaths): strin
   ].join("\n");
 }
 
+/** Has the auditor hold the goal to all that the person approved, not only to its measure. */
+function approvedLines(
+  goal: SourceGoal,
+  { criteria, proof }: Pick<ApprovedGoal, "criteria" | "proof">,
+  paths: GoalJobPaths,
+): string[] {
+  const names = `SC1 to SC${criteria}`;
+  return [
+    "",
+    `A person approved more than the sentences above: ${paths.context}/INTENT.md has the success ` +
+      `criteria ${names}, and ${paths.context}/SYNTHESIS.md the decisions. The goal is met only ` +
+      "when each of them is carried out and proven, by the check that was named to the person or " +
+      "by one at least as strict.",
+    ...(proof === null
+      ? []
+      : proof.flatMap(({ says, proven, kept }, index) => [
+          `- ${sentenceId(index)}: ${says}`,
+          `  Proven by: ${proven}`,
+          `  Kept by: ${kept}`,
+        ])),
+    "- Answer for each criterion under criteria: whether it holds as a whole, what shows it and " +
+      "where, or what is missing. Look at the checks themselves: does each exist, does it demand " +
+      "all that the criterion says, its edge cases too, and would it fail if the criterion were broken?",
+    `- by is what runs the check: measure, ${isCompared(goal) ? "comparison, " : ""}or tests. ` +
+      "Under tests name those that show it, each with its project and " +
+      `${testNames(goal)}. The harness runs them, and one that is missing or fails refutes the ` +
+      "criterion.",
+    `  The projects: ${goal.acceptance.tests.map((test) => test.project).join(", ")}`,
+    "- A weaker check, an untested part or a check that never runs is a finding, also when the " +
+      "code itself looks right.",
+  ];
+}
+
 export function auditPrompt(
   goal: SourceGoal,
   assessment: ModelAssessment,
   style: readonly string[],
   paths: GoalJobPaths,
+  approved?: Pick<ApprovedGoal, "criteria" | "proof">,
 ): string {
   return [
     ...situation(goal),
@@ -461,7 +496,10 @@ export function auditPrompt(
       : ["- Is what the measure counts still there in a form that it does not count?"]),
     "- Is a sentence of the goal not true?",
     "- Were rules or data moved out of the model that belong to it?",
-    'Answer "approve" when every sentence of the goal is true, or "revise" with findings ' +
+    ...(approved === undefined ? [] : approvedLines(goal, approved, paths)),
+    `Answer "approve" when every sentence of the goal is true${
+      approved === undefined ? "" : " and every criterion holds"
+    }, or "revise" with findings ` +
       "that name the file, the member and what is wrong.",
     "The preferences are no part of this decision.",
     "",

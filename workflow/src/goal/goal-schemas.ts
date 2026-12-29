@@ -63,7 +63,7 @@ const testName = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+(?:\+[A-Za-z_]\w*)*\.[A-Za-z_]
 const reportedName = /^[^\s"'`#:](?:[^"'`#:\r\n]*[^\s"'`#:])?$/;
 
 /** The errors of tests that the answer names in `field`. */
-function nameErrors(field: string, tests: readonly PlannedTest[], goal: SourceGoal): string[] {
+export function nameErrors(field: string, tests: readonly PlannedTest[], goal: SourceGoal): string[] {
   const projects = goal.acceptance.tests.map((test) => test.project);
   const errors: string[] = [];
   for (const { project, name } of tests) {

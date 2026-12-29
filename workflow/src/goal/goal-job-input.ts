@@ -2,6 +2,7 @@ import { join } from "node:path";
 import type { ReviewRule } from "../repair/review-rules.js";
 import { sha256Text } from "../steps/fingerprint.js";
 import { writeDocument } from "../steps/write-document.js";
+import type { ApprovedGoal } from "./approved-proof.js";
 import type { SourceGoal } from "./goal-file.js";
 import {
   auditPrompt,
@@ -63,6 +64,8 @@ export type StepQuestion =
       readonly goal: SourceGoal;
       readonly assessment: ModelAssessment;
       readonly longFiles: readonly string[];
+      /** What a person approved of a goal of the engine. */
+      readonly approved?: Omit<ApprovedGoal, "intent" | "decisions">;
     };
 
 /** What the jobs are asked that carry out GSD Path's phases before the build. */
@@ -99,7 +102,7 @@ export function goalPrompt(asked: GoalQuestion, context: GoalContext, paths: Goa
       return goalReviewPrompt({ ...brief, diff: context["change.diff"]! }, paths);
     }
     case "goal-audit":
-      return auditPrompt(asked.goal, asked.assessment, asked.longFiles, paths);
+      return auditPrompt(asked.goal, asked.assessment, asked.longFiles, paths, asked.approved);
     case "slice-plan":
       return slicePlanPrompt(asked.brief, asked.skill, asked.findings, paths);
     case "slice-challenge":

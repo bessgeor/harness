@@ -129,6 +129,7 @@ export async function wave(replies: GoalReplies = {}, scripts: WaveScripts = {})
     guarded: () => [],
     brokenWays: () => [],
     withFoundGuards: (found) => found,
+    approved: () => null,
     blocks: () => readBlocks(harnessRoot, sources),
     allCases: () => cases,
     createScratchFolder,

@@ -47,6 +47,7 @@ import { readCoverageGoal } from "../src/coverage/coverage-goal.js";
 import { goalsFolder } from "../src/goal/goal-file.js";
 import { CoverageService } from "../src/coverage/coverage-service.js";
 import { guardedBy } from "../src/engine/found-guards.js";
+import { approvedIn } from "../src/engine/goal-approval.js";
 import { goalEngine } from "../src/engine/goal-engine.js";
 import { openGsdPath } from "../src/engine/gsd-path.js";
 import { GoalService, type GoalDependencies } from "../src/goal/goal-service.js";
@@ -343,7 +344,7 @@ export function diagnosisHarness(options: HarnessOptions) {
     })(input, jobs),
     repositoryRoot: sourceRepository, threadFolder: (threadId) => join(root, "threads", threadId), host: goalHost, capturedApp: join(root, "candidate"),
     coverage: options.goal?.coverage ?? new CoverageService({ host: goalHost, folder: join(root, "coverage"), readGoal: (name) => readCoverageGoal(sourceRepository, name), allCases: () => allCases, now: () => new Date("2026-10-01T13:30:00Z"), log }),
-    reviewRules: () => fixtureRules, blocks: () => readBlocks(harnessRoot, sourceRepository), guarded: () => options.goal?.guarded ?? [], withFoundGuards: guardedBy(join(root, "engine-goals")), brokenWays: options.goal?.brokenWays ?? (() => []), agents: () => agents, worktrees, git: branchGit, sourceGit: processGit(sourceRepository), quota, widening, allCases: () => allCases,
+    reviewRules: () => fixtureRules, blocks: () => readBlocks(harnessRoot, sourceRepository), guarded: () => options.goal?.guarded ?? [], withFoundGuards: guardedBy(join(root, "engine-goals")), approved: approvedIn(sourceRepository, join(root, "engine-goals")), brokenWays: options.goal?.brokenWays ?? (() => []), agents: () => agents, worktrees, git: branchGit, sourceGit: processGit(sourceRepository), quota, widening, allCases: () => allCases,
     createScratchFolder: options.createScratchFolder ?? createScratchFolder, now: () => new Date("2026-10-01T13:30:00Z"), log,
   });
   const graph = buildWorkflowGraph(steps, diagnosis, repair, widening, loop, noDiscovery, goal ?? noGoal).compile({ checkpointer, store });

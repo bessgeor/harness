@@ -159,6 +159,7 @@ export function goalEngine(dependencies: GoalEngineDependencies) {
         brief: {
           goal,
           assessment,
+          audit: given.audit,
           history: await goalHistory(store, name),
           sizeLimit: step.sizeLimit,
           cases: caseNames(options.caseFile),
