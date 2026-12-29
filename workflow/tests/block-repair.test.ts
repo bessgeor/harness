@@ -37,6 +37,8 @@ type Script = {
   readonly plan?: object;
   readonly rounds?: readonly Readonly<Record<string, string>>[];
   readonly gate?: () => GateState;
+  /** What ends the lines of the block in the project's repository. */
+  readonly lineEnd?: string;
 };
 
 /** A project with a block of its own that breaks on a list of names. */
@@ -47,7 +49,7 @@ function project(script: Script = {}) {
   };
   const list = JSON.stringify({ schemaVersion: 1, blocks: [entry] });
   const files = {
-    [file]: broken, "workflow/blocks/blocks.json": list, "src/a.txt": "a\n", ".gitignore": "out/\n",
+    [file]: broken.replaceAll("\n", script.lineEnd ?? "\n"), "workflow/blocks/blocks.json": list, "src/a.txt": "a\n", ".gitignore": "out/\n",
   };
   const { gate } = script;
   const repository = publishingRepository(files, gate === undefined ? {} : { gate });
@@ -119,6 +121,17 @@ test("a block that judges nothing is repaired, merged once CI passed, and runs f
   equal(its.plain("show", "--format=", "--name-only", "HEAD"), file);
   equal(its.plain("status", "--porcelain"), "M  src/a.txt");
   match(its.plain("log", "-1", "--format=%B"), /Change-Origin: evolution/);
+});
+
+test("a repaired block keeps the line ends that it has in the project's repository", async () => {
+  const its = project({ lineEnd: "\r\n" });
+  const result = await repairBlock(its.dependencies, await its.failure());
+  deepEqual([result?.goOn, its.kinds().length], [true, 3], result?.reason);
+  equal(its.here(), mended.replaceAll("\n", "\r\n"));
+  // One line changed, not every line.
+  const [pull] = its.pulls;
+  const changed = its.plain("diff", "--numstat", `${pull!.headCommit}^`, pull!.headCommit);
+  equal(changed, `1\t1\t${file}`);
 });
 
 test("a change that does not mend the block, or touches something else, is sent back", async () => {

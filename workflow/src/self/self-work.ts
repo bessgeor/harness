@@ -242,11 +242,7 @@ export class SelfWork {
       kind: "self-dev", source: { commit: from, branch: workBranch(id) }, schema: task.schema, validate: task.validate,
       prompt: (paths) => task.dev(paths, feedback, { size, last, goalRules }),
       collect: (source) => {
-        // An editor on Windows may end lines its own way; the repository's sources end them with a line feed.
-        for (const path of worktrees.stagedNames(source, from).filter((name) => /\.(?:tsx?|[cm]?js|cs|md)$/.test(name))) {
-          const text = textOf(join(source, path));
-          if (text?.includes("\r\n") === true) writeFileSync(join(source, path), text.replaceAll("\r\n", "\n"));
-        }
+        this.keepLineEnds(source, from, task.scope !== undefined);
         tip = worktrees.commitAll(source, `Change ${id}, round ${round}\n`) ?? from;
       },
     });
@@ -255,6 +251,22 @@ export class SelfWork {
     if (outcome === "stuck") throw new Ended("gave_up", `the developer could not make the change: ${reason}`);
     // Whether the source changed is the rules' to say.
     return { kind: "answered", work: { ...work, tip, last: written.output }, answer: { made: true, moved: true, changed: true, reason, summary } };
+  }
+
+  /**
+   * An editor on Windows may end lines its own way. The program's sources end them with a line feed; those of a project
+   * as they did before, or every line would count as changed.
+   */
+  private keepLineEnds(source: string, from: string, isProjects: boolean): void {
+    const { worktrees } = this.dependencies;
+    for (const path of worktrees.stagedNames(source, from).filter((name) => isProjects || /\.(?:tsx?|[cm]?js|cs|md)$/.test(name))) {
+      const text = textOf(join(source, path));
+      const before = isProjects ? worktrees.blob(this.input.base, path) : null;
+      if (text === null || text.includes("\0") || (isProjects && before === null)) continue;
+      const end = before !== null && worktrees.read(before).includes("\r\n") ? "\r\n" : "\n";
+      const kept = text.replace(/\r?\n/g, end);
+      if (kept !== text) writeFileSync(join(source, path), kept);
+    }
   }
 
   /** What a program can say of the change before anyone reads it; it also adds what is made from the change. */

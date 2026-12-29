@@ -84,13 +84,16 @@ function scratchProject(isEngine = false, harness = harnessRoot) {
   return { root, project, origin, git, run, person, asked, setVariable };
 }
 
-/** The harness as it is here in a repository of its own, since a loop that repairs brings merges into it. */
+/**
+ * The harness as it is here in a repository of its own, since a loop that repairs brings merges into
+ * it. Without its `.gitignore`, git on Windows would add all of the linked node_modules.
+ */
 function harnessCopy() {
   const root = scratch("scratch-harness-");
   const folder = join(root, "harness");
   const listed = ["ls-files", "-z", "--cached", "--others", "--exclude-standard"];
   const files = execFileSync("git", ["-C", harnessRoot, ...listed], { encoding: "utf8" });
-  for (const path of files.split("\0").filter((name) => /^(?:package|workflow|contracts|openspec\/config)/.test(name)))
+  for (const path of files.split("\0").filter((name) => /^(?:\.gitignore|package|workflow|contracts|openspec\/config)/.test(name)))
     if (existsSync(join(harnessRoot, path))) cpSync(join(harnessRoot, path), join(folder, path));
   symlinkSync(join(harnessRoot, "node_modules"), join(folder, "node_modules"), "junction");
   return folder;
