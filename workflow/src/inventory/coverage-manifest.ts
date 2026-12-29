@@ -3,6 +3,7 @@ import type {
   ActionProof, CoverageManifest, ExerciseProof, ManifestControl, ManifestInteraction, ManifestTooltip, PromptProof, PromptStatus, TabProof, TupleStatus,
 } from "./coverage-manifest-document.js";
 import type { ActionObservation, CaptureObservation, RunObservation } from "./run-observations.js";
+import { eventsAfterTheKey, keysOf } from "./key-proofs.js";
 import { isTold, menuPathProofs, menuTexts, resolveMenuPath, type ResolvedPath } from "./menu-paths.js";
 import { pointerAction } from "./pointer-proofs.js";
 import { hoveredTooltip, menuItemsByText, openedMenu, toldMenus } from "./reach.js";
@@ -15,7 +16,7 @@ export const selectionEvents: ReadonlySet<string> = new Set(["SelectedIndexChang
 
 /** The actions that act on a named control: `<type>:<control>` or `<type>:<control>=<text>`. */
 const actingTypes: ReadonlySet<string> = new Set([
-  "setValue", "click", "selectItem", "contextMenu", "openMenu", "invokeMenu", "pointerClick", "doubleClick",
+  "setValue", "click", "selectItem", "contextMenu", "openMenu", "invokeMenu", "pointerClick", "doubleClick", "pressKey",
 ]);
 
 /**
@@ -150,12 +151,17 @@ function openingKeys(owner: InventoryClass, menu: string | null, opened: Resolve
  * (see `menuItemsByText`), and nothing of the control itself. An `invokeMenu` proves the `Click` of the item its path
  * names and the openings on the way (see `pathOf`). An `openMenu` has its own proofs (see `pathProofs`). A `doubleClick`
  * proves the control's `DoubleClick` alone, a `pointerClick` on a tree's node its `MouseDown` alone and one on a picture,
- * without item, its `Click` alone, each only where `pointerAction` says that action proves the binding.
+ * without item, its `Click` alone, each only where `pointerAction` says that action proves the binding. A `pressKey`, whose
+ * text is the key, proves the control's bindings that `keysOf` names that key for, and no other.
  */
 function provedKeys(
   item: InventoryClass, control: InventoryControl, type: string, text: string | null, capture: Matched, classes: ReadonlyMap<string, InventoryClass>,
 ): string[] {
   if (type === "openMenu") return [];
+  if (type === "pressKey") {
+    const pressed = item.interactions.filter((entry) => entry.target === control.name && keysOf(item, entry).some((key) => key === text));
+    return [...new Set(pressed.map((entry) => `${item.name}.${control.name}\n${entry.event}`))];
+  }
   if (type === "pointerClick" || type === "doubleClick") {
     if (type === "doubleClick" && text === null) return [];
     const event = type === "doubleClick" ? "DoubleClick" : text === null ? "Click" : "MouseDown";
@@ -245,12 +251,13 @@ function tooltipProofs(
 }
 
 /**
- * The proofs of performed `setValue`, `click`, `selectItem`, `contextMenu`, `invokeMenu`, `pointerClick` and `doubleClick`
- * actions, keyed `<Class>.<control>\n<event>`:
+ * The proofs of performed `setValue`, `click`, `selectItem`, `contextMenu`, `invokeMenu`, `pointerClick`, `doubleClick` and
+ * `pressKey` actions, keyed `<Class>.<control>\n<event>`:
  * the latest performed capture before the action, with only `wait` and `waitFor` actions after it, must have matched the
  * control in exactly one class. With two, the runner acted on one of them, and the tree cannot tell which. The first
  * capture after the action is what compares it, so one with a tooltip or menu over it leaves no proof. A `contextMenu`
- * without item has its own proofs (see `menuProofs`).
+ * without item has its own proofs (see `menuProofs`). A key proves an event of `eventsAfterTheKey` only when the capture
+ * right after it, with only `wait` and `waitFor` between, matched the same control in the same class and shows no message box.
  */
 function actionProofs(
   caseName: string, matched: readonly Matched[], actions: readonly ActionObservation[], classes: ReadonlyMap<string, InventoryClass>,
@@ -269,7 +276,9 @@ function actionProofs(
     const { owner, control } = found;
     const next = around(position, 1);
     const shown = next === undefined ? [] : messageBoxTexts(next.nodes!);
+    const stayed = next !== undefined && shown.length === 0 && matchedControl(next, target.control, classes)?.owner === owner;
     for (const key of provedKeys(owner, control, target.type, target.text, capture, classes)) {
+      if (target.type === "pressKey" && !stayed && eventsAfterTheKey.has(key.slice(key.indexOf("\n") + 1))) continue;
       appendTo(into, key, { case: caseName, capture: capture.capture, action: record.action, actionIndex: record.index });
       if (shown.length > 0) appendTo(prompted, key, { proof: { case: caseName, capture: next!.capture, action: record.action, actionIndex: record.index }, shown });
     }

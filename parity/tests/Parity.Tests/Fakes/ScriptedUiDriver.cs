@@ -40,6 +40,9 @@ internal sealed class ScriptedUiDriver : IUiDriver
     /// <summary>A control on which an acting call returns only once the app is ended, as one does while a dialog is open.</summary>
     public string? HangingControl { get; set; }
 
+    /// <summary>Thrown by the first key presses, one each.</summary>
+    public Queue<Exception> PressFailures { get; } = [];
+
     public List<string> Calls { get; } = [];
 
     public bool Disposed { get; private set; }
@@ -133,6 +136,15 @@ internal sealed class ScriptedUiDriver : IUiDriver
             Act(item is null ? $"pointerClick:{control}" : $"pointerClick:{control}={item}", control);
 
         public void DoubleClick(string control, string item) => Act($"doubleClick:{control}={item}", control);
+
+        public void PressKey(string control, string key)
+        {
+            Act($"pressKey:{control}={key}", control);
+            if (owner.PressFailures.TryDequeue(out Exception? failure))
+            {
+                throw failure;
+            }
+        }
 
         private void Act(string call, string control)
         {

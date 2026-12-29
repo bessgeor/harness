@@ -103,6 +103,12 @@ internal static class NativeMethods
     public const int WmGetText = 0x000D;
     public const int WmGetTextLength = 0x000E;
     public const int TvmGetItemRect = 0x1104, TvmGetNextItem = 0x110A, TvmHitTest = 0x1111, TvgnCaret = 9;
+    public const int TvmGetCount = 0x1105, TvmGetItemState = 0x1127;
+
+    /// <summary>The bits of a tree node's state that name its state image, which is its check box in a tree with those.</summary>
+    public const int TvisStateImageMask = 0xF000;
+
+    public const int LbGetCurSel = 0x0188, LvmGetNextItem = 0x100C, LvniSelected = 0x0002;
     public const int EmSetSel = 0x00B1;
     public const int EmReplaceSel = 0x00C2;
 
@@ -115,7 +121,17 @@ internal static class NativeMethods
     public const ushort VkControl = 0x11;
     public const ushort VkS = 0x53;
     public const ushort VkApps = 0x5D;
+    public const ushort VkShift = 0x10;
+    public const ushort VkSpace = 0x20;
+    public const ushort VkUp = 0x26;
+    public const ushort VkDown = 0x28;
+    public const ushort VkDelete = 0x2E;
+    public const ushort VkLeftWindows = 0x5B;
+    public const ushort VkRightWindows = 0x5C;
     public const uint InputKeyboard = 1;
+
+    /// <summary>Marks a key of the extended keyboard, as the arrows and Delete beside the letters are.</summary>
+    public const uint KeyEventExtendedKey = 0x0001;
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

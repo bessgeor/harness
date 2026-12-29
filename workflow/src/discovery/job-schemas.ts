@@ -5,7 +5,7 @@ export const scenarioPromptVersion = "scenario-v6";
 
 export const feasibilities = ["feasible", "uncertain", "infeasible"] as const;
 /** The case-file actions a plan may use; `planActions` in the plan validator gives each its fields, its rule and its case-file action. */
-export const planActionTypes = ["selectTab", "waitFor", "wait", "capture", "setValue", "click", "selectItem", "contextMenu", "answerMessageBox", "saveReload", "hover", "openMenu", "invokeMenu", "pointerClick", "doubleClick"] as const;
+export const planActionTypes = ["selectTab", "waitFor", "wait", "capture", "setValue", "click", "selectItem", "contextMenu", "answerMessageBox", "saveReload", "hover", "openMenu", "invokeMenu", "pointerClick", "doubleClick", "pressKey"] as const;
 /** What the answer schema says about `hover`, which the versioned prompt texts do not list. */
 const hoverDescription = "hover takes control: it rests the mouse pointer on a control that vocabulary.json marks with tooltip (a tree view: on its "
   + "selected node, which must have a note, as the note is the tooltip, so select a node with a note first) until the tooltip shows, and "
@@ -31,6 +31,12 @@ const pressDescription = "pointerClick and doubleClick do press the mouse button
   + "with a MouseDown binding, item: the text of a node, which must exist and must not be selected yet. On a PictureBox with a Click "
   + "binding that opens a window it takes item null. doubleClick takes control and item, the text of a node or row that exists, on a "
   + "TreeView, ListBox or ListView with a DoubleClick binding; it fails unless a window opens or closes.";
+/** What the answer schema says about the presses of keys, which the versioned prompt texts do not list either. */
+const keyDescription = "pressKey does press a key, whatever else is said about what a scenario cannot do. It takes control and item, and item is "
+  + "exactly Delete, Up, Down, Escape or Space. Use it only on a control with the binding the key proves, and put a capture directly before "
+  + "and after it. Delete (KeyDown) and Space (BeforeCheck, AfterCheck of a tree with check boxes) take a TreeView with a selected node, so "
+  + "select a node first, for Delete one below the root nodes. Up and Down take the search TextBox with a KeyDown binding, beside a list or "
+  + "tree with rows; Up also proves its KeyUp. Escape takes a TextBox whose KeyDown closes its window. It fails when the key has no effect.";
 /** The case-file actions a plan may not use, each with its reason. */
 export const planExclusions = { include: "a plan writes its actions out instead of naming a sequence of the case file" } as const satisfies Record<string, string>;
 /** The roles of the message box buttons `answerMessageBox` presses. */
@@ -57,7 +63,7 @@ export const RankOutputSchema = z.strictObject({ rankings: z.array(RankingSchema
 
 /** A case-file action as a plan states it; the plan validator decides which fields each type takes. */
 export const PlanActionSchema = z.strictObject({
-  type: z.enum(answerActionTypes).describe(`${hoverDescription} ${menuDescription} ${pathDescription} ${pressDescription}`),
+  type: z.enum(answerActionTypes).describe(`${hoverDescription} ${menuDescription} ${pathDescription} ${pressDescription} ${keyDescription}`),
   name: z.string().nullable(),
   label: z.string().nullable(),
   milliseconds: z.number().nullable(),
@@ -66,7 +72,10 @@ export const PlanActionSchema = z.strictObject({
   control: z.string().nullable(),
   /** The text `setValue` gives the control. */
   value: z.string().nullable(),
-  /** The list, drop-down, tree or context menu item, without accelerator ampersands; for `openMenu` and `invokeMenu` a path of them. */
+  /**
+   * The list, drop-down, tree or context menu item, without accelerator ampersands; for `openMenu` and `invokeMenu` a path of
+   * them, for `pressKey` the key.
+   */
   item: z.string().nullable(),
   button: z.enum(messageBoxButtons).nullable(),
 });

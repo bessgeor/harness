@@ -64,6 +64,12 @@ internal interface IAppSession : IDisposable
     /// <summary>Double-clicks a node or row of a tree view, list box or list view, after which another window must be active.</summary>
     void DoubleClick(string control, string item);
 
+    /// <summary>
+    /// Gives a control of the active window the keyboard focus and presses one key once: <c>Delete</c> or <c>Space</c> on a
+    /// tree view, <c>Up</c>, <c>Down</c> or <c>Escape</c> on an edit box; fails unless the key has its effect.
+    /// </summary>
+    void PressKey(string control, string key);
+
     Bitmap Capture();
 
     /// <summary>Moves the focus as a capture does, without taking one; the app can open a window when a control loses it.</summary>

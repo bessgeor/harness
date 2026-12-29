@@ -1,6 +1,7 @@
 import { documentName } from "../app-text.js";
 import { CaseActionTypeSchema } from "../../../contracts/generated/typescript/parity-cases.js";
 import { scenarioPattern } from "../cases/case-plan.js";
+import { bindingKeys, pressedKeys, type PressedKey } from "../inventory/key-proofs.js";
 import { isTold, menuPathSeparator, walkPath, type MenuNode } from "../inventory/menu-paths.js";
 import { withoutAccelerators } from "../inventory/reach.js";
 import type { ContextFixture } from "./discovery-context.js";
@@ -88,6 +89,8 @@ const pressEvents: readonly string[] = [
 const raisedEvents: Readonly<Record<keyof typeof actingTypes, readonly string[]>> = {
   pointerClick: pressEvents,
   doubleClick: [...pressEvents, "DoubleClick", "MouseDoubleClick", "NodeMouseDoubleClick", "ItemActivate"],
+  // A key pressed on the focused control; `Space` also checks a tree's node (see `keyEvents`).
+  pressKey: [...focusEvents, "PreviewKeyDown", "KeyDown", "KeyPress", "KeyUp"],
   // A value typed into the focused control and left with Tab.
   setValue: [...focusEvents, "TextChanged", "ValueChanged", "SelectedIndexChanged", "SelectedValueChanged", "KeyDown", "KeyPress", "KeyUp", "Leave", "Validating", "Validated", "LostFocus"],
   click: ["Click", "CheckedChanged", "CheckStateChanged"],
@@ -162,8 +165,24 @@ function takes(action: PlanAction, control: VocabularyControl, item: Pick<Vocabu
   if (type === "setValue" && control.type === "ComboBox" && control.dropDownStyle === "DropDownList") {
     return "is a ComboBox with DropDownStyle DropDownList, which does not take setValue";
   }
-  const raised = item.bindings.filter((binding) => binding.control === control.name && raisedEvents[type].includes(binding.event));
+  const events = type === "pressKey" && action.item === "Space" ? keyEvents : raisedEvents[type];
+  const raised = item.bindings.filter((binding) => binding.control === control.name && events.includes(binding.event));
+  if (type === "pressKey") return keyReason(action.item!, control, raised) ?? raised;
   return type === "pointerClick" || type === "doubleClick" ? pressReason(action, control, raised) ?? raised : raised;
+}
+
+/** What `Space` raises: the events of any key, and those of the check of a tree's node. */
+const keyEvents: readonly string[] = [...raisedEvents.pressKey, "BeforeCheck", "AfterCheck"];
+
+/**
+ * Why a control of a fitting type does not take a `pressKey` of a key, or null: the key is one of the five, a tree view takes
+ * `Delete` and `Space` and a text box the others, and a key is planned only for a binding it proves (see `bindingKeys`).
+ */
+function keyReason(key: string, control: VocabularyControl, raised: readonly VocabularyBinding[]): string | null {
+  if (!(pressedKeys as readonly string[]).includes(key)) return `takes by pressKey only the keys ${pressedKeys.join(", ")}, not '${key}'`;
+  if ((control.type === "TreeView") !== (key === "Delete" || key === "Space")) return `is a ${control.type}, on which pressKey does not press ${key}`;
+  if (raised.some((binding) => bindingKeys(control.type, binding.event, binding.closes).includes(key as PressedKey))) return null;
+  return `has no binding that pressKey with ${key} would prove`;
 }
 
 /**
@@ -269,16 +288,16 @@ function resolvePath(action: PlanAction, where: string, state: PlanState): { cla
 }
 
 /**
- * The rule of `setValue`, `click`, `selectItem`, `contextMenu`, `openMenu`, `invokeMenu`, `pointerClick` and `doubleClick`: a
- * control of the window that takes the action, no unsafe binding raised, and the windows it may leave. The inventory knows
- * what a binding's code can do, not what it does in a case: a binding that opens a form may also not open it, and a click or
- * double click that closes a dialog may instead show a message box and leave the dialog open.
+ * The rule of `setValue`, `click`, `selectItem`, `contextMenu`, `openMenu`, `invokeMenu`, `pointerClick`, `doubleClick` and
+ * `pressKey`: a control of the window that takes the action, no unsafe binding raised, and the windows it may leave. The
+ * inventory knows what a binding's code can do, not what it does in a case: a binding that opens a form may also not open it,
+ * and a click, double click or `Escape` that closes a dialog may instead show a message box and leave the dialog open.
  */
 const acting: Rule = (action, where, state, vocabulary) => {
   const reasons = action.type === "setValue" ? textReasons(where, "value", action.value) : action.type === "click" ? [] : textReasons(where, "item", action.item);
   const path = action.type === "openMenu" || action.type === "invokeMenu";
   const lacksText = (action.type === "setValue" && action.value === null)
-    || ((action.type === "selectItem" || action.type === "doubleClick" || path) && action.item === null);
+    || ((action.type === "selectItem" || action.type === "doubleClick" || action.type === "pressKey" || path) && action.item === null);
   if (action.control === null || lacksText) return same(state, reasons);
   const resolved = path ? resolvePath(action, where, state) : resolveControl(action, where, top(state), vocabulary);
   if ("reasons" in resolved) return { reasons: [...reasons, ...resolved.reasons] };
@@ -292,9 +311,10 @@ const acting: Rule = (action, where, state, vocabulary) => {
   const stays: PlanState = { stack: [...below, { ...top(state), classes: resolved.classes }], messageBox: prompts };
   // A menu that is only shown is closed again with nothing invoked, so the plan stays in its window.
   if (action.type === "openMenu" || (action.type === "contextMenu" && action.item === null)) return { next: [stays] };
-  // A button can close its dialog by its DialogResult alone; a double click closes one only by its code.
+  // A button can close its dialog by its DialogResult alone; a double click and Escape close one only by its code.
   const closes = (action.type === "click" && resolved.controls.some((control) => control.dialogResult !== null && control.dialogResult !== "None"))
-    || ((action.type === "click" || action.type === "doubleClick") && resolved.raised.some((binding) => binding.closes));
+    || ((action.type === "click" || action.type === "doubleClick" || (action.type === "pressKey" && action.item === "Escape"))
+      && resolved.raised.some((binding) => binding.closes));
   const known = new Map(vocabulary.classes.map((item) => [item.name, item]));
   const opened = [...new Set(resolved.raised.flatMap((binding) => binding.opens))].sort().flatMap((name) => known.get(name) ?? []);
   if (closes) {
@@ -391,6 +411,8 @@ export const planActions: Readonly<Record<PlanActionType, PlanActionEntry>> = {
     caseAction: (action) => ({ type: "pointerClick", control: action.control!, ...(action.item === null ? {} : { item: action.item }) }),
   },
   doubleClick: { fields: ["control", "item"], rule: acting, caseAction: (action) => ({ type: "doubleClick", control: action.control!, item: action.item! }) },
+  // A valid plan's item is one of the keys (see `keyReason`).
+  pressKey: { fields: ["control", "item"], rule: acting, caseAction: (action) => ({ type: "pressKey", control: action.control!, item: action.item as PressedKey }) },
 };
 
 /**
@@ -490,7 +512,7 @@ export function selectedTabNames(actions: readonly { readonly type: string; read
 
 /** The actions that act on a control by its name, `hover` with the pointer only. */
 const controlActions: ReadonlySet<string> = new Set([
-  "setValue", "click", "selectItem", "contextMenu", "hover", "openMenu", "invokeMenu", "pointerClick", "doubleClick",
+  "setValue", "click", "selectItem", "contextMenu", "hover", "openMenu", "invokeMenu", "pointerClick", "doubleClick", "pressKey",
 ]);
 
 /** The controls some actions act on (`controlActions`), in order, each once. */

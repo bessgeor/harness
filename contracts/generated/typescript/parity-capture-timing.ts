@@ -14,6 +14,7 @@ export const OperationSchema = z.enum([
     "launch",
     "openMenu",
     "pointerClick",
+    "pressKey",
     "saveReload",
     "selectItem",
     "selectTab",

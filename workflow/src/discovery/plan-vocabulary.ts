@@ -10,8 +10,8 @@ import { sha256FileSync } from "../steps/fingerprint.js";
 import { knownTabTexts, type LanguageString } from "./known-texts.js";
 
 /**
- * The WinForms types each acting action takes, as the capture runner reaches them: through UI Automation, or for
- * `pointerClick` and `doubleClick` with the mouse.
+ * The WinForms types each acting action takes, as the capture runner reaches them: through UI Automation, for
+ * `pointerClick` and `doubleClick` with the mouse, or for `pressKey` with the keyboard.
  */
 export const actingTypes = {
   setValue: ["TextBox", "MaskedTextBox", "RichTextBox", "NumericUpDown", "ComboBox"],
@@ -19,6 +19,7 @@ export const actingTypes = {
   selectItem: ["ComboBox", "ListBox", "ListView", "TreeView"],
   pointerClick: ["TreeView", "PictureBox"],
   doubleClick: ["TreeView", "ListBox", "ListView"],
+  pressKey: ["TreeView", "TextBox"],
 } as const satisfies Record<string, readonly string[]>;
 
 const VocabularyControlSchema = z.strictObject({

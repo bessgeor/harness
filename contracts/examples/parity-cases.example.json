@@ -52,6 +52,7 @@
         { "type": "selectItem", "control": "treGear", "item": "Commlink" },
         { "type": "pointerClick", "control": "treGear", "item": "Backpack" },
         { "type": "doubleClick", "control": "lstKarma", "item": "Run reward" },
+        { "type": "pressKey", "control": "treGear", "item": "Delete" },
         { "type": "click", "control": "cmdCancel" },
         { "type": "pointerClick", "control": "imgNotes" },
         { "type": "click", "control": "cmdCancel" },

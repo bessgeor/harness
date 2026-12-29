@@ -111,6 +111,15 @@ public sealed class ActionExpander
             case CaseActionType.DoubleClick:
                 AllowPointer(action, location, item: true);
                 return new DoubleClickAction(action.Control!, action.Item!);
+            case CaseActionType.PressKey:
+                AllowPointer(action, location, item: true);
+                if (!PressKeyAction.Names.Contains(action.Item!, StringComparer.Ordinal))
+                {
+                    throw new InvalidDataException(
+                        $"{location}: 'pressKey' presses only {string.Join(", ", PressKeyAction.Names)}, not '{action.Item}'.");
+                }
+
+                return new PressKeyAction(action.Control!, action.Item!);
             default:
                 throw new InvalidDataException($"{location}: action type {action.Type} cannot be mapped.");
         }
@@ -136,8 +145,8 @@ public sealed class ActionExpander
     }
 
     /// <summary>
-    /// Requires a control, and an item where the action takes one. Neither may be blank, and the control may not hold '=',
-    /// which parts it from the item where an action is named; an item may hold one.
+    /// The rule of a press of the mouse or of a key: requires a control, and an item where the action takes one. Neither may
+    /// be blank, and the control may not hold '=', which parts it from the item where an action is named; an item may hold one.
     /// </summary>
     private static void AllowPointer(CaseAction action, string location, bool item)
     {
@@ -218,6 +227,7 @@ public sealed class ActionExpander
         CaseActionType.Hover => "hover",
         CaseActionType.PointerClick => "pointerClick",
         CaseActionType.DoubleClick => "doubleClick",
+        CaseActionType.PressKey => "pressKey",
         _ => type.ToString(),
     };
 }
