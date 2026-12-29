@@ -9,6 +9,10 @@ import type { JobCall } from "./diagnosis-harness.js";
 import { allProven, changed, type GoalReplies } from "./goal-fixtures.js";
 import { guardsFor, intentReplies, leaves, looksForGuards } from "./gsd-path-intent-replies.js";
 import { planFiles } from "./gsd-path-project.js";
+import { standInForGitHub } from "./stand-in-github.js";
+
+const github = process.env["SCRATCH_GITHUB"];
+if (github !== undefined) standInForGitHub(github);
 
 const quiet = [
   "/** One line with how many words a text has. */",

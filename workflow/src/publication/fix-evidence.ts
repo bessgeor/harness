@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { adapter, hasOriginal } from "../adapter.js";
 import { readDocument } from "../steps/read-document.js";
 import { SetupError } from "../host/setup-error.js";
 import { progressLines, readGoalEvidence, type GoalEvidence } from "./goal-evidence.js";
@@ -134,9 +135,24 @@ function list(items: readonly string[]): string[] {
   return [...items.slice(0, listed).map((item) => `- \`${item.replaceAll("`", "'")}\``), ...(items.length > listed ? [`- and ${items.length - listed} more`] : [])];
 }
 
+/** What checked a change before its pull request: the comparison with the original, or in a project without one its own commands. */
+function verificationLines(evidence: FixEvidence): string[] {
+  if (!hasOriginal(adapter)) return ["The goal's measure and the project's own commands ran on the changed source, and a reviewer approved it. This project has no original app to compare with."];
+  const { compared, cleared, leftovers } = evidence;
+  const what = evidence.goal === undefined ? "fix" : "change";
+  return [
+    `The loop compared the released app with the ${evidence.goal === undefined ? "fixed" : "changed"} one in ${evidence.cases} cases, ${compared} captures: ${compared - cleared - leftovers.length} matched at once, `
+      + `${cleared} matched when the case was captured again, ${leftovers.length} still differ.`,
+    ...(leftovers.length === 0 ? [] : [
+      "", `These differed before the ${what} too. \`improved\` means that the size is right now, \`pre-existing\` that nothing changed:`, "",
+      ...list(leftovers.map((item) => `${item.case}/${item.capture}: ${item.attribution}`)),
+    ]),
+    ...(evidence.targets.length === 0 ? [] : ["", "The fix was made for these captures:", "", ...list(evidence.targets)]),
+  ];
+}
+
 /** The description of a fix's pull request; its first line names the fix. */
 export function describeFix(fix: string, evidence: FixEvidence): string {
-  const { compared, cleared, leftovers } = evidence;
   const what = evidence.goal === undefined ? "fix" : "change";
   return [
     `<!-- parity-loop-fix: ${fix} -->`,
@@ -146,14 +162,7 @@ export function describeFix(fix: string, evidence: FixEvidence): string {
     "", "## Change", "", quoted(evidence.summary),
     "", "## Who did what", "", "| Step | Model |", "|---|---|", ...evidence.models.map(({ step, model }) => `| ${step} | ${model ?? "not recorded"} |`),
     ...(evidence.goal === undefined ? [] : ["", "## Progress", "", ...progressLines(evidence.goal)]),
-    "", "## Verification", "",
-    `The loop compared the released app with the ${evidence.goal === undefined ? "fixed" : "changed"} one in ${evidence.cases} cases, ${compared} captures: ${compared - cleared - leftovers.length} matched at once, `
-      + `${cleared} matched when the case was captured again, ${leftovers.length} still differ.`,
-    ...(leftovers.length === 0 ? [] : [
-      "", `These differed before the ${what} too. \`improved\` means that the size is right now, \`pre-existing\` that nothing changed:`, "",
-      ...list(leftovers.map((item) => `${item.case}/${item.capture}: ${item.attribution}`)),
-    ]),
-    ...(evidence.targets.length === 0 ? [] : ["", "The fix was made for these captures:", "", ...list(evidence.targets)]),
+    "", "## Verification", "", ...verificationLines(evidence),
     "", `Fix \`${fix}\`.`, "",
   ].join("\n");
 }

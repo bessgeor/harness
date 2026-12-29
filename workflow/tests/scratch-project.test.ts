@@ -1,17 +1,18 @@
 import { deepEqual, doesNotMatch, equal, match, ok } from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { test } from "node:test";
 import { harnessRoot } from "../src/harness-root.js";
 import { projectVariable } from "../src/project-root.js";
 import { scratch } from "./diagnosis-fixtures.js";
+import { standInState } from "./stand-in-github.js";
 
 const tests = join(harnessRoot, "workflow", "tests");
 
 /**
- * A copy of the scratch project as a repository of its own, and how the workflow runs in it. With
- * `isEngine` its goal goes through GSD Path, which needs an origin.
+ * A copy of the scratch project as a repository of its own, and how the workflow runs in it, with a
+ * bare origin and what stands in for its GitHub. With `isEngine` its goal goes through GSD Path.
  */
 function scratchProject(isEngine = false) {
   const root = scratch("scratch-project-");
@@ -30,12 +31,10 @@ function scratchProject(isEngine = false) {
   git("config", "core.autocrlf", "false");
   git("add", "-A");
   git("commit", "-q", "-m", "The tool as it is");
-  if (isEngine) {
-    const origin = join(root, "origin.git");
-    execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin]);
-    git("remote", "add", "origin", origin);
-    git("push", "-q", "origin", "main");
-  }
+  const origin = join(root, "origin.git");
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin]);
+  git("remote", "add", "origin", origin);
+  git("push", "-q", "origin", "main");
   const profile = join(root, "profile.json");
   const claude = { provider: "claude" };
   writeFileSync(
@@ -49,6 +48,7 @@ function scratchProject(isEngine = false) {
     LOCALAPPDATA: join(root, "local"),
     PARITY_WORKFLOW_PROFILE: profile,
     SCRATCH_JOBS: jobs,
+    SCRATCH_GITHUB: origin,
     ...(isEngine ? { SCRATCH_ENGINE: "1" } : {}),
   };
   // Set in a test's own process, it would make the project's tests report to it.
@@ -72,7 +72,7 @@ function scratchProject(isEngine = false) {
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line) as { readonly kind: string; readonly prompt: string });
-  return { root, project, git, run, person, asked };
+  return { root, project, origin, git, run, person, asked };
 }
 
 /** The thread that ran last, and what became of its goal. */
@@ -81,6 +81,21 @@ function newestThread(project: string) {
   const thread = join(threads, readdirSync(threads).sort().at(-1)!);
   const outcome = readFileSync(join(thread, "outcome.json"), "utf8");
   return { thread, goal: (JSON.parse(outcome) as { readonly goal: Record<string, unknown> }).goal };
+}
+
+/** A commit that adds a file to a branch without touching the checkout. */
+function committedOn(git: (...args: string[]) => string, branch: string, path: string, text: string) {
+  const file = join(scratch("scratch-file-"), "file");
+  writeFileSync(file, text);
+  const blob = git("hash-object", "-w", file);
+  const index = join(scratch("scratch-index-"), "index");
+  const env = { ...process.env, GIT_INDEX_FILE: index };
+  const top = git("rev-parse", "--show-toplevel");
+  const indexed = (...args: string[]) =>
+    execFileSync("git", ["-C", top, ...args], { encoding: "utf8", env }).trim();
+  indexed("read-tree", branch);
+  indexed("update-index", "--add", "--cacheinfo", `100644,${blob},${path}`);
+  return git("commit-tree", indexed("write-tree"), "-p", branch, "-m", "Refuse every change");
 }
 
 /** No agent hears of another project, of an original or of its screens. */
@@ -138,6 +153,48 @@ test("a loop works in such a project until its goal is met", () => {
   match(loop.stdout, /converged after 1 threads: exit 0/);
   match(git("show", "HEAD:src/main.mjs"), /console\.log\(tally/);
   equal(asked().filter(({ kind }) => kind === "goal-plan").length, 1);
+});
+
+test("a loop publishes the goal it met in the project's own repository", () => {
+  const { project, origin, git, run } = scratchProject();
+  const before = git("rev-parse", "HEAD");
+  const loop = run("loop", "--goals", "--no-dashboard", "--pull-requests", "--max-runs", "3");
+  equal(loop.status, 0, loop.stdout + loop.stderr);
+
+  const { pulls, gates, calls } = standInState(origin);
+  const thread = basename(newestThread(project).thread);
+  deepEqual(
+    pulls.map(({ branch, base, state }) => [branch, base, state]),
+    [
+      [`loop-fix/${thread}/goal-1`, "main", "MERGED"],
+      [`loop-goal/quiet-library/${thread}`, "main", "MERGED"],
+    ],
+    loop.stdout,
+  );
+  // The project's own tests ran on both heads before either was merged.
+  deepEqual(pulls.map(({ headCommit }) => gates[headCommit!]), ["success", "success"]);
+  equal(calls.filter((call) => call === "pr merge").length, 2);
+  for (const { title, body } of pulls)
+    doesNotMatch(title + body, /Chummer|C#|released|compiled|captures|original app with|saves|undefined/i);
+
+  const onOrigin = (...args: string[]) => git("-C", origin, ...args);
+  equal(onOrigin("rev-parse", "main~2"), before);
+  const files = onOrigin("diff", "--name-only", before, "main").split("\n");
+  deepEqual(files, ["src/main.mjs", "src/tally.mjs", "test/tally.test.mjs", "workflow/goals/met/quiet-library.json"]);
+  match(onOrigin("log", "-1", "--format=%B", pulls[0]!.headCommit!), /Change-Origin: evolution/);
+  equal(git("status", "--porcelain"), "");
+});
+
+test("a change that the project's own checks refuse stays unmerged, and its goal unrecorded", () => {
+  const { origin, git, run } = scratchProject();
+  // Only on the default branch: what the loop has here passes.
+  const refusing = 'import { test } from "node:test";\ntest("no", () => { throw new Error("no"); });\n';
+  const commit = committedOn(git, "main", "test/refuses.test.mjs", refusing);
+  git("push", "-q", "origin", `${commit}:refs/heads/main`);
+  const loop = run("loop", "--goals", "--no-dashboard", "--pull-requests", "--max-runs", "1");
+  match(loop.stdout, /goal-1: NOT merged, .*; CI's gate failed/);
+  deepEqual(standInState(origin).pulls.map(({ state }) => state), ["OPEN"]);
+  equal(git("-C", origin, "rev-parse", "main"), commit);
 });
 
 test("GSD Path takes the same goal from its text to the merged change, with one look of a person", () => {
