@@ -1,6 +1,6 @@
 // Puts answers in the place of the Claude CLI's models, for a program that works on the scratch
 // project. It writes what each job was asked to the file that SCRATCH_JOBS names.
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { AgentJob, AgentResult } from "../src/agents/agent-job.js";
 import { ClaudeAdapter } from "../src/agents/claude-adapter.js";
@@ -12,7 +12,8 @@ import { planFiles } from "./gsd-path-project.js";
 import { standInForGitHub } from "./stand-in-github.js";
 
 const github = process.env["SCRATCH_GITHUB"];
-if (github !== undefined) standInForGitHub(github);
+if (github !== undefined)
+  standInForGitHub({ folder: github, isPersonMerging: process.env["SCRATCH_PERSON"] === "merges" });
 
 const quiet = [
   "/** One line with how many words a text has. */",
@@ -44,6 +45,23 @@ const changes: readonly Readonly<Record<string, string>>[] = [
   { "src/main.mjs": main },
 ];
 
+/** The block reads what lies in a folder below `src/`, too, on which it breaks as it is. */
+const block = "workflow/blocks/printing-lines.mjs";
+const listed = "readdirSync(join(folders.work, folder))";
+const listedFiles = [
+  "readdirSync(join(folders.work, folder), { recursive: true, withFileTypes: true })",
+  '  .filter((entry) => entry.isFile() && entry.name.endsWith(".mjs"))',
+  "  .map((entry) => entry.name)",
+].join("\n");
+const blockPlan = {
+  outcome: "repair",
+  cause: "The block reads every entry of src/ as a file, also a folder.",
+  reason: "What it printed names a folder.",
+  title: "Measure only the files of the source",
+  instructions: ["List the files of the folder alone."],
+  effect: "neutral",
+};
+
 const approved = { verdict: "approve", summary: "It holds.", findings: [] };
 const answers: Readonly<Record<string, (job: AgentJob<unknown>, nth: number) => unknown>> = {
   "goal-plan": () => ({
@@ -68,6 +86,13 @@ const answers: Readonly<Record<string, (job: AgentJob<unknown>, nth: number) => 
     return { outcome: "changed", reason: "Done.", summary: "Only main.mjs prints." };
   },
   "goal-review": () => approved,
+  "self-plan": () => blockPlan,
+  "self-dev": ({ workspace }) => {
+    const path = join(workspace.folder, block);
+    writeFileSync(path, readFileSync(path, "utf8").replace(listed, listedFiles));
+    return { outcome: "changed", reason: "As planned.", summary: "The block lists files only." };
+  },
+  "self-review": () => approved,
   "goal-audit": ({ prompt }) =>
     allProven(prompt, [{ project: "all", name: "a text without words has none" }]),
 };

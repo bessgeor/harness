@@ -105,3 +105,24 @@ export function updateCheckout(git: BranchGit, folder: string, commit: string, d
     rmSync(backup, { recursive: true, force: true });
   }
 }
+
+/**
+ * Commits these files to the checkout's branch as `commit` of the default branch has them, and nothing else of it. Other
+ * edits and staged changes stay; an edit of one of the files is a setup error.
+ */
+export function takeFiles(git: BranchGit, folder: string, commit: string, files: readonly string[], message: string): void {
+  const own = ownGit(git, folder);
+  const only = ["--", ...files.map((path) => `:(literal)${path}`)];
+  if (isMerging(own)) throw new SetupError("a merge is unfinished in the project's folder; finish it");
+  const edited = names(own(["diff", "--name-only", "HEAD", ...only]));
+  if (edited.length > 0) throw new SetupError(`${edited.join(", ")} was edited in the project's folder; commit the edit or take it back`);
+  own(["checkout", "--quiet", commit, ...only]);
+  if (names(own(["diff", "--cached", "--name-only", ...only])).length > 0) own(["commit", "--quiet", "--no-verify", "--no-gpg-sign", "-m", message, ...only]);
+}
+
+/** Whether these files differ from `commit` here, and whether they were changed here since the default branch was last taken in. */
+export function filesAgainst(git: BranchGit, folder: string, commit: string, files: readonly string[]): { readonly differ: boolean; readonly changedHere: boolean } {
+  const own = ownGit(git, folder);
+  const since = (from: string) => names(own(["diff", "--name-only", from, "--", ...files.map((path) => `:(literal)${path}`)])).length > 0;
+  return { differ: since(commit), changedHere: since(own(["merge-base", "HEAD", commit]).trim()) };
+}

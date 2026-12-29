@@ -1,4 +1,4 @@
-import { deepEqual, equal, ok, rejects } from "node:assert/strict";
+import { deepEqual, equal, match, ok, rejects } from "node:assert/strict";
 import {
   existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync,
 } from "node:fs";
@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import type { ProgramBlock } from "../src/blocks/block-lists.js";
+import { brokenRunIn, brokenRuns } from "../src/blocks/broken-run.js";
 import { runBlock, type BlockWork, type RunBlockOptions } from "../src/blocks/run-block.js";
 import { SetupError } from "../src/host/setup-error.js";
 import { blockHead } from "./block-fixtures.js";
@@ -83,6 +84,19 @@ test("a block that breaks has judged nothing, whatever it wrote", async () => {
   ])
     await rejects(run(`say(${wrong});`).answer, refused(/does not match its schema/), wrong);
   await rejects(run('say({ proof: ["gone.txt"] });').answer, refused(/names the proof gone\.txt/));
+});
+
+test("what a project's own block broke on is kept, and its message leads there", async () => {
+  const { answer } = run('console.log("reads"); throw new Error("no disk");');
+  const error = await answer.then(() => null, (given: Error) => given);
+  const broken = brokenRunIn(error!.message.split("\n"))!;
+  equal(broken.folder.startsWith(brokenRuns(task.folders.project)), true);
+  deepEqual([broken.block, broken.commit, broken.request.task], ["check", null, task.task]);
+  match(readFileSync(join(broken.folder, "output.log"), "utf8"), /^reads[^]*no disk/);
+
+  const pack = run('throw new Error("no disk");', { home: "pack" });
+  const said = await pack.answer.then(() => "", (given: Error) => given.message);
+  equal(brokenRunIn(said.split("\n")), null);
 });
 
 test("a block that takes too long or is stopped is a setup error", async () => {

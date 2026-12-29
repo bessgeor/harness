@@ -72,7 +72,7 @@ A repair, a proposal and an ability of the loop SHALL NOT change the code that n
 - **THEN** the change is outside its scope and is put back
 
 ### Requirement: Each change goes to the repository of its side
-The loop SHALL publish its fixes, goal steps, tunings and discovered cases to the project's repository. It SHALL make its repairs, proposals and abilities from the default branch of the harness's repository, publish them there, and take the harness's newer program into the harness's checkout only. The records of that work SHALL stay with the output of the runs in the project's folder. A recorded pull request that the harness's repository does not have SHALL be asked for by its address, so that a proposal opened where the harness was before keeps its end.
+The loop SHALL publish its fixes, goal steps, tunings, discovered cases and the repairs of the project's own blocks to the project's repository. It SHALL make its repairs of the program, proposals and abilities from the default branch of the harness's repository, publish them there, and take the harness's newer program into the harness's checkout only. The records of that work SHALL stay with the output of the runs in the project's folder. A recorded pull request that the harness's repository does not have SHALL be asked for by its address, so that a proposal opened where the harness was before keeps its end.
 
 #### Scenario: Two repositories
 - **WHEN** a loop works on a project in another folder, a discovery admits a case and a failure of the program is repaired

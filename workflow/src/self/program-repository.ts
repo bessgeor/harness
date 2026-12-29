@@ -50,6 +50,15 @@ export function programRepository(
   };
 }
 
+/** The repository of the project, where the repairs of its own blocks go. */
+export function projectRepository(
+  folder: string,
+  gh: Gh = processGh(folder),
+): Pick<ProgramRepository, "git" | "worktrees" | "host"> {
+  const git = processBranchGit(folder);
+  return { git, worktrees: new Worktrees(git, folder), host: gitHubHost(git, gh) };
+}
+
 /** Puts back what an update of the program that was killed left aside. */
 export function restoreProgram(folder: string, backup: string): void {
   restoreSetAside(processBranchGit(folder), folder, backup);

@@ -7,7 +7,7 @@ import { projectBlockFiles } from "../src/blocks/block-lists.js";
 import { blockFactsReader } from "../src/discovery/fixture-facts.js";
 import { harnessRoot } from "../src/harness-root.js";
 import { SetupError } from "../src/host/setup-error.js";
-import { isOwnProject, projectRoot } from "../src/project-root.js";
+import { projectRoot } from "../src/project-root.js";
 import { repairableFiles } from "../src/self/self-scope.js";
 
 const fixturesFolder = join(projectRoot, "parity", "fixtures", "characters");
@@ -142,8 +142,8 @@ test("a copy is read with the settings file beside its original", async () => {
   deepStrictEqual(facts, { ...madeFacts, rulesOn: ["morekarma"] });
 });
 
-test("the loop may repair the reader, since it judges nothing, while it lies in its repository", () => {
+test("the reader judges nothing, so the loop may repair it in the project's repository only", () => {
   const reader = "workflow/blocks/character-facts.mjs";
   deepStrictEqual(projectBlockFiles(harnessRoot, projectRoot), { judging: [], others: [reader] });
-  strictEqual(repairableFiles.includes(reader), isOwnProject(projectRoot));
+  strictEqual(repairableFiles.includes(reader), false);
 });
