@@ -18,6 +18,7 @@ import type { GoalPlan } from "./goal-schemas.js";
 import type { GoalStep } from "./goal-state.js";
 import { guardPrompt, guardPromptVersion, type GuardBrief } from "./guard-prompts.js";
 import type { ModelAssessment } from "./model-assessment.js";
+import type { Tried } from "./trials.js";
 import {
   intentPrompt,
   intentPromptVersion,
@@ -66,6 +67,8 @@ export type StepQuestion =
       readonly longFiles: readonly string[];
       /** What a person approved of a goal of the engine. */
       readonly approved?: Omit<ApprovedGoal, "intent" | "decisions">;
+      /** The trials that the tasks of its steps passed; absent when there were none. */
+      readonly tried?: readonly Tried[];
     };
 
 /** What the jobs are asked that carry out GSD Path's phases before the build. */
@@ -102,7 +105,14 @@ export function goalPrompt(asked: GoalQuestion, context: GoalContext, paths: Goa
       return goalReviewPrompt({ ...brief, diff: context["change.diff"]! }, paths);
     }
     case "goal-audit":
-      return auditPrompt(asked.goal, asked.assessment, asked.longFiles, paths, asked.approved);
+      return auditPrompt(
+        asked.goal,
+        asked.assessment,
+        asked.longFiles,
+        paths,
+        asked.approved,
+        asked.tried,
+      );
     case "slice-plan":
       return slicePlanPrompt(asked.brief, asked.skill, asked.findings, paths);
     case "slice-challenge":

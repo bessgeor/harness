@@ -3,6 +3,7 @@ import { z } from "zod";
 import { goalStages } from "../evals/eval-record.js";
 import { readsOldWords } from "./goal-left.js";
 import { PlannedTestSchema, type PlannedTest } from "./goal-schemas.js";
+import { TriedSchema, type Tried } from "./trials.js";
 
 /** The model of each kind of job of a step, the last one's; null when the step had none. */
 export const StepModelsSchema = z.strictObject({
@@ -26,6 +27,8 @@ export const GoalHistoryEntrySchema = readsOldWords(z.strictObject({
   preparatory: z.boolean(),
   /** The tests its plan named; absent in an entry stored before plans named any. */
   tests: z.array(PlannedTestSchema).optional(),
+  /** The trials that its tasks passed; absent when there were none. */
+  tried: z.array(TriedSchema).optional(),
   outcome: z.enum(["promoted", "rejected"]),
   stage: z.enum(goalStages).nullable(),
   reason: z.string().nullable(),
@@ -102,6 +105,12 @@ export function plannedTests(
     .flatMap((entry) => entry.tests ?? []);
   return [...new Map(tests.map((test) => [`${test.project} ${test.name}`, test])).values()];
 }
+
+/** The trials that the accepted steps passed. */
+export const passedTrials = (
+  history: readonly Pick<GoalHistoryEntry, "outcome" | "tried">[],
+): Tried[] =>
+  history.filter(({ outcome }) => outcome === "promoted").flatMap(({ tried = [] }) => tried);
 
 /** The goals that steps were taken toward. */
 export async function goalNames(store: BaseStore): Promise<string[]> {

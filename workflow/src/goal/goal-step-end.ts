@@ -119,6 +119,7 @@ export class GoalStepEnd extends GoalStepBase {
       title: step.plan?.title ?? null,
       preparatory: step.plan?.preparatory ?? false,
       ...(step.plan == null ? {} : { tests: wholePlan(step.plan).tests }),
+      ...(step.tried === undefined || step.tried.length === 0 ? {} : { tried: [...step.tried] }),
       outcome,
       stage,
       reason,

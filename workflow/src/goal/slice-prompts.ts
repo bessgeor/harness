@@ -15,10 +15,11 @@ import {
   type GoalJobPaths,
 } from "./goal-prompts.js";
 import { maximumPlannedTests, maximumTitleLength } from "./goal-schemas.js";
+import { maximumTrials } from "./trials.js";
 import { remaining, type ModelAssessment } from "./model-assessment.js";
 
 /** Bumped when a prompt of this file changes, so records of different prompts are told apart. */
-export const slicePromptVersion = "slice-v4";
+export const slicePromptVersion = "slice-v5";
 
 /** The most tasks that are planned at once; what comes after them is planned from the new code. */
 export const maximumSliceTasks = 10;
@@ -96,7 +97,7 @@ export function slicePlanPrompt(
         "only makes later ones possible, such as tests that pin down today's behaviour or a new " +
         "structure that is not used yet. At least one task of the slice lowers it.",
     `- The title of a task has at most ${maximumTitleLength} characters.`,
-    "- The front matter of each task file has three more fields:",
+    "- The front matter of each task file has four more fields:",
     "  preparatory: true or false.",
     `  tests: a list of one to ${maximumPlannedTests} entries ` +
       (isCompared(goal)
@@ -112,6 +113,16 @@ export function slicePlanPrompt(
           `    ${brief.cases.join(", ")}`,
         ]
       : ["  cases: [], since nothing is captured here."]),
+    `  trials: a list of up to ${maximumTrials} sentences in double quotes, one on each line, for ` +
+      "what a check has to notice: what is broken on purpose, and whether the app's build or which " +
+      "test project then fails, and with what. After the task's tests passed, the harness makes " +
+      "each break on a copy, and sends the task back while one goes unnoticed. A trial costs a " +
+      "build. Name those that the decisions ask for and those without which a check could be " +
+      "empty; else the list is [].",
+    "- A developer reads and writes source files and does nothing else. They cannot build, run or " +
+      "try anything, and .project is not theirs to change. So no task asks them for a run, for a " +
+      "result or for a line in its Log: what has to be run is a test, and what has to fail is a " +
+      "trial. When a decision asks for a proof by hand, it becomes trials.",
     ...keptTestLines(brief.keptTests),
     `- The harness checks the tasks itself: ${
       isCompared(goal)
@@ -167,6 +178,9 @@ export function sliceChallengePrompt(
     "- Do later tasks have to undo it?",
     "- Do the acceptance criteria and the tests show that each task is done, or could a change " +
       "pass them without doing it?",
+    "- Does a task need its developer to build, run or try something? They cannot: the harness runs " +
+      "the tests, and makes the breaks under trials on copies. Does a check that the decisions want " +
+      "to see fail have such a trial, and can it be made with a few edits of files?",
     "The command under Verify is the harness's own: it stands for the build, the measure, the " +
       "tests that the task names and all others. It is not part of the plan.",
     'Answer "approve" when the developers may start, or "revise" with findings, each a concrete ' +

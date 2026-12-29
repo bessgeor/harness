@@ -33,6 +33,7 @@ import type { GoalInput } from "./goal-service.js";
 import type { GoalState, GoalStep } from "./goal-state.js";
 import { taskFile } from "./goal-task.js";
 import { restoreLineEndings } from "./line-endings.js";
+import { breakErrors } from "./trials.js";
 import { goalRules, GoalStepBase, type StepWork } from "./goal-step-base.js";
 
 /** A plan is made at most this many times before its step is given up. */
@@ -259,7 +260,12 @@ export class GoalStepJobs extends GoalStepBase {
         context: this.modelContext(input.goal),
         readable: step.feedback?.folders ?? [],
         schema: isPartial ? TaskChangeSchema : GoalChangeSchema,
-        validate: (change) => validateTaskChange(change, input.goal.goal),
+        validate: (change) => [
+          ...validateTaskChange(change, input.goal.goal),
+          ...(isPartial && change.outcome === "changed"
+            ? breakErrors(change.trials ?? [], step.plan!, input.goal.goal)
+            : []),
+        ],
         collect: (folder, output) => {
           restoreLineEndings(folder, worktrees.stagedNames(folder, from), blobText);
           const text =
@@ -288,10 +294,13 @@ export class GoalStepJobs extends GoalStepBase {
       devRecord: asked.work.step.records.at(-1)!,
     };
     if (asked.kind === "failed") return { kind: "failed", work, reason: asked.reason };
-    const { outcome, reason, summary, askedTests = [], wrongLine = null } = asked.output;
+    const { outcome, reason, summary, askedTests = [], wrongLine = null, trials = [] } = asked.output;
     const made = outcome === "changed";
-    const answer = { made, moved: tip !== from, changed: tip !== step.start, reason, summary };
-    const more = { ...(isPartial ? { askedTests } : {}), ...(wrongLine === null ? {} : { wrongLine }) };
+    // Another break for a trial has to be checked, also when the change stays as it was.
+    const isOther = isPartial && JSON.stringify(trials) !== JSON.stringify(step.trials ?? []);
+    const moved = tip !== from || isOther;
+    const answer = { made, moved, changed: tip !== step.start, reason, summary };
+    const more = { ...(isPartial ? { askedTests, trials } : {}), ...(wrongLine === null ? {} : { wrongLine }) };
     return { kind: "answered", work: { ...work, ...more }, answer };
   }
 

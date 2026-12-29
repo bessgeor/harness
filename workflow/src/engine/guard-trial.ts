@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { adapter } from "../adapter.js";
 import { freshFolder } from "../blocks/run-block.js";
@@ -8,6 +8,7 @@ import { buildErrors } from "../goal/goal-host.js";
 import type { GoalDependencies, GoalInput } from "../goal/goal-service.js";
 import { testFilter } from "../goal/goal-task.js";
 import { runGoalTests } from "../goal/goal-tests.js";
+import { editProblem } from "../goal/trials.js";
 import type { Harm } from "../goal/guard-prompts.js";
 import { countNow } from "../goal/guard-runs.js";
 import { countGuards, guardTests, isWorse, type Guard } from "../goal/guards.js";
@@ -24,7 +25,7 @@ export type Tried = { readonly guard: Guard; readonly harm: Harm };
 /** Makes the edits in a checkout; returns why one of them cannot be made. */
 export function harmProblem(goal: SourceGoal, source: string, { edits }: Harm): string | null {
   const tests = goal.acceptance.tests.map(({ project }) => dirname(project));
-  for (const { file, old, new: text } of edits) {
+  for (const { file } of edits) {
     if (unsafePath(file) || !inAreas(goal.areas, file))
       return `${file} is in no folder of the goal`;
     if (isCompared(goal)) {
@@ -34,18 +35,8 @@ export function harmProblem(goal: SourceGoal, source: string, { edits }: Harm): 
       // There a test project is the name of a command, which says nothing about files.
       return `${file} is in no source folder of the app: ${adapter.compiledFolders.join(", ")}`;
     }
-    const path = join(source, file);
-    if (!existsSync(path)) return `there is no ${file}`;
-    const before = readFileSync(path, "utf8");
-    // A model writes the line ends of its own answer.
-    const ends = before.includes("\r\n") ? "\r\n" : "\n";
-    const as = (part: string) => part.replaceAll("\r\n", "\n").replaceAll("\n", ends);
-    const parts = before.split(as(old));
-    if (parts.length !== 2)
-      return `the text to replace is ${parts.length - 1} times in ${file}, not once`;
-    writeFileSync(path, parts.join(as(text)));
   }
-  return null;
+  return editProblem(source, edits);
 }
 
 /** Why the guard does not notice the harm; null when it does. */

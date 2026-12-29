@@ -30,8 +30,11 @@ export const ProofAuditSchema = ReviewOutputSchema.extend({
       holds: z.boolean(),
       /** The check that shows it and where it lies, or what is missing. */
       shown: z.string(),
-      /** What runs that check: the goal's measure, the comparison with the original, or tests. */
-      by: z.enum(["measure", "comparison", "tests"]),
+      /**
+       * What runs that check: the goal's measure, the comparison with the original, the trials
+       * that its tasks passed, or tests.
+       */
+      by: z.enum(["measure", "comparison", "trials", "tests"]),
       /** The tests that show it; the harness runs them. */
       tests: z.array(PlannedTestSchema),
     }),
@@ -44,6 +47,7 @@ export function validateProofAudit(
   audit: ProofAudit,
   goal: SourceGoal,
   { criteria }: ApprovedGoal,
+  trials = 0,
 ): string[] {
   const errors = validateReview(audit);
   const names = Array.from({ length: criteria }, (_, index) => sentenceId(index));
@@ -57,6 +61,7 @@ export function validateProofAudit(
     if (shown.trim().length === 0) errors.push(`${criterion}: shown is empty`);
     if (holds && by === "tests" && tests.length === 0)
       errors.push(`${criterion}: no test is named`);
+    if (holds && by === "trials" && trials === 0) errors.push(`${criterion}: there was no trial`);
     if (holds && by === "comparison" && !isCompared(goal))
       errors.push(`${criterion}: nothing is compared here`);
     errors.push(...nameErrors(criterion, tests, goal));

@@ -5,9 +5,10 @@ import type { SourceGoal } from "../goal/goal-file.js";
 import { taskErrors } from "../goal/goal-schemas.js";
 import { sentenceId } from "../goal/goal-task.js";
 import { maximumSliceTasks } from "../goal/slice-prompts.js";
+import { maximumTrials } from "../goal/trials.js";
 import { readDocument } from "../steps/read-document.js";
 import { writeDocument } from "../steps/write-document.js";
-import { readTask, readTasks, reviewDepth, successCriteria } from "./engine-files.js";
+import { readTask, type EngineTask, readTasks, reviewDepth, successCriteria } from "./engine-files.js";
 import { readRecords, writeRecord, type EngineRecords } from "./engine-records.js";
 import { engineRecords, taskCheck, wholeCheck } from "./proofs.js";
 
@@ -59,6 +60,26 @@ export function keptOnce(file: string, project: string): EngineRecords {
   return readDocument(file, z.record(z.string(), z.string()));
 }
 
+/** What only the engine's own developers have: a log to write into, and the engine's records. */
+const forbidden =
+  /\bLog (?:says|holds|states|names|shows)\b|\b(?:in|into|to) (?:the |its )?Log\b(?!\.\w)|\.project\//;
+
+/** What is wrong with the trials of a task, and with what it asks of a developer who runs nothing. */
+function doableErrors({ plan, interface: contract }: EngineTask): string[] {
+  const { trials = [], acceptance, instructions } = plan;
+  const asked = [...instructions, ...acceptance, ...contract].filter((text) => forbidden.test(text));
+  return [
+    ...asked.map(
+      (text) =>
+        `it asks for a run or a note that its developer cannot make: "${text.slice(0, 300)}" ` +
+        "Say what the code has to be, and name what has to fail under trials",
+    ),
+    ...(trials.length > maximumTrials
+      ? [`it has ${trials.length} trials, more than ${maximumTrials}`]
+      : []),
+  ];
+}
+
 /**
  * What the harness demands of a slice besides GSD Path's own check, for tasks it can read. With no
  * use `left` there is none to lower, and the slice is about what the goal's audit found.
@@ -71,8 +92,10 @@ export function sliceErrors(
 ): string[] {
   const tasks = readTasks(project);
   const criteria = successCriteria(project).map((_, index) => sentenceId(index));
-  const errors = tasks.flatMap(({ id, plan }) =>
-    taskErrors(plan, goal, cases, criteria).map((error) => `${id}: ${error}`),
+  const errors = tasks.flatMap((task) =>
+    [...taskErrors(task.plan, goal, cases, criteria), ...doableErrors(task)].map(
+      (error) => `${task.id}: ${error}`,
+    ),
   );
   if (tasks.length > maximumSliceTasks)
     errors.push(`the slice has ${tasks.length} tasks, more than ${maximumSliceTasks}`);

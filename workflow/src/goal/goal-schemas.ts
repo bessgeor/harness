@@ -35,7 +35,10 @@ export const GoalPlanSchema = z.strictObject({
   /** The tasks expected after this one, as an outlook. */
   roadmap: z.array(z.string()),
 });
-export type GoalPlan = z.infer<typeof GoalPlanSchema>;
+export type GoalPlan = z.infer<typeof GoalPlanSchema> & {
+  /** What has to be noticed when it is broken on purpose; only a task of the engine has any. */
+  readonly trials?: readonly string[];
+};
 
 /** The developer's answer after changing the files of its working folder. */
 export const GoalChangeSchema = z.strictObject({
@@ -64,15 +67,32 @@ export type WrongLine = z.infer<typeof WrongLineSchema>;
 /** Why work stops at a line that only the person who approved it may change; else null. */
 export const wrongLineField = WrongLineSchema.nullable().default(null);
 
+/** What breaks a task on purpose for one of its trials, which the harness makes on a copy. */
+export const TrialBreakSchema = z.strictObject({
+  /** The number of the trial in the task, 1 for the first. */
+  trial: z.number().int(),
+  /** Each replaces `old`, which stands once in the file; an empty `old` makes a new file. */
+  edits: z.array(z.strictObject({ file: z.string(), old: z.string(), new: z.string() })),
+  /** The test project that has to fail, or null when the app's build has to. */
+  project: z.string().nullable(),
+  /** The tests to run, by full name; none for all tests of the project. */
+  tests: z.array(z.string()),
+  /** Words of the failure that show it is for this reason. */
+  expected: z.string(),
+});
+export type TrialBreak = z.infer<typeof TrialBreakSchema>;
+
 /** The developer's answer to a task whose tests all run only where it lands. */
 export const TaskChangeSchema = GoalChangeSchema.extend({
   /** Tests to run before that, besides those the task names. */
   askedTests: z.array(PlannedTestSchema),
   wrongLine: wrongLineField,
+  trials: z.array(TrialBreakSchema).default([]),
 });
 export type TaskChange = GoalChange & {
   readonly askedTests?: readonly PlannedTest[];
   readonly wrongLine?: WrongLine | null;
+  readonly trials?: readonly TrialBreak[];
 };
 
 const testName = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+(?:\+[A-Za-z_]\w*)*\.[A-Za-z_]\w*$/;

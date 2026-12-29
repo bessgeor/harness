@@ -32,6 +32,7 @@ import { styleOf } from "./style-report.js";
 import { isCompared } from "./goal-file.js";
 import { GoalStepBase, type StepWork } from "./goal-step-base.js";
 import { originalApp } from "../adapter.js";
+import { runTrials } from "./trials.js";
 
 /** Whether a path is one of `entries` or lies in a folder among them. */
 const within = (path: string, entries: readonly string[]) =>
@@ -158,7 +159,13 @@ export class GoalStepProof extends GoalStepBase {
     if (found !== null) return this.back(work, found, measured);
     const harm = await harmDone(this.dependencies, input, step, "task");
     if (harm !== null) return this.back(work, harm, measured);
-    return this.next(work, { ...measured, feedback: null, testCounts: tested.counts }, "review");
+    const shown = await runTrials(this.dependencies, input, step);
+    if ("problem" in shown)
+      return this.back(work, { source: "tests", text: shown.problem, folders: [] }, measured);
+    // A wave has those of its tasks.
+    const tried = step.plan!.trials?.length ? { tried: shown.tried } : {};
+    const passed = { ...measured, ...tried, feedback: null, testCounts: tested.counts };
+    return this.next(work, passed, "review");
   }
 
   /** The met goals that the step breaks, each with what breaks it. */
