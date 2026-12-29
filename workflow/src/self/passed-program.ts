@@ -54,6 +54,21 @@ export function offeredProgram(
   return { commit: git(["merge-base", "HEAD", newest]).trim(), held };
 }
 
+/**
+ * Why the loop should end its process between two threads for a newer program, or null. One that
+ * CI has not passed on is only named in the log.
+ */
+export function newerProgram(
+  git: BranchGit,
+  host: PullRequestHost,
+  bringsProgram: (commit: string) => boolean,
+  log: (line: string) => void,
+): string | null {
+  const { branch, commit, held } = fetchProgram(git, host, bringsProgram);
+  if (held !== null) log(`Before the next thread: ${held.reason}.`);
+  return bringsProgram(commit) ? `${branch} holds a newer program` : null;
+}
+
 const notRun = (commit: string, why: string) =>
   `the newer program ${commit.slice(0, 12)} is not taken in yet: ${why}`;
 

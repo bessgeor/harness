@@ -266,7 +266,7 @@ An ability SHALL bring a new OpenSpec change `ability-<title>-<id>` with text fo
 - **THEN** its change is marked `skip_specs: true` and says so
 
 ### Requirement: Only a program that CI passed on is taken in
-The loop SHALL merge a commit of the default branch that brings a newer program into the checkout, or into a further goal's folder that runs its own program, only when CI's `gate` passed on that commit. While it has not passed on the newest one, the loop SHALL take the newest earlier commit it passed on, or else keep its program, log why, and look again after the next thread or failure. It SHALL NOT stop for that alone: between two threads it SHALL go on with the next thread, and after a failure it SHALL go on as while a proposal is open. A merged proposal SHALL be recorded as merged only once its program is taken in. While CI has not ended, no repair and no new ability SHALL be started from the older program; a commit that CI refused SHALL hold up neither, except a repair of a failure that a merged repair answers already.
+The loop SHALL merge a commit of the default branch that brings a newer program into the checkout, or into a further goal's folder that runs its own program, only when CI's `gate` passed on that commit. While it has not passed on the newest one, the loop SHALL take the newest earlier commit it passed on, or else keep its program, log why, and look again after the next thread or failure. It SHALL NOT stop for that alone: between two threads it SHALL go on with the next thread, and after a failure it SHALL go on as while a proposal is open. A merged proposal SHALL be recorded as merged only once its program is taken in. While CI has not ended, no repair and no new ability SHALL be started from the older program; a commit that CI refused SHALL hold up neither, except a repair of a failure that a merged repair answers already. Between two threads it SHALL look for such a commit whether or not an ability, a repair or a tool is due, and again after work on an ability that held up the next thread. It SHALL leave its program as it is while work on an ability goes on beside the threads.
 
 #### Scenario: A merge whose CI still runs
 - **WHEN** a thread ended and CI has not ended on the default branch's newest commit, which brings a newer program
@@ -279,6 +279,14 @@ The loop SHALL merge a commit of the default branch that brings a newer program 
 #### Scenario: GitHub does not answer
 - **WHEN** the state of CI cannot be read
 - **THEN** the loop keeps its program and goes on
+
+#### Scenario: Nothing else is due
+- **WHEN** a thread ended, no ability is due, and CI passed on a newer program
+- **THEN** the loop takes it in before the next thread
+
+#### Scenario: CI passes while an ability is worked on
+- **WHEN** an ability is worked on between two threads and gives up, and CI passed on a newer program meanwhile
+- **THEN** the loop takes that program in before the next thread
 
 ### Requirement: A project's own block is repaired in the project's repository
 When the loop fails because a block of the project's own list broke, a loop with `--self-repair` SHALL look at that block before it looks at the program. It SHALL run the default branch's block once more on the request that it broke on; when the block answers, the loop SHALL go on without any job. Else a job SHALL find the cause, a developer SHALL change the block's own files and no other, which keep the line ends they had, and a reviewer of another model SHALL approve the change before it runs. The change SHALL pass only when the block then answers the same request, on the same commit of the source as before. It SHALL be one commit on the default branch of the project's repository that says `Change-Origin: evolution`, and a pull request there.

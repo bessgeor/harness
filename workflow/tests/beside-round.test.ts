@@ -164,7 +164,7 @@ test("while nothing may run beside a thread, the work is done between two as bef
   const work = harness();
   work.state.held = "the week has little room";
   const { developed } = await supervise(work, [ended(4), ended(3)]);
-  deepStrictEqual([developed, work.jobs.length], [[undefined], 0]);
+  deepStrictEqual([developed, work.jobs.length], [[undefined, "takeIn"], 0]);
 });
 
 test("a loop with nothing else to do waits for the work beside it before it looks for more", async () => {

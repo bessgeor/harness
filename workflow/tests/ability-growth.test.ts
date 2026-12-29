@@ -19,6 +19,7 @@ import { notDue, readAbilities, readGap, recordAbility, type Ability } from "../
 import { objectionTo } from "../src/self/ability-revision.js";
 import { readTrial } from "../src/self/ability-prompts.js";
 import { judgeTrial } from "../src/self/ability-trial.js";
+import { newerProgram } from "../src/self/passed-program.js";
 import { littleRoom, subscriptionUse, weeklyUse } from "../src/self/subscription-use.js";
 import { bringsProgram, programDiffers, updateBlocker, updateCheckout } from "../src/self/checkout-update.js";
 import { abilityWork, developAbility, type AbilityDependencies, type AbilityRequest } from "../src/self/develop-ability.js";
@@ -736,6 +737,30 @@ test("a merged proposal waits for CI on the default branch, and the loop goes on
   }
   state = "passed";
   deepStrictEqual([(await loop.develop({ only: "takeIn" })).goOn, loop.history()], [true, [["ability-1", "merged"]]]);
+});
+
+test("a newer program is taken in between two threads, too, when no ability is due, but not under one that is worked on", async () => {
+  let state: GateState = "pending";
+  const loop = harness({ mainGate: () => state });
+  const { git, host, bringsProgram: brings } = loop.dependencies;
+  const lines: string[] = [];
+  const newer = () => newerProgram(git, host, brings, (line) => lines.push(line));
+  loop.cover("wf-1", { met: true });
+  equal((await loop.develop({ only: "takeIn" })).reason, "main holds no newer program");
+  equal(newer(), null);
+  loop.onMain({ "workflow/src/other.ts": "theirs\n" });
+  deepStrictEqual([loop.why(), newer(), lines.length], [null, null, 1]);
+  match(lines[0]!, /^Before the next thread: the newer program [0-9a-f]{12} is not taken in yet: its CI has not ended\.$/);
+  state = "passed";
+  match(newer()!, /holds a newer program$/);
+  recordAbility(loop.dependencies.selfFolder, { abilityId: "ability-0", loopId: "loop-1", thread: "wf-0", signature: "s", startedUtc: "2026-12-24T09:00:00Z", endedUtc: null, title: "Turn", outcome: "running", reason: null, pullRequest: null, commit: null });
+  match((await loop.develop({ only: "takeIn", isBusy: true })).reason, /goes on beside the next thread/);
+  writeFileSync(join(loop.folder, "staged.txt"), "mine\n");
+  loop.plain("add", "staged.txt");
+  match((await loop.develop({ only: "takeIn", isBusy: false })).reason, /^a newer program cannot be taken in: .*staged changes/);
+  loop.plain("reset", "-q", "staged.txt");
+  // One that was left behind by a killed process holds nothing up.
+  deepStrictEqual([(await loop.develop({ only: "takeIn", isBusy: false })).goOn, existsSync(join(loop.folder, "workflow/src/other.ts")), newer()], [true, true, null]);
 });
 
 test("a newer program that CI has not judged holds up a new ability, and one that CI refused does not", async () => {
