@@ -5,7 +5,8 @@ import type { ReviewOutput } from "../repair/review.js";
 import type { GoalFile, SourceGoal } from "./goal-file.js";
 import type { StepPlace } from "./goal-host.js";
 import type { StepModels } from "./goal-history.js";
-import type { GoalPlan, PlannedTest, WrongLine } from "./goal-schemas.js";
+import type { Tried } from "./trials.js";
+import type { GoalPlan, PlannedTest, TrialBreak, WrongLine } from "./goal-schemas.js";
 import type { TestCounts } from "./goal-tests.js";
 import type { GuardStarts } from "./guard-runs.js";
 import type { ModelAssessment } from "./model-assessment.js";
@@ -99,6 +100,9 @@ export type GoalStep = {
     readonly reason: string;
     readonly executionFailure: boolean;
   } | null;
+  /** What its developer gave to break for the trials of its plan, and what each showed. */
+  readonly trials?: readonly TrialBreak[];
+  readonly tried?: readonly Tried[];
   /** The approved line that its developer found the code to contradict; absent without one. */
   readonly wrongLine?: WrongLine;
   /** The only files and folders it may change, for a task whose engine takes in nothing else. */

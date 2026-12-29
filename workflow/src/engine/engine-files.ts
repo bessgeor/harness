@@ -98,6 +98,7 @@ export function readTask(name: string, text: string): EngineTask {
       serves: [...serves],
       acceptance: [...acceptance],
       tests: list("tests").map(readTest),
+      trials: list("trials"),
       files,
       // What a repair has to reach is the combined result, which is measured as a whole.
       preparatory: isRepair || field("preparatory") === "true",
@@ -130,6 +131,7 @@ export function planOf(tasks: readonly EngineTask[], id: string): GoalPlan {
   return {
     ...task.plan,
     serves: union(sources.map((plan) => plan.serves)),
+    trials: union(sources.map((plan) => plan.trials ?? [])),
     cases: union(sources.map((plan) => plan.cases)),
     tests: [...tests.values()],
   };

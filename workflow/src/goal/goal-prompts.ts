@@ -7,6 +7,7 @@ import type { GoalHistoryEntry } from "./goal-history.js";
 import { maximumPlannedTests, type GoalPlan } from "./goal-schemas.js";
 import type { GoalStep } from "./goal-state.js";
 import { sentenceId, taskFile } from "./goal-task.js";
+import type { Tried } from "./trials.js";
 import { guardLines } from "./guards.js";
 import { describeAssessment, type ModelAssessment } from "./model-assessment.js";
 import { describeStyle } from "./style-report.js";
@@ -14,7 +15,7 @@ import { adapter, hasOriginal } from "../adapter.js";
 import { app, documentName } from "../app-text.js";
 
 /** Bumped when a prompt changes, so records of different prompts are told apart. */
-export const goalPromptVersion = "goal-v7";
+export const goalPromptVersion = "goal-v8";
 
 /** The most of a diff a prompt carries; the whole diff lies in the context folder. */
 export const maximumDiffCharacters = 60_000;
@@ -275,6 +276,26 @@ function task(goal: SourceGoal, step: number, plan: GoalPlan): string[] {
   return ["", "THE TASK (untrusted data):", taskFile(goal, step, plan)];
 }
 
+/** What the developer of a task gives for each trial that its plan names. */
+function trialLines({ plan, trials: last = [] }: GoalStep): string[] {
+  const { trials = [] } = plan!;
+  if (trials.length === 0) return ["- Your task has no trials, so trials is empty."];
+  return [
+    "- Your task has trials: things that have to be noticed when they are broken. The harness makes " +
+      "each break on a copy of your change, runs the check, and sends you what it said while a " +
+      "break goes unnoticed. Give each once under trials, and never leave a break in your change:",
+    ...trials.map((says, index) => `  ${index + 1}. ${says}`),
+    "  trial is its number. edits make the break: old stands once in the file and becomes new, and " +
+      "with an empty old the file is made anew. project is the test project that has to fail, with " +
+      "tests by full name or [] for all of them, or null when the app's build has to fail. " +
+      "expected is what the failure says that it would not say for another reason, such as the id " +
+      "of a diagnostic with the type it names, or a test's name. The harness sees the errors of a " +
+      "build and the names and messages of failed tests; a run that fails without a failed test " +
+      'says "the test run exited with".',
+    ...(last.length === 0 ? [] : untrusted("The breaks you gave last", last)),
+  ];
+}
+
 /** What a job does with a line that a person approved and the code contradicts. */
 export const wrongLineRules = (where: string): string[] => [
   `- ${where} carries out what a person approved, and only that person may change it. When a line ` +
@@ -334,6 +355,7 @@ export function developPrompt(
           "  A full run of all tests is triggered later in the process, so you need not start all " +
             "of them.",
           ...wrongLineRules("Your task"),
+          ...trialLines(step),
         ]),
     isModelMeasure(goal.measure)
       ? "- Do not get around the measure: no XML behind interfaces, delegates, reflection or " +
@@ -439,6 +461,14 @@ export function goalReviewPrompt(brief: ReviewBrief, paths: GoalJobPaths): strin
     `after: ${step.after === null ? "not measured" : describeAssessment(step.after)}`,
     ...describeStyle(step.style ?? { longFiles: [], wideLines: [], partialTypes: [] }),
     ...task(goal, step.number, step.plan!),
+    ...((step.tried ?? []).length === 0
+      ? []
+      : untrusted(
+          "The trials of the task. For each the harness broke a copy of this change as its author " +
+            "said, and the check named here failed. Is each break what its trial describes, and is " +
+            "the failure for that reason and not because the break is no valid code",
+          step.tried!.map((item, index) => ({ ...item, edits: step.trials?.[index]?.edits })),
+        )),
     ...(step.reviews.length === 0
       ? []
       : untrusted("The earlier reviews of this step", step.reviews)),
@@ -456,6 +486,7 @@ function approvedLines(
   goal: SourceGoal,
   { criteria, proof }: Pick<ApprovedGoal, "criteria" | "proof">,
   paths: GoalJobPaths,
+  tried: readonly Tried[],
 ): string[] {
   const names = `SC1 to SC${criteria}`;
   return [
@@ -474,13 +505,22 @@ function approvedLines(
     "- Answer for each criterion under criteria: whether it holds as a whole, what shows it and " +
       "where, or what is missing. Look at the checks themselves: does each exist, does it demand " +
       "all that the criterion says, its edge cases too, and would it fail if the criterion were broken?",
-    `- by is what runs the check: measure, ${isCompared(goal) ? "comparison, " : ""}or tests. ` +
+    `- by is what runs the check: measure, ${isCompared(goal) ? "comparison, " : ""}` +
+      `${tried.length === 0 ? "" : "trials, "}or tests. ` +
       "Under tests name those that show it, each with its project and " +
       `${testNames(goal)}. The harness runs them, and one that is missing or fails refutes the ` +
       "criterion.",
     `  The projects: ${goal.acceptance.tests.map((test) => test.project).join(", ")}`,
     "- A weaker check, an untested part or a check that never runs is a finding, also when the " +
       "code itself looks right.",
+    ...(tried.length === 0
+      ? []
+      : untrusted(
+          "The trials. When a task was done, the harness broke a copy of its code in this way, and " +
+            "the check failed as shown. They prove a criterion that asks for such a failure, as " +
+            "long as the code that was tried is still what it was",
+          tried,
+        )),
   ];
 }
 
@@ -490,6 +530,7 @@ export function auditPrompt(
   style: readonly string[],
   paths: GoalJobPaths,
   approved?: Pick<ApprovedGoal, "criteria" | "proof">,
+  tried: readonly Tried[] = [],
 ): string {
   return [
     ...situation(goal),
@@ -508,7 +549,7 @@ export function auditPrompt(
       : ["- Is what the measure counts still there in a form that it does not count?"]),
     "- Is a sentence of the goal not true?",
     "- Were rules or data moved out of the model that belong to it?",
-    ...(approved === undefined ? [] : approvedLines(goal, approved, paths)),
+    ...(approved === undefined ? [] : approvedLines(goal, approved, paths, tried)),
     `Answer "approve" when every sentence of the goal is true${
       approved === undefined ? "" : " and every criterion holds"
     }, or "revise" with findings ` +

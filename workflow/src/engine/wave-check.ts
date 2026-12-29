@@ -91,7 +91,10 @@ function combinedStep(
       files,
       preparatory: plans.every((plan) => plan.preparatory),
       cases: all(plans.map((plan) => plan.cases)),
+      // Each was made on the change of its own task, whose breaks fit that code.
+      trials: [],
     },
+    tried: steps.flatMap(({ tried = [] }) => tried),
   } satisfies GoalStep;
 }
 

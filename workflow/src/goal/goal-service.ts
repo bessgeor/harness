@@ -45,7 +45,7 @@ import {
   type SourceGoal,
 } from "./goal-file.js";
 import { finishBlocks } from "./goal-block-runs.js";
-import { goalHistory, mayPrepare, plannedTests, tunedSize } from "./goal-history.js";
+import { goalHistory, mayPrepare, passedTrials, plannedTests, tunedSize } from "./goal-history.js";
 import type { GoalHost } from "./goal-host.js";
 import { guardsNow } from "./guard-runs.js";
 import { runGoalJob, type GoalJobDependencies } from "./goal-jobs.js";
@@ -496,8 +496,10 @@ export class GoalService {
       }))
       .filter((file) => file.lines > goal.goal.preferences.maximumFileLines)
       .map((file) => `${file.path}: ${file.lines} lines`);
+    const tried = passedTrials(await goalHistory(store, goal.goal.name));
     const asked: GoalQuestion = {
       kind: "goal-audit",
+      ...(tried.length === 0 ? {} : { tried }),
       goal: goal.goal,
       assessment,
       longFiles: long,
@@ -532,7 +534,8 @@ export class GoalService {
         ? { schema: ReviewOutputSchema, validate: validateReview }
         : {
             schema: ProofAuditSchema,
-            validate: (output) => validateProofAudit(output as ProofAudit, goal.goal, approved),
+            validate: (output) => 
+              validateProofAudit(output as ProofAudit, goal.goal, approved, tried.length),
           }),
       ...(signal === undefined ? {} : { signal }),
     });
