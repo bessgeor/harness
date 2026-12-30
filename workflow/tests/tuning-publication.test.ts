@@ -80,7 +80,7 @@ test("an activated tuning becomes a pull request with its measurement, and only 
   const result = await repository.publish();
   deepStrictEqual([result.failure, brief(result), result.tunings[0]!.withheld], [null, ["merged: null"], []]);
   const [pull] = repository.pulls;
-  equal(pull!.title, "Loop tuning: new guidance for the hypothesis prompt");
+  equal(pull!.title, "feat(tuning): harness model-a>model-a>none: new guidance for the hypothesis prompt");
   equal(pull!.branch, `loop-tuning/${repository.first}`);
   deepStrictEqual(repository.plain("diff", "--name-only", `${pull!.headCommit}^`, pull!.headCommit).split("\n"), [certificate, active, ledger]);
   for (const path of [active, ledger, certificate]) equal(repository.onDefault(path), repository.plain("show", `HEAD:${path}`));
@@ -93,7 +93,7 @@ test("a trial that was not taken publishes the ledger alone and says why", async
   const repository = await tuned("rejected");
   deepStrictEqual(brief(await repository.publish()), ["merged: null"]);
   const [pull] = repository.pulls;
-  equal(pull!.title, "Loop tuning: record a hypothesis trial that was not taken");
+  equal(pull!.title, "chore(tuning): harness model-a>model-a>none: record a hypothesis trial that was not taken");
   equal(repository.plain("diff", "--name-only", `${pull!.headCommit}^`, pull!.headCommit), ledger);
   ok(pull!.body.includes("## Why it was not taken") && pull!.body.includes("Nothing in use changes."), pull!.body);
 });
@@ -120,7 +120,7 @@ test("a configuration without the measurement its files must show stays out; the
     ok(reason.test(result.tunings[0]!.withheld[0]!), result.tunings[0]!.withheld.join());
     const [pull] = repository.pulls;
     equal(repository.plain("diff", "--name-only", start, pull!.headCommit), ledger);
-    ok(pull!.title === "Loop tuning: record a hypothesis trial" && pull!.body.includes("## Not in this pull request"), pull!.body);
+    ok(pull!.title === "chore(tuning): harness model-a>model-a>none: record a hypothesis trial" && pull!.body.includes("## Not in this pull request"), pull!.body);
   }
 });
 
@@ -174,7 +174,7 @@ test("a rollback whose pull request a person closed does not come with the next 
   repository.gateIs("passed");
   repository.later("later-2", { [ledger]: text(withTrial(repository.read(ledger), "run-2")) });
   deepStrictEqual(brief(await repository.publish()), ["merged: null", "not_merged: nothing of it may be published"]);
-  equal(repository.pulls[2]!.title, "Loop tuning: record a hypothesis trial");
+  equal(repository.pulls[2]!.title, "chore(tuning): harness model-a>model-a>none: record a hypothesis trial");
   repository.later("later-3", nextActivation(repository.read(active), repository.read(ledger), "run-3"));
   equal((await repository.publish()).tunings[0]!.status, "merged");
   equal(repository.onDefault(active), before);
@@ -212,7 +212,7 @@ test("a rollback is published after its tuning, and a configuration rolled back 
   deepStrictEqual(brief(result), ["merged: null"]);
   equal(published.onDefault(active), published.plain("show", `HEAD:${active}`));
   throws(() => published.onDefault(certificate));
-  equal(published.pulls[1]!.title, "Loop tuning: use the code's prompt for hypothesis");
+  equal(published.pulls[1]!.title, "chore(tuning): harness: use the code's prompt for hypothesis");
   deepStrictEqual(brief(await published.publish()), []);
   // The default branch rolled back what the loop's branch still uses.
   published.plain("reset", "-q", "--hard", "HEAD^1");

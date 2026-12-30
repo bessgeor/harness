@@ -66,7 +66,7 @@ test("each discovery's cases become a pull request of their own, merged before t
   const result = await repository.publish();
   deepStrictEqual([result.failure, brief(result)], [null, ["disc-1 2 merged: null", "disc-2 1 merged: null"]]);
   deepStrictEqual(opened, ["OPEN", "MERGED OPEN"]);
-  deepStrictEqual(repository.pulls.map((pull) => [pull.branch, pull.title]), [["loop-cases/disc-1", "Loop cases: 2 cases from disc-1"], ["loop-cases/disc-2", "Loop cases: 1 case from disc-2"]]);
+  deepStrictEqual(repository.pulls.map((pull) => [pull.branch, pull.title]), [["loop-cases/disc-1", "test(screenshot-testing): harness model-a>unknown>none: add 2 cases from disc-1"], ["loop-cases/disc-2", "test(screenshot-testing): harness model-a>unknown>none: add 1 case from disc-2"]]);
   deepStrictEqual([repository.plain("rev-parse", "HEAD"), repository.plain("status", "--porcelain")], before);
   // The default branch ends with exactly the bytes the discoveries wrote, the attempts that admitted nothing included.
   for (const path of ["parity/discovery/registry.json", "parity/cases/discovered.json", "parity/discovery/attempts.json"]) {
@@ -144,7 +144,7 @@ test("a refused pull request is brought up to date when a later discovery replac
   fail = false;
   deepStrictEqual(brief(await repository.publish()), ["disc-1 1 merged: null", "disc-2 2 merged: null"]);
   deepStrictEqual(repository.published(), ["build-a@one", "build-a@two", "build-a@zero"]);
-  equal(repository.pulls[1]!.title, "Loop cases: 1 case from disc-1");
+  equal(repository.pulls[1]!.title, "test(screenshot-testing): harness model-a>unknown>none: add 1 case from disc-1");
   ok(!repository.pulls[1]!.body.includes("build-a@two"));
 });
 

@@ -1,4 +1,5 @@
 import { evolutionTrailer } from "../git/change-origin.js";
+import { commitSubject, goalStepType, modelsOfSteps } from "../git/commit-subject.js";
 import { compiledFolders, isCompiledPath } from "../compiled-source.js";
 import type { BranchGit, GitCommandError } from "../git/branch-git.js";
 import { headBranch } from "../git/integration.js";
@@ -198,14 +199,17 @@ async function openPullRequest(dependencies: PublicationDependencies, fix: Pendi
   const { git, host } = dependencies;
   const body = describeFix(fix.fix, evidence);
   const branch = `loop-fix/${fix.fix}`;
+  const { goal } = evidence;
+  const subjectOf = (message: string) =>
+    commitSubject(goal === undefined ? "fix" : goalStepType(), goal?.name ?? "parity", modelsOfSteps(evidence.models), message);
   // The commit's message holds no text of a model.
-  const subject = `Loop ${evidence.goal === undefined ? "fix" : "step"} ${fix.clusterId}: ${files.length > 2 ? `${files.length} files` : files.join(", ")}`;
+  const subject = subjectOf(`${fix.clusterId} in ${files.length > 2 ? `${files.length} files` : files.join(", ")}`);
   // Interrupted: nothing is pushed any more.
   await dependencies.sleep(0);
   const pushed = host.fetch(branch);
   if (pushed === null) host.push(commitFix(git, fix, tree, base.commit, subject), branch);
   else if (!holdsOnlyFix(git, fix, pushed, base.commit)) throw new NotMerged(`the branch ${branch} holds something else than the fix`);
-  const title = evidence.goal === undefined ? subject : `Loop step: ${withoutPaths(evidence.goal.step)}`;
+  const title = goal === undefined ? subject : subjectOf(withoutPaths(goal.step));
   return host.open({ branch, base: base.branch, title, body });
 }
 

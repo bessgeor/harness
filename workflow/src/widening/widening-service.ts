@@ -5,13 +5,14 @@ import { z } from "zod";
 import type { PlannedCase } from "../cases/case-plan.js";
 import type { ClusterDiagnosis } from "../diagnosis/cluster-diagnosis.js";
 import { readSealedManifest } from "../diagnosis/diagnosis-service.js";
-import { setLabels } from "../evals/eval-record.js";
+import { setLabels, storedRecord } from "../evals/eval-record.js";
 import { fixArchiveInRepository, type FixChangeArchiver } from "../fixes/fix-archiver.js";
 import { fixChangeFiles } from "../fixes/fix-documents.js";
 import { fixLevel } from "../fixes/fix-draft.js";
 import { FixRecordSchema } from "../fixes/fix-record.js";
 import { compiledFolders } from "../compiled-source.js";
 import type { BranchGit } from "../git/branch-git.js";
+import type { ChangeModels } from "../git/commit-subject.js";
 import { snapshotFolders } from "../diagnosis/source-snapshot.js";
 import { requireSourceOfSnapshot, sourceMessage, threadBranches } from "../git/thread-source.js";
 import type { Worktrees } from "../git/worktrees.js";
@@ -109,6 +110,8 @@ const ArchivedAttemptSchema = z.object({
   recordId: z.string(),
   /** Absent in an archive made before attempts had commits. */
   commit: z.string().nullable().optional(),
+  hypothesisRecord: z.string().nullish(),
+  agent: z.object({ model: z.string().nullable() }).optional(),
   outcome: z.enum(["passed", "rejected"]),
   answer: z.object({ summary: z.string() }).nullable(),
   patch: z.object({
@@ -160,6 +163,22 @@ export function readAttempt(archive: string) {
     }
   }
   return { ...attempt, patch: attempt.patch, answer: attempt.answer };
+}
+
+/** The models that made a passed attempt: of its hypothesis, its change and the last review. */
+async function attemptModels(store: BaseStore, { recordId, hypothesisRecord, agent }: ReturnType<typeof readAttempt>): Promise<ChangeModels> {
+  const modelOf = async (id: string) => (await storedRecord(store, id))?.agent.model;
+  let review: string | null | undefined;
+  for (let round = 1; ; round++) {
+    const model = await modelOf(`${recordId}/review-${round}`);
+    if (model === undefined) break;
+    review = model;
+  }
+  return {
+    ...(hypothesisRecord == null ? {} : { design: (await modelOf(hypothesisRecord)) ?? null }),
+    develop: agent?.model ?? null,
+    ...(review === undefined ? {} : { review }),
+  };
 }
 
 /** The selected try and the number of tries of a passed attempt's archive, for its widening; none for an archive written before attempts had tries. */
@@ -440,8 +459,11 @@ export class WideningService {
     return { ...accepted, build: join(folder, "build") };
   }
 
-  /** Commits a verified widening on the accepted branch; its source, build and level runs become the accepted state. */
-  async promote(input: WideningInput, store: BaseStore): Promise<WideningStep> {
+  /**
+   * Commits a verified widening on the accepted branch; its source, build and level runs become the accepted state. A
+   * step toward a goal brings the `models` that made it.
+   */
+  async promote(input: WideningInput, store: BaseStore, models?: ChangeModels): Promise<WideningStep> {
     const { widening, accepted } = input;
     if (widening.status !== "verified") throw new Error(`Widening ${widening.clusterId} is ${widening.status}, not verified.`);
     const branch = new AcceptedBranch(this.dependencies.git, input.threadId);
@@ -450,9 +472,11 @@ export class WideningService {
     // A promotion committed before an interruption is taken as it is; nothing is archived again.
     const committed = branch.promotedRecord(widening.recordId) || worktrees.trailer(worktrees.head(worktree), "Repair-Record") === widening.recordId;
     if (usesFixChanges(input.options) && !committed && widening.goal === undefined) this.archiveFixChange(widening);
+    const attempt = widening.goal === undefined ? readAttempt(widening.archive) : null;
     const commit = promote({
       branch, worktrees, accepted: accepted.commit, start: acceptedCommit(accepted), worktree,
-      trailers: { thread: input.threadId, cluster: widening.clusterId, record: widening.recordId }, ...(widening.goal === undefined ? { summary: readAttempt(widening.archive).answer.summary } : { summary: widening.goal.summary, goal: widening.goal }),
+      trailers: { thread: input.threadId, cluster: widening.clusterId, record: widening.recordId }, summary: attempt?.answer.summary ?? widening.goal!.summary,
+      models: attempt === null ? models ?? {} : await attemptModels(store, attempt), ...(widening.goal === undefined ? {} : { goal: widening.goal }),
     });
     // The rollback step removes the folders, so a promotion interrupted before its checkpoint can be repeated.
     if (commit === null) return this.failed(widening, "promote", "the widened source stages the same tree as the accepted source, so there is nothing to commit", false);

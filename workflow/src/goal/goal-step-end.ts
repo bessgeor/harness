@@ -14,9 +14,11 @@ export class GoalStepEnd extends GoalStepBase {
     const work = this.work(input);
     const { step, goal } = work;
     if (step.compared?.isPart) throw new Error(`Step ${step.id} was not compared in every case.`);
+    const made = await stepModels(store, step);
     const { update, accepted } = await this.dependencies.widening.promote(
       this.wideningInput(input, step),
       store,
+      { design: made.plan, develop: made.develop, review: made.review },
     );
     const widenings = { [step.id]: update };
     if (accepted === null)
@@ -90,13 +92,9 @@ export class GoalStepEnd extends GoalStepBase {
     const executionFailure = step.rejection?.executionFailure ?? false;
     const leftBefore = goal.assessment!.uses;
     const leftAfter = step.after?.uses ?? null;
-    const models: StepModels = { plan: null, challenge: null, develop: null, review: null };
+    const models = await stepModels(store, step);
     for (const recordId of step.records) {
       const record = await findRecord(store, recordId);
-      if (record.jobKind === "goal-plan") models.plan = record.agent.model;
-      if (record.jobKind === "goal-challenge") models.challenge = record.agent.model;
-      if (record.jobKind === "goal-dev") models.develop = record.agent.model;
-      if (record.jobKind === "goal-review") models.review = record.agent.model;
       await setLabels(store, record, {
         goal: {
           goal: goal.goal.name,
@@ -143,6 +141,18 @@ export class GoalStepEnd extends GoalStepBase {
     });
     return models;
   }
+}
+
+async function stepModels(store: BaseStore, step: GoalStep): Promise<StepModels> {
+  const models: StepModels = { plan: null, challenge: null, develop: null, review: null };
+  for (const recordId of step.records) {
+    const { jobKind, agent } = await findRecord(store, recordId);
+    if (jobKind === "goal-plan") models.plan = agent.model;
+    if (jobKind === "goal-challenge") models.challenge = agent.model;
+    if (jobKind === "goal-dev") models.develop = agent.model;
+    if (jobKind === "goal-review") models.review = agent.model;
+  }
+  return models;
 }
 
 function summaryOf(

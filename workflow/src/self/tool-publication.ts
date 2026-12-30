@@ -1,4 +1,5 @@
 import { evolutionTrailer } from "../git/change-origin.js";
+import { commitSubject, modelsOfSteps } from "../git/commit-subject.js";
 import type { BranchGit } from "../git/branch-git.js";
 import type { ReviewOutput } from "../repair/review.js";
 import { countsFile, type ToolPlan } from "./tool-prompts.js";
@@ -135,15 +136,22 @@ export function describeTool(evidence: ToolEvidence, names: readonly string[]): 
   ].join("\n");
 }
 
+/** The subject of its commits and the title of its pull request: a tool answers what a look back found. */
+export const toolSubject = (
+  { models, plan }: Pick<ToolEvidence, "models" | "plan">,
+  message = plan.title,
+): string => commitSubject("feat", "reflection", modelsOfSteps(models), message);
+
 /** Commits a revision's reviewed source, `tree`, on the commit `on` that the pull request shows. */
 export function commitToolRevision(
   git: BranchGit,
-  { toolId, plan, revised }: ToolEvidence,
+  evidence: ToolEvidence,
   on: string,
   tree: string,
 ): string {
+  const { toolId, plan, revised } = evidence;
   const message = [
-    `Revise: ${plan.title.trim()}`,
+    toolSubject(evidence, `revise "${plan.title.trim()}"`),
     "",
     `The loop's revision for ${revised!.at(-1)}.`,
     "",
@@ -157,16 +165,16 @@ export function commitToolRevision(
 /** Commits the reviewed source, `tree`, on the commit it was made from, as one commit. */
 export function commitTool(
   git: BranchGit,
-  { toolId, plan }: ToolEvidence,
+  evidence: ToolEvidence,
   base: string,
   tree: string,
 ): string {
   const message = [
-    plan.title.trim(),
+    toolSubject(evidence),
     "",
     "The loop's proposal for what a retro of its work found.",
     "",
-    `Loop-Self: ${toolId}`,
+    `Loop-Self: ${evidence.toolId}`,
     evolutionTrailer,
     "",
   ].join("\n");

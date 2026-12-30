@@ -1,4 +1,5 @@
 import { evolutionTrailer } from "../git/change-origin.js";
+import { commitSubject, modelsOfSteps } from "../git/commit-subject.js";
 import type { BranchGit } from "../git/branch-git.js";
 import { quoted } from "../publication/fix-evidence.js";
 import { isExpected, mergeOncePassed, NotMerged, StillWaiting, type MergeDependencies } from "../publication/merge-once-passed.js";
@@ -60,9 +61,12 @@ export function describeSelfChange(change: SelfChange, names: readonly string[])
   ].join("\n");
 }
 
+/** The subject of its commit and the title of its pull request. */
+export const selfSubject = ({ models, plan }: Pick<SelfChange, "models" | "plan">) => commitSubject("fix", "self-repair", modelsOfSteps(models), plan.title);
+
 /** Commits the reviewed source, `tree`, on the commit it was made from, as one commit. */
 export function commitSelfChange(git: BranchGit, change: SelfChange, base: string, tree: string): string {
-  return git(["commit-tree", tree, "-p", base, "-F", "-"], { input: `${change.plan.title.trim()}\n\n${reachOf(change.plan) === "proposal" ? "The loop's proposal for the code that judges it." : "The loop's repair of its own code."}\n\nLoop-Self: ${change.repairId}\n${evolutionTrailer}\n` }).trim();
+  return git(["commit-tree", tree, "-p", base, "-F", "-"], { input: `${selfSubject(change)}\n\n${reachOf(change.plan) === "proposal" ? "The loop's proposal for the code that judges it." : "The loop's repair of its own code."}\n\nLoop-Self: ${change.repairId}\n${evolutionTrailer}\n` }).trim();
 }
 
 /** The pull request of an approved change: the one that is open, or a new one from a branch of its own that holds exactly `commit`. */
@@ -77,8 +81,7 @@ export function openChange({ host }: Pick<MergeDependencies, "host">, { branch, 
 }
 
 export function openSelfChange(dependencies: MergeDependencies, change: SelfChange, commit: string, baseBranch: string, names: readonly string[]): PullRequest {
-  const title = `${reachOf(change.plan) === "proposal" ? "Loop proposal" : "Loop self-repair"}: ${change.plan.title.trim()}`;
-  return openChange(dependencies, { branch: selfBranch(change), title, body: describeSelfChange(change, names) }, commit, baseBranch);
+  return openChange(dependencies, { branch: selfBranch(change), title: selfSubject(change), body: describeSelfChange(change, names) }, commit, baseBranch);
 }
 
 type Proposal = { readonly outcome: string; readonly reason: string | null; readonly pullRequest: string | null; readonly endedUtc: string | null };

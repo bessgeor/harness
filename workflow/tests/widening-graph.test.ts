@@ -82,7 +82,7 @@ test("passed attempts are widened one after the other through the levels and pro
   equal(run.wideningHost.builtSources[1], repairedSource);
   equal(git(repository, "show", `accepted/${threadId}:Chummer/frmCreate.cs`), repairedSource);
   equal(git(repository, "show", `accepted/${threadId}:Chummer/untracked.cs`), "fixed");
-  equal(git(repository, "log", "--format=%s", `accepted/${threadId}`), `Fix discrepancy ${second}\nFix discrepancy ${first}\nSource captured by thread ${threadId}\ninitial`);
+  equal(git(repository, "log", "--format=%s", `accepted/${threadId}`), `fix(parity): harness unknown>unknown>none: discrepancy ${second}\nfix(parity): harness unknown>unknown>none: discrepancy ${first}\nSource captured by thread ${threadId}\ninitial`);
   deepStrictEqual({ head: git(repository, "rev-parse", "HEAD"), status: git(repository, "status", "--porcelain=v1") }, before);
   const state = await run.state(threadId);
   const tip = git(repository, "rev-parse", `accepted/${threadId}`);
@@ -512,7 +512,7 @@ test("a widened source that stages the accepted tree is rejected at stage promot
   ok(!existsSync(join(state.widenings[first]!.folder, "source")));
   equal(state.widenings[second]!.status, "promoted");
   deepStrictEqual(state.accepted?.promoted, [second]);
-  equal(git(run.sourceRepository, "log", "--format=%s", `accepted/${threadId}`), `Fix discrepancy ${second}\nSource captured by thread ${threadId}\ninitial`);
+  equal(git(run.sourceRepository, "log", "--format=%s", `accepted/${threadId}`), `fix(parity): harness unknown>unknown>none: discrepancy ${second}\nSource captured by thread ${threadId}\ninitial`);
   const label = EvalRecordSchema.parse((await run.store.get(recordNamespace("repair"), `${threadId}/${first}/repair/1`))!.value).labels.widening;
   deepStrictEqual([label?.outcome, label?.stage], ["rejected", "promote"]);
 });

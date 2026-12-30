@@ -51,7 +51,7 @@ export interface TuningSteps {
   /** The cycle's final document, which the caller of the thread ends the tuning with. */
   conclude(state: TuningStateValue): Cycle;
   /** Commits the changes of the worktree's folders on the tuning branch; null when nothing changed. */
-  commit(state: TuningStateValue): string | null;
+  commit(state: TuningStateValue): Promise<string | null>;
   /** Removes the worktree and merges the commit, when there is one, into the branch the tuning started from. */
   merge(state: TuningStateValue): string | null;
 }
@@ -90,7 +90,7 @@ export function buildTuningGraph(steps: TuningSteps) {
     .addNode("test_baseline", pausable(async (state: TuningStateValue) => ({ cycle: await steps.testBaseline(state) })))
     .addNode("activate", pausable((state: TuningStateValue) => ({ cycle: steps.activate(state) })))
     .addNode("conclude", pausable((state: TuningStateValue) => ({ concluded: steps.conclude(state) })))
-    .addNode("commit", pausable((state: TuningStateValue) => ({ tuningCommit: steps.commit(state) })))
+    .addNode("commit", pausable(async (state: TuningStateValue) => ({ tuningCommit: await steps.commit(state) })))
     .addNode("merge", pausable((state: TuningStateValue) => ({ mergeCommit: steps.merge(state) })))
     .addConditionalEdges(START, (state: TuningStateValue) => (state.request.kind === "auto" ? "count" : "baseline"), ["count", "baseline"])
     .addEdge("count", "freeze")

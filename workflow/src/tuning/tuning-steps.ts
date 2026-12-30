@@ -1,4 +1,5 @@
 import { evolutionTrailer } from "../git/change-origin.js";
+import { commitSubject } from "../git/commit-subject.js";
 import type { BaseStore } from "@langchain/langgraph-checkpoint";
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -10,9 +11,10 @@ import { DatasetSchema, freezeDataset, partitions, type Partition } from "../eva
 import { discoveryFreezeFolders, DiscoveryDatasetSchema, freezeDiscoveryDataset } from "../evals/discovery-dataset.js";
 import { loadRunnable } from "../evals/eval-run.js";
 import type { EvaluatedJobKind } from "../evals/evaluated-job-kinds.js";
-import { listRecords } from "../evals/eval-record.js";
+import { listRecords, storedRecord } from "../evals/eval-record.js";
 import { snapshotBaseCheck } from "../evals/snapshot-base.js";
 import { SetupError } from "../host/setup-error.js";
+import { tuningModels } from "../publication/tuning-evidence.js";
 import type { WorkflowPaths } from "../paths.js";
 import { readDocument } from "../steps/read-document.js";
 import { autoDatasetSeed, autoDatasetTestPercent, frozenCheck, measurableRecords, selectedItems } from "./auto-dataset.js";
@@ -170,10 +172,13 @@ export function tuningSteps(dependencies: TuningStepsDependencies): TuningRun {
       if (cycle.outcome === "running") throw new SetupError(`Tuning cycle ${cycle.cycleId} reached its conclusion while it is still running.`);
       return cycle;
     },
-    commit(state) {
+    async commit(state) {
       const workspace = workspaceOf(state);
       const cycle = state.concluded!;
-      const message = `Tune ${cycle.jobKind}: ${cycle.outcome}
+      const selected = cycle.proposals.find((item) => item.candidate !== null && item.candidate === cycle.selected);
+      const by = tuningModels(selected === undefined ? undefined : ((await storedRecord(store, selected.record))?.agent.model ?? null));
+      const type = cycle.outcome === "activated" ? "feat" : "chore";
+      const message = `${commitSubject(type, "tuning", by, `${cycle.jobKind} trial ${cycle.outcome}`)}
 
 Cycle ${cycle.cycleId} of the automatic tuning ${state.tuningId} on the dataset ${datasetLabel(cycle.options.dataset)}.
 

@@ -9,6 +9,7 @@ import {
 import { brokenRunIn, type BrokenRun } from "../blocks/broken-run.js";
 import { runBlock } from "../blocks/run-block.js";
 import { evolutionTrailer } from "../git/change-origin.js";
+import { commitSubject, modelsOfSteps } from "../git/commit-subject.js";
 import { GoalChangeSchema, validateChange, type GoalChange } from "../goal/goal-schemas.js";
 import { SetupError } from "../host/setup-error.js";
 import {
@@ -141,13 +142,14 @@ export async function repairBlock(
 
     /** The default branch's version of the block's files, committed here. */
     const takeIn = (commit: string, title: string) =>
-      takeFiles(git, repositoryRoot, commit, files, `${title}\n\n${evolutionTrailer}\n`);
+      takeFiles(git, repositoryRoot, commit, files, `${commitSubject("chore", "blocks", null, title)}\n\n${evolutionTrailer}\n`);
+    const subjectOf = ({ models, plan }: SelfChange) =>
+      commitSubject("fix", "blocks", modelsOfSteps(models), plan.title);
     const publish = async (change: SelfChange, commit: string): Promise<RepairResult> => {
       const { repairId, plan } = change;
       const branch = selfBranch(change);
       await waitForOthers(dependencies, branch);
-      const kind = isJudging ? "Loop proposal" : "Loop block repair";
-      const title = `${kind}: ${plan.title.trim()}`;
+      const title = subjectOf(change);
       const body = describeBlockChange(change, broken, names);
       const base = host.defaultBranch();
       const opened = openChange(dependencies, { branch, title, body }, commit, base);
@@ -159,7 +161,7 @@ export async function repairBlock(
       log(`Repair ${repairId}: ${opened.url} is open; waiting for CI.`);
       await mergeSelfChange(dependencies, opened, commit);
       end("merged", null);
-      takeIn(host.fetch(host.defaultBranch())!, `Take in the repair of the block ${block.name}`);
+      takeIn(host.fetch(host.defaultBranch())!, `take in the repair of the block ${block.name}`);
       return { goOn: true, reason: `${opened.url} repaired "${plan.title}"` };
     };
     const waits = (pullRequest: string): RepairResult => ({
@@ -181,7 +183,7 @@ export async function repairBlock(
     if (differ && changedHere)
       return { goOn: false, reason: `the block '${block.name}' here is not the one on ${branch}` };
     if (differ) {
-      takeIn(base, `Take in the block ${block.name} of ${branch}`);
+      takeIn(base, `take in the block ${block.name} of ${branch}`);
       const reason = `${branch} held a newer block '${block.name}', which runs now`;
       return { goOn: true, reason };
     }
@@ -279,7 +281,7 @@ export async function repairBlock(
       : "The loop's repair of a block of this project.";
     const trailers = `Loop-Self: ${repairId}\n${evolutionTrailer}\n`;
     const commit = git(["commit-tree", `${tip}^{tree}`, "-p", base, "-F", "-"], {
-      input: `${plan.title.trim()}\n\n${by}\n\n${trailers}`,
+      input: `${subjectOf(change)}\n\n${by}\n\n${trailers}`,
     }).trim();
     writeFileSync(changePath(repairId), JSON.stringify(change, null, 2));
     // Keeps the commit from git's cleaning until its branch is pushed.

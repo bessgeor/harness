@@ -358,7 +358,7 @@ test("a finding becomes a reviewed proposal of its goal, which the loop leaves o
   equal(loop.pulls.length, 1);
   deepStrictEqual(
     [pull!.branch, pull!.state, pull!.title],
-    ["loop-proposal/tool-1", "OPEN", "Loop proposal: Tell a review the earlier objections"],
+    ["loop-proposal/tool-1", "OPEN", "feat(reflection): harness opus-5.6>sonnet-5.6>opus-5.6: Tell a review the earlier objections"],
   );
   for (const text of [
     "a part of the goal `model`",
@@ -516,7 +516,7 @@ test("an open tool is revised for a reviewer's comment, once, on top of its comm
   deepStrictEqual([loop.pulls.length, pull!.state], [1, "OPEN"]);
   equal(loop.plain("rev-parse", `${pull!.headCommit}^`), first);
   equal(loop.plain("show", `${pull!.headCommit}:${judge}`), "better");
-  match(loop.plain("log", "-1", "--format=%B", pull!.headCommit), /^Revise: Tell a review/);
+  match(loop.plain("log", "-1", "--format=%B", pull!.headCommit), /^feat\(reflection\): harness opus-5\.6>sonnet-5\.6>opus-5\.6: revise "Tell a review/);
   match(pull!.body, /## Revisions by the loop\n\n- For a reviewer's comment\./);
   const record = "openspec/changes/proposal-tell-a-review-the-earlier-objections-tool-1/proposal.md";
   ok(loop.plain("show", `${pull!.headCommit}:${record}`).length > 0);

@@ -170,7 +170,7 @@ test("an ability the coverage lacks is found, written, tried on both apps and pr
   const result = await loop.develop();
   const [pull] = loop.pulls;
   deepStrictEqual([result.goOn, result.waitsFor, loop.history(), loop.pulls.length], [false, pull?.url, [["ability-1", "proposed"]], 1], result.reason);
-  deepStrictEqual([pull!.branch, pull!.title, pull!.state, loop.calls.includes("pr merge")], ["loop-proposal/ability-1", "Loop proposal: Twist knobs", "OPEN", false]);
+  deepStrictEqual([pull!.branch, pull!.title, pull!.state, loop.calls.includes("pr merge")], ["loop-proposal/ability-1", "feat(screenshot-testing): harness opus-5.6>sonnet-5.6>opus-5.6: Twist knobs", "OPEN", false]);
   ok(pull!.body.includes("- frmMain.knobA") && pull!.body.includes("knobA\",") === false && /## Trial[\s\S]*twist/.test(pull!.body) && pull!.body.includes("the two apps differ in `after`"), pull!.body);
   equal(loop.plain("show", `${loop.plain("ls-remote", "origin", "refs/heads/loop-proposal/ability-1").split("\t")[0]}:${generated}`), 'from { "twist": 1 }');
   deepStrictEqual(JSON.parse(loop.cases[0]!).characters.map((item: { actions: { type: string }[] }) => item.actions.map((action) => action.type)), [["capture", "twist", "capture"]]);
@@ -611,7 +611,7 @@ test("a revision may not take a test of the proposal away, one without a change 
   const jobs = loop.fake.calls.length;
   match(loop.why()!, /a push that is still to be made/);
   await loop.develop();
-  deepStrictEqual([loop.fake.calls.length, loop.plain("log", "-1", "--format=%s", (loop.plain("fetch", "-q", "origin", "loop-proposal/ability-1"), "FETCH_HEAD"))], [jobs, "Revise: Twist knobs"]);
+  deepStrictEqual([loop.fake.calls.length, loop.plain("log", "-1", "--format=%s", (loop.plain("fetch", "-q", "origin", "loop-proposal/ability-1"), "FETCH_HEAD"))], [jobs, 'feat(screenshot-testing): harness opus-5.6>sonnet-5.6>opus-5.6: revise "Twist knobs"']);
 });
 
 test("the highest weekly use of the subscription decides, and an unknown one keeps the limit", () => {

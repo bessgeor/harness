@@ -91,7 +91,7 @@ test("a failure of the loop's own code becomes one merged pull request, and the 
   showsRules(loop.fake.calls, "self-dev", ["The program rule.", "The program's other rule."]);
   showsRules(loop.fake.calls, "self-review", ["The program rule."]);
   const [pull] = loop.pulls;
-  deepStrictEqual([loop.pulls.length, pull!.branch, pull!.title, pull!.state], [1, "loop-self/self-1", "Loop self-repair: Read the field", "MERGED"]);
+  deepStrictEqual([loop.pulls.length, pull!.branch, pull!.title, pull!.state], [1, "loop-self/self-1", "fix(self-repair): harness opus-5.6>sonnet-5.6>opus-5.6: Read the field", "MERGED"]);
   ok(pull!.body.startsWith("<!-- parity-loop-self: self-1 -->\n") && pull!.body.includes("| Found the cause | claude-opus-5-6 |") && pull!.body.includes(added), pull!.body);
   const paths = loop.plain("diff", "--name-only", `${pull!.headCommit}^`, pull!.headCommit).split("\n");
   deepStrictEqual(paths.filter((path) => !path.startsWith("openspec/")), [source, added]);
@@ -196,7 +196,7 @@ test("a cause in the code that judges the loop becomes a proposal the loop leave
   const result = await loop.repair();
   const [pull] = loop.pulls;
   deepStrictEqual([result.goOn, result.reason.includes(`the proposal ${pull!.url} waits for a review`), loop.history(), loop.onDefault(grader)], [false, true, [["self-1", "proposed"]], "old"], result.reason);
-  deepStrictEqual([pull!.branch, pull!.title, pull!.state, loop.calls.includes("pr merge")], ["loop-proposal/self-1", "Loop proposal: Read the field", "OPEN", false]);
+  deepStrictEqual([pull!.branch, pull!.title, pull!.state, loop.calls.includes("pr merge")], ["loop-proposal/self-1", "fix(self-repair): harness opus-5.6>sonnet-5.6>opus-5.6: Read the field", "OPEN", false]);
   ok(/PROPOSAL, not merged by the loop/.test(pull!.body) && /\*\*neutral: /.test(pull!.body) && !/merges it once CI passes/.test(pull!.body), pull!.body);
   const record = (name: string) => loop.plain("show", `loop-proposal/self-1:openspec/changes/proposal-read-the-field-self-1/${name}`);
   ok(record("proposal.md").includes("Origin: evolution") && record("proposal.md").includes("no requirement changes") && record(".openspec.yaml").includes("skip_specs: true"));

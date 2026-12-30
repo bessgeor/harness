@@ -158,7 +158,7 @@ test("a step is planned, challenged, written, checked, reviewed, proven and merg
 
   // It is merged into the branch the thread started on, with the step's own words.
   const message = git(run.sources, "log", "-1", "--format=%B", "HEAD^2");
-  match(message, /^Load the model outside of it\n/);
+  match(message, /^refactor\(plain-model\): harness opus-5\.6>sonnet-5\.6>opus-5\.6: Load the model outside of it\n/);
   match(message, /\nGoal: plain-model\nGoal-Step: goal-1\n/);
   equal(git(run.sources, "rev-parse", "HEAD^1").trim(), before);
   match(

@@ -1,4 +1,5 @@
 import { evolutionTrailer } from "../git/change-origin.js";
+import { commitSubject, modelsOfSteps } from "../git/commit-subject.js";
 import type { BranchGit } from "../git/branch-git.js";
 import type { MergeDependencies } from "../publication/merge-once-passed.js";
 import type { PullRequest } from "../publication/pull-request-host.js";
@@ -69,24 +70,26 @@ export function describeAbility(evidence: AbilityEvidence, names: readonly strin
   ].join("\n");
 }
 
+/** The subject of its commits and the title of its pull request: an ability is one of the capture tool's. */
+const subjectOf = ({ models, plan }: AbilityEvidence, message = plan.title) => commitSubject("feat", "screenshot-testing", modelsOfSteps(models), message);
+
 /** Commits an approved ability, `tree`, on the commit it was made from. */
-export function commitAbility(git: BranchGit, { abilityId, plan }: AbilityEvidence, base: string, tree: string): string {
-  return git(["commit-tree", tree, "-p", base, "-F", "-"], { input: `${plan.title.trim()}\n\nThe loop's proposal for an ability it lacks.\n\nLoop-Ability: ${abilityId}\n${evolutionTrailer}\n` }).trim();
+export function commitAbility(git: BranchGit, evidence: AbilityEvidence, base: string, tree: string): string {
+  return git(["commit-tree", tree, "-p", base, "-F", "-"], { input: `${subjectOf(evidence)}\n\nThe loop's proposal for an ability it lacks.\n\nLoop-Ability: ${evidence.abilityId}\n${evolutionTrailer}\n` }).trim();
 }
 
 /** Commits a revision on top of the commit the pull request shows. */
-export function commitRevision(git: BranchGit, { abilityId, plan, revised }: AbilityEvidence, on: string, tree: string): string {
-  return git(["commit-tree", tree, "-p", on, "-F", "-"], { input: `Revise: ${plan.title.trim()}\n\nThe loop's revision for ${revised!.at(-1)}.\n\nLoop-Ability: ${abilityId}\n${evolutionTrailer}\n` }).trim();
+export function commitRevision(git: BranchGit, evidence: AbilityEvidence, on: string, tree: string): string {
+  const { abilityId, plan, revised } = evidence;
+  return git(["commit-tree", tree, "-p", on, "-F", "-"], { input: `${subjectOf(evidence, `revise "${plan.title.trim()}"`)}\n\nThe loop's revision for ${revised!.at(-1)}.\n\nLoop-Ability: ${abilityId}\n${evolutionTrailer}\n` }).trim();
 }
-
-const titleOf = (evidence: AbilityEvidence) => `Loop proposal: ${evidence.plan.title.trim()}`;
 
 /** Pushes the revision to the open pull request and describes it anew. */
 export function pushRevision({ host }: MergeDependencies, evidence: AbilityEvidence, commit: string, pull: PullRequest, names: readonly string[]): void {
   if (pull.headCommit !== commit) host.push(commit, abilityBranch(evidence.abilityId));
-  host.describe(pull.number, { title: titleOf(evidence), body: describeAbility(evidence, names) });
+  host.describe(pull.number, { title: subjectOf(evidence), body: describeAbility(evidence, names) });
 }
 
 export function openAbility(dependencies: MergeDependencies, evidence: AbilityEvidence, commit: string, baseBranch: string, names: readonly string[]): PullRequest {
-  return openChange(dependencies, { branch: abilityBranch(evidence.abilityId), title: titleOf(evidence), body: describeAbility(evidence, names) }, commit, baseBranch);
+  return openChange(dependencies, { branch: abilityBranch(evidence.abilityId), title: subjectOf(evidence), body: describeAbility(evidence, names) }, commit, baseBranch);
 }

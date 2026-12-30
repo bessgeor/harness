@@ -50,6 +50,7 @@ import {
   commitToolRevision,
   describeTool,
   toolBranch,
+  toolSubject,
   type KeptFinding,
   type ToolEvidence,
 } from "./tool-publication.js";
@@ -99,8 +100,6 @@ export function toolObjection(
   }
   return null;
 }
-
-const titleOf = ({ plan }: ToolEvidence): string => `Loop proposal: ${plan.title.trim()}`;
 
 const sameModel = "the profile gives self-dev and self-review the same model";
 
@@ -196,7 +195,7 @@ class ToolWork {
     const { host, names } = this.dependencies;
     const branch = toolBranch(evidence.toolId);
     await waitForOthers(this.dependencies, branch);
-    const title = titleOf(evidence);
+    const title = toolSubject(evidence);
     const body = describeTool(evidence, names);
     const base = host.defaultBranch();
     const { url } = openChange(this.dependencies, { branch, title, body }, commit, base);
@@ -459,7 +458,7 @@ class ToolWork {
     const branch = toolBranch(evidence.toolId);
     await waitForOthers(this.dependencies, branch);
     if (pull.headCommit !== commit) host.push(commit, branch);
-    host.describe(pull.number, { title: titleOf(evidence), body: describeTool(evidence, names) });
+    host.describe(pull.number, { title: toolSubject(evidence), body: describeTool(evidence, names) });
   }
 
   /** What an error makes of the tool; one that is not the work's own ends nothing for good. */
