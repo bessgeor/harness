@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { BranchGit } from "../git/branch-git.js";
 import { evolutionTrailer } from "../git/change-origin.js";
+import { commitSubject } from "../git/commit-subject.js";
 import { SetupError } from "../host/setup-error.js";
 import {
   isAncestor,
@@ -64,7 +65,7 @@ export async function publishProgramVersion(
       throw new NotMerged(`the project names ${named.commit}, which this harness does not hold`);
 
     const branch = `loop-program/${commit.slice(0, 12)}`;
-    const title = `Check with the harness at ${commit.slice(0, 12)}`;
+    const title = commitSubject("ci", "harness", null, `check with ${commit.slice(0, 12)}`);
     const text = `${JSON.stringify({ ...named, commit }, null, 2)}\n`;
     const existing = host.list().find((item) => item.branch === branch);
     if (existing !== undefined && existing.state !== "OPEN")

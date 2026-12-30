@@ -1,4 +1,5 @@
 import { evolutionTrailer } from "../git/change-origin.js";
+import { commitSubject } from "../git/commit-subject.js";
 import { waysPath } from "../coverage/declared-ways.js";
 import { documentText } from "../discovery/registry.js";
 import type { BranchGit } from "../git/branch-git.js";
@@ -101,7 +102,7 @@ async function publishGoal(
     if (base === null) throw new SetupError(`The remote repository has no branch ${baseBranch}.`);
     await dependencies.sleep(0);
     const name = `${goal.name}/${met.thread}`;
-    const title = `Loop goal met: ${goal.name}`;
+    const title = commitSubject("chore", goal.name, null, "record that the goal is met");
     const { commit } = pushedBranch(
       dependencies,
       {

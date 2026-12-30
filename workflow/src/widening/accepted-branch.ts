@@ -4,6 +4,7 @@ import { compiledFolders } from "../compiled-source.js";
 import { SetupError } from "../host/setup-error.js";
 import type { BranchGit } from "../git/branch-git.js";
 import { evolutionTrailer } from "../git/change-origin.js";
+import { commitSubject, goalStepType, type ChangeModels } from "../git/commit-subject.js";
 import type { Worktrees } from "../git/worktrees.js";
 
 /** The trailers a fix commit carries; `Repair-Record` identifies its attempt. */
@@ -52,6 +53,7 @@ export type Promotion = {
   readonly worktree: string;
   readonly trailers: FixTrailers;
   readonly summary: string;
+  readonly models: ChangeModels;
   /**
    * The goal's name, the step's title and the commit that was checked and reviewed, when the change is a step toward a
    * goal and fixes no discrepancy. Exactly that commit's tree is accepted, not what builds and tests left in the worktree.
@@ -88,17 +90,17 @@ export function promote(promotion: Promotion): string | null {
     if (promotion.goal === undefined) worktrees.stage(worktree);
     else worktrees.restore(worktree, promotion.goal.commit);
     if (worktrees.stagedAgainst(worktree, promotion.start, promotion.goal === undefined ? compiledFolders : []).length === 0) return null;
-    fix = worktrees.commitStaged(worktree, promotion.goal === undefined ? fixMessage(trailers, promotion.summary) : goalMessage(trailers, promotion.summary, promotion.goal));
+    fix = worktrees.commitStaged(worktree, promotion.goal === undefined ? fixMessage(trailers, promotion.summary, promotion.models) : goalMessage(trailers, promotion.summary, promotion.goal, promotion.models));
   }
   branch.move(fix, tip);
   return fix;
 }
 
-export function fixMessage(trailers: FixTrailers, summary: string): string {
-  return `Fix discrepancy ${trailers.cluster}\n\n${summary.trim()}\n\nWorkflow-Thread: ${trailers.thread}\nDiscrepancy: ${trailers.cluster}\nRepair-Record: ${trailers.record}\n${evolutionTrailer}\n`;
+export function fixMessage(trailers: FixTrailers, summary: string, models: ChangeModels): string {
+  return `${commitSubject("fix", "parity", models, `discrepancy ${trailers.cluster}`)}\n\n${summary.trim()}\n\nWorkflow-Thread: ${trailers.thread}\nDiscrepancy: ${trailers.cluster}\nRepair-Record: ${trailers.record}\n${evolutionTrailer}\n`;
 }
 
 /** The message of a step toward a goal, which carries the same trailers as a fix with its step in the place of the discrepancy. */
-export function goalMessage(trailers: FixTrailers, summary: string, goal: { readonly name: string; readonly title: string }): string {
-  return `${goal.title.trim()}\n\n${summary.trim()}\n\nWorkflow-Thread: ${trailers.thread}\nGoal: ${goal.name}\nGoal-Step: ${trailers.cluster}\nRepair-Record: ${trailers.record}\n${evolutionTrailer}\n`;
+export function goalMessage(trailers: FixTrailers, summary: string, goal: { readonly name: string; readonly title: string }, models: ChangeModels): string {
+  return `${commitSubject(goalStepType(), goal.name, models, goal.title)}\n\n${summary.trim()}\n\nWorkflow-Thread: ${trailers.thread}\nGoal: ${goal.name}\nGoal-Step: ${trailers.cluster}\nRepair-Record: ${trailers.record}\n${evolutionTrailer}\n`;
 }

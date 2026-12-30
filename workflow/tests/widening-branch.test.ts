@@ -46,7 +46,7 @@ async function thread(threadId: string, clean = false) {
     return folder;
   };
   const promotion = (clusterId: string, worktree: string, accepted: string | null, start = accepted ?? source): Promotion => ({
-    branch, worktrees, accepted, start, worktree, trailers: { thread: threadId, cluster: clusterId, record: `${threadId}/${clusterId}/repair/1` }, summary: `Fixed ${clusterId}.`,
+    branch, worktrees, models: { design: "claude-opus-5-6", develop: "claude-sonnet-5-6", review: "claude-opus-5-6" }, accepted, start, worktree, trailers: { thread: threadId, cluster: clusterId, record: `${threadId}/${clusterId}/repair/1` }, summary: `Fixed ${clusterId}.`,
   });
   return { repo, snapshot, branchGit, worktrees, before, source, branch, widened, promotion };
 }
@@ -171,7 +171,7 @@ test("the first promotion commits the widened worktree on the source commit and 
   deepStrictEqual(untouched(run.repo), run.before);
   equal(run.branch.tip(), fix);
   equal(git(run.repo, "rev-parse", threadBranches.widening("wf-4", "d-1", 1)), fix);
-  equal(git(run.repo, "log", "--format=%s", "accepted/wf-4"), "Fix discrepancy d-1\nSource captured by thread wf-4\ninitial");
+  equal(git(run.repo, "log", "--format=%s", "accepted/wf-4"), "fix(parity): harness opus-5.6>sonnet-5.6>opus-5.6: discrepancy d-1\nSource captured by thread wf-4\ninitial");
   equal(git(run.repo, "diff", "--name-only", run.source, fix), "Chummer/frmCreate.cs");
   equal(run.branch.repairRecord(fix), "wf-4/d-1/repair/1");
   ok(git(run.repo, "log", "-1", "--format=%B", fix).includes("Fixed d-1.\n\nWorkflow-Thread: wf-4\nDiscrepancy: d-1\nRepair-Record: wf-4/d-1/repair/1\nChange-Origin: evolution"));
@@ -311,6 +311,7 @@ test("an attempt that adds a file where the accepted commit has a folder, or a f
 });
 
 test("the commit of a step toward a goal says that the harness decided it", () => {
-  const message = goalMessage({ thread: "wf-1", cluster: "s-1", record: "wf-1/s-1/repair/1" }, "Moved it.", { name: "g", title: "Move it" });
+  const message = goalMessage({ thread: "wf-1", cluster: "s-1", record: "wf-1/s-1/repair/1" }, "Moved it.", { name: "g", title: "Move it" }, { design: "claude-opus-5-6", develop: "claude-sonnet-5-6", review: null });
+  ok(message.startsWith("refactor(g): harness opus-5.6>sonnet-5.6>unknown: Move it\n\nMoved it."), message);
   ok(message.endsWith("\n\nWorkflow-Thread: wf-1\nGoal: g\nGoal-Step: s-1\nRepair-Record: wf-1/s-1/repair/1\nChange-Origin: evolution\n"), message);
 });

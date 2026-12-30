@@ -8,6 +8,7 @@ import { readDocument } from "../steps/read-document.js";
 
 /** What a pull request says of a step toward a goal besides what it says of every fix. */
 export type GoalEvidence = {
+  readonly name: string;
   /** The goal's title and the step's. */
   readonly title: string;
   readonly step: string;
@@ -33,6 +34,7 @@ export function readGoalEvidence(threadFolder: string, stepId: string): GoalEvid
   }
   const { models } = step;
   return {
+    name: document.goal,
     title: document.title,
     step: step.title ?? stepId,
     areas: document.areas,

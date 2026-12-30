@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
+import { commitSubject, type ChangeModels } from "../git/commit-subject.js";
 import type { EvaluatedJobKind } from "../evals/evaluated-job-kinds.js";
 import { SetupError } from "../host/setup-error.js";
 import { entryName } from "../tuning/activation.js";
@@ -23,6 +24,11 @@ export type TuningEvidence = {
   readonly models: readonly { readonly step: string; readonly model: string | null }[];
 };
 
+const proposedStep = "Proposed the change";
+
+/** The job that proposes guidance also writes it, and measurements take the place of a review; undefined when none proposed any. */
+export const tuningModels = (model: string | null | undefined): ChangeModels | null => (model === undefined ? null : { design: model, develop: model });
+
 export async function readTuningEvidence(evalsFolder: string, cycleId: string, modelOf: (recordId: string) => Promise<string | null>): Promise<TuningEvidence> {
   const cycle = readCycle(evalsFolder, cycleId);
   if (cycle.outcome === "running") throw new SetupError(`The tuning cycle ${cycleId} has not ended.`);
@@ -32,7 +38,7 @@ export async function readTuningEvidence(evalsFolder: string, cycleId: string, m
   return {
     jobKind: cycle.jobKind, outcome: cycle.outcome, reasons: cycle.reasons, development: selected?.development ?? null, test: cycle.activation?.comparison ?? null,
     candidate: candidate === null ? null : { tuning: candidate.tuning, rationale: candidate.rationale ?? "" },
-    models: [...(selected === undefined ? [] : [{ step: "Proposed the change", model: await modelOf(selected.record) }]), { step: "Was measured with and without it", model: measured }],
+    models: [...(selected === undefined ? [] : [{ step: proposedStep, model: await modelOf(selected.record) }]), { step: "Was measured with and without it", model: measured }],
   };
 }
 
@@ -76,16 +82,18 @@ function alsoBrought({ events, own }: PublishedPart): string[] {
 }
 const introduction = "**The parity loop tuned one of its own prompts, opened this pull request and merges it once CI passes. Nobody edited it by hand.**";
 
-export function tuningTitle({ jobKind, outcome }: TuningEvidence, { events }: PublishedPart): string {
-  if (events.length > 0) return `Loop tuning: new guidance for the ${jobKind} prompt`;
-  return outcome === "activated" ? `Loop tuning: record a ${jobKind} trial` : `Loop tuning: record a ${jobKind} trial that was not taken`;
+export function tuningTitle({ jobKind, outcome, models }: TuningEvidence, { events }: PublishedPart): string {
+  const proposed = models.find(({ step }) => step === proposedStep)?.model;
+  const by = tuningModels(proposed);
+  if (events.length > 0) return commitSubject("feat", "tuning", by, `new guidance for the ${jobKind} prompt`);
+  return commitSubject("chore", "tuning", by, `record a ${jobKind} trial${outcome === "activated" ? "" : " that was not taken"}`);
 }
 
 /** The title and description for a job kind's configuration that changed without a tuning, such as a rollback. */
 export function describeState(name: string, file: ActiveFile, part: PublishedPart): { readonly title: string; readonly body: string } {
   const now = `use ${entryName(file.active)} for ${file.jobKind}`;
   return {
-    title: `Loop tuning: ${now}`,
+    title: commitSubject("chore", "tuning", null, now),
     body: [
       markers(name, part), `**The parity loop opened this pull request and merges it once CI passes. It brings what changed in the loop's folder outside its tunings: ${now} jobs.**`, "",
       ...part.events.map((event) => `- ${event}`), "",

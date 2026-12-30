@@ -104,7 +104,7 @@ test("an automatic tuning on folders inside the repository activates in a worktr
   notEqual(moved, before);
   equal(trailer(repo, entry.commit!, "Tuning-Cycle"), cycleId);
   equal(trailer(repo, entry.commit!, "Change-Origin"), "evolution");
-  equal(repo.run("log", "-1", "--format=%s", entry.commit!), "Tune hypothesis: activated");
+  equal(repo.run("log", "-1", "--format=%s", entry.commit!), "feat(tuning): harness unknown>unknown>none: hypothesis trial activated");
   deepStrictEqual(repo.run("diff-tree", "-r", "--name-only", "--no-commit-id", `${entry.commit}^`, entry.commit!).split("\n"),
     ["workflow/evals/certificates/hypothesis.json", "workflow/evals/tuning/active/hypothesis.json", "workflow/evals/tuning/holdout.json"]);
   // The checkout was fast-forwarded: it holds the active file, the ledger and the certificate, and nothing is uncommitted.
@@ -132,7 +132,7 @@ test("a refused activation in a worktree still commits and merges the ledger's e
   const entry = finished(context.paths.evalsFolder);
   const cycle = readCycle(context.paths.evalsFolder, entry.cycle!);
   deepStrictEqual([entry.outcome, cycle.outcome], ["rejected", "rejected"]);
-  equal(repo.run("log", "-1", "--format=%s", entry.commit!), "Tune hypothesis: rejected");
+  equal(repo.run("log", "-1", "--format=%s", entry.commit!), "chore(tuning): harness unknown>unknown>none: hypothesis trial rejected");
   equal(trailer(repo, repo.run("rev-parse", "main"), "Merged-Tuning"), entry.cycle);
   deepStrictEqual(treeFiles(repo, "main"), ["workflow/evals/certificates/README.md", "workflow/evals/tuning/holdout.json"]);
   deepStrictEqual(readLedger(repo.tuningFolder).exposures.map((exposure) => exposure.testRun), [cycle.holdout!.run]);

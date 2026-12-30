@@ -1,9 +1,10 @@
 import { evolutionTrailer } from "../git/change-origin.js";
+import { commitSubject } from "../git/commit-subject.js";
 import type { BranchGit } from "../git/branch-git.js";
 import { SetupError } from "../host/setup-error.js";
 import { readAttempts } from "../discovery/attempts.js";
 import { readRegistry, type RegistryPaths } from "../discovery/registry.js";
-import { describeCases, markedDiscovery } from "./case-evidence.js";
+import { caseModels, describeCases, markedDiscovery } from "./case-evidence.js";
 import { caseFilePaths, casesAt, caseFileTexts, newCases, withCases, type Cases, type NewCases } from "./case-files.js";
 import { isExpected, mergeOncePassed, NotMerged, StillWaiting, type MergeDependencies } from "./merge-once-passed.js";
 import { pushedBranch, treeWith, withHead } from "./own-branch.js";
@@ -25,14 +26,20 @@ export type CasePublicationDependencies = MergeDependencies & {
 
 const count = (cases: number) => `${cases} ${cases === 1 ? "case" : "cases"}`;
 
+/** The subject of a discovery's commit and the title of its pull request. */
+async function subjectOf({ discovery, entries }: NewCases, modelOf: CasePublicationDependencies["modelOf"]): Promise<string> {
+  const { chose, wrote } = await caseModels(entries, modelOf);
+  return commitSubject("test", "screenshot-testing", { design: chose, develop: wrote }, `add ${count(entries.length)} from ${discovery}`);
+}
+
 /** Commits a discovery's cases on `parents`, the last of which is the default branch. */
-function commitCases(dependencies: CasePublicationDependencies, local: Cases, discovery: string, parents: readonly string[]): string {
+function commitCases(dependencies: CasePublicationDependencies, local: Cases, discovery: string, subject: string, parents: readonly string[]): string {
   const { git, names } = dependencies;
   const onto = parents.at(-1)!;
   const base = casesAt(git, onto, local.registry);
   const added = newCases(git, onto, base, local, names).find((item) => item.discovery === discovery) ?? { discovery, entries: [], withheld: [] };
   return git(["commit-tree", treeWith(git, onto, caseFileTexts(withCases(base, local, added))), ...parents.flatMap((parent) => ["-p", parent]), "-F", "-"], {
-    input: `Add ${count(added.entries.length)} the loop discovered\n\nLoop-Cases: ${discovery}\n${evolutionTrailer}\n`,
+    input: `${subject}\n\nLoop-Cases: ${discovery}\n${evolutionTrailer}\n`,
   }).trim();
 }
 
@@ -57,12 +64,12 @@ async function publishDiscovery(dependencies: CasePublicationDependencies, local
     if (base === null) throw new SetupError(`The remote repository has no branch ${baseBranch}.`);
     // Read before anything is pushed.
     const replaced = casesAt(git, base, local.registry).registry.entries.filter((entry) => found.entries.some((item) => item.case === entry.case || item.actionsSha256 === entry.actionsSha256));
-    const text = { title: `Loop cases: ${count(found.entries.length)} from ${discovery}`, body: await describeCases(found, replaced.map((entry) => entry.case), dependencies.modelOf) };
+    const text = { title: await subjectOf(found, dependencies.modelOf), body: await describeCases(found, replaced.map((entry) => entry.case), dependencies.modelOf) };
     await dependencies.sleep(0);
     const branch = `loop-cases/${discovery}`;
     const { commit, updated } = pushedBranch(dependencies, {
       branch, what: "the discovery's cases", reference: `refs/loop-cases/${discovery}`,
-      commit: (parents) => commitCases(dependencies, local, discovery, parents), isOutdated: (pushed) => isOutdated(git, pushed, base),
+      commit: (parents) => commitCases(dependencies, local, discovery, text.title, parents), isOutdated: (pushed) => isOutdated(git, pushed, base),
     }, base);
     if (pullRequest === null) pullRequest = host.open({ branch, base: baseBranch, ...text });
     else if (updated) host.describe(pullRequest.number, text);

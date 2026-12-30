@@ -33,10 +33,10 @@ test("each fix becomes a pull request of its own on the default branch and is me
   const head = repository.plain("rev-parse", "HEAD");
   const result = await repository.publish();
   deepStrictEqual([result.failure, brief(result)], [null, ["wf-1/d-1 merged: null", "wf-1/d-2 merged: null"]]);
-  deepStrictEqual(repository.pulls.map((pull) => [pull.state, pull.branch, pull.title]), [["MERGED", "loop-fix/wf-1/d-1", "Loop fix d-1: Chummer/a.cs"], ["MERGED", "loop-fix/wf-1/d-2", "Loop fix d-2: Chummer/b.cs"]]);
+  deepStrictEqual(repository.pulls.map((pull) => [pull.state, pull.branch, pull.title]), [["MERGED", "loop-fix/wf-1/d-1", "fix(parity): harness none>model-b>none: d-1 in Chummer/a.cs"], ["MERGED", "loop-fix/wf-1/d-2", "fix(parity): harness none>model-b>none: d-2 in Chummer/b.cs"]]);
   deepStrictEqual([repository.onDefault("Chummer/a.cs"), repository.onDefault("Chummer/b.cs"), repository.onDefault("workflow/x.ts"), repository.onDefault("workflow/y.ts")], ["two", "two", "one", "else"]);
   // The fix commit's own message holds a model's text.
-  equal(repository.plain("log", "-1", "--format=%B", repository.pulls[0]!.headCommit), "Loop fix d-1: Chummer/a.cs\n\nLoop-Fix: wf-1/d-1\nChange-Origin: evolution");
+  equal(repository.plain("log", "-1", "--format=%B", repository.pulls[0]!.headCommit), "fix(parity): harness none>model-b>none: d-1 in Chummer/a.cs\n\nLoop-Fix: wf-1/d-1\nChange-Origin: evolution");
   deepStrictEqual([repository.plain("rev-parse", "HEAD"), repository.plain("status", "--porcelain")], [head, ""]);
   // Published once: the pull requests are found again.
   deepStrictEqual(brief(await repository.publish()), ["wf-1/d-1 merged: merged before", "wf-1/d-2 merged: merged before"]);
@@ -44,7 +44,7 @@ test("each fix becomes a pull request of its own on the default branch and is me
 });
 
 const goal: GoalEvidence = {
-  title: "A plain model", step: "Load it outside", areas: ["Core/", "tests/"], models: [], before: 9, after: 4, preparatory: false,
+  name: "plain-model", title: "A plain model", step: "Load it outside", areas: ["Core/", "tests/"], models: [], before: 9, after: 4, preparatory: false,
   change: { files: 2, added: 5, removed: 7 }, rounds: 2, style: ["The change keeps to every preference."],
 };
 
@@ -53,7 +53,7 @@ test("a step toward a goal is published under its title, with the tests it may c
   repository.fix("wf-1/goal-1", { "Core/a.cs": "two\n", "tests/ModelTests.cs": "two\n" });
   repository.fix("wf-1/goal-2", { "workflow/x.ts": "two\n" });
   deepStrictEqual(brief(await repository.publish()), ["wf-1/goal-1 merged: null", "wf-1/goal-2 not_merged: the fix changes workflow/x.ts, which the loop may not publish"]);
-  deepStrictEqual(repository.pulls.map((pull) => [pull.title, pull.state]), [["Loop step: Load it outside", "MERGED"]]);
+  deepStrictEqual(repository.pulls.map((pull) => [pull.title, pull.state]), [["refactor(plain-model): harness none>model-b>none: Load it outside", "MERGED"]]);
   const { body } = repository.pulls[0]!;
   ok(body.includes('A step toward the goal "A plain model".') && body.includes("had 9 uses that the goal forbids before, and has 4 now"), body);
   ok(body.includes("2 rounds: 2 files, +5 -7 lines") && !body.includes("The fix was made for these captures"), body);
