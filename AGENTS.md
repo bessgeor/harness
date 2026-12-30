@@ -10,6 +10,9 @@
   3. `verification.md`;
   4. `npx openspec archive <change-name>` as the final commit.
 - Say who decided the change: `evolution`, the harness itself, or `explicit`, a person asked for it, also when an agent writes it. `proposal.md` has the line `Origin: evolution` or `Origin: explicit` between its title and its first section, and every commit ends with the trailer `Change-Origin: evolution` or `Change-Origin: explicit`, in one paragraph with its other trailers such as `Co-Authored-By`. CI's job `origin` (`ci/change-origin.mjs`) fails a pull request without them. It leaves out merge commits and commits made on one from before the rule. The harness's own branches (`loop-…`) are checked, too. The harness adds the trailer with `evolutionTrailer` (`workflow/src/git/change-origin.ts`).
+- Write commit subjects and pull request titles as Conventional Commits that say who made the change, `type(scope): maker: message`. `!` goes after the scope, `feat(scope)!:`, and only for a breaking change. Merge commits keep git's words.
+  - Yours, when you work with a person: `feat(intent-2-goal): manager opus-5.6: message`, with the short name of the model you are.
+  - The harness's: `feat(screenshot-testing): harness opus-5.6>sonnet-5.6>opus-5.6: message`, with the models that designed, developed and reviewed the change; `none` for a step no model took, `unknown` for one whose record names none, and no names when the program made the change without a model. Write every such subject with `commitSubject` (`workflow/src/git/commit-subject.ts`).
 - Run `npm run openspec:validate` (strict) before every commit that touches `openspec/`. A failing validation blocks the change.
 
 ## One change per pull request
