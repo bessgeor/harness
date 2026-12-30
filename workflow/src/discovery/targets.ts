@@ -62,7 +62,8 @@ export const TargetSchema = z.strictObject({
   tooltips: z.array(z.string().min(1)).optional(),
   /**
    * For a `tooltips` target, a menu's `controls` target or a `handler` target of bindings only a menu path, a press of the
-   * mouse or a press of a key proves, what proves it, which no prompt text says; absent otherwise.
+   * mouse or a press of a key proves, what proves it, which no prompt text says; and for every target of a dialog that only
+   * menu items a path invokes open, how to open and leave it. Absent otherwise.
    */
   proof: z.string().min(1).optional(),
 });
@@ -130,6 +131,28 @@ function invokeProofText(route: MenuRoute, invoked: string): string {
   return `A capture, then an invokeMenu with control ${route.controls.join(" or ")} and item "${route.path}", then a capture, `
     + `proves the Click of ${invoked}. ${pathNote}`;
 }
+/**
+ * For each reachable class that only menu items a path invokes open, what a target of it says besides: how to open it and to
+ * leave it, as the versioned prompt texts list neither.
+ */
+function dialogProofTexts(inventory: SourceInventory, manifest: CoverageManifest): Map<string, string> {
+  const { invocable } = menuPathProofs(inventory);
+  const bound = new Map(inventory.classes.flatMap((item) => item.interactions.map((interaction) => [interaction.id, { item, interaction }] as const)));
+  return new Map(manifest.classes.flatMap((declared): [string, string][] => {
+    if (declared.scope !== "reachable") return [];
+    const ways = declared.entries.flatMap((entry) => {
+      const found = bound.get(entry);
+      if (found === undefined || found.interaction.event !== "Click" || isProvable(found.item, found.interaction)) return [];
+      const route = invocable.get(`${found.item.name}.${found.interaction.target}`);
+      if (route === undefined) return [];
+      const form = modeOfForm(found.item.name) === null ? "" : ` in a case that works on ${found.item.name}`;
+      return [`an invokeMenu with control ${route.controls.join(" or ")} and item "${route.path}"${form}`];
+    });
+    if (ways.length === 0 || ways.length < declared.entries.length) return [];
+    return [[declared.name, `Its dialog opens with ${ways.join(", or ")}, and closeDialog leaves it. ${pathNote}`]];
+  }));
+}
+
 /** What a press of the mouse is on: a row of a tree view, list box or list view, a node of a tree view, or a picture. */
 type PressKind = "row" | "node" | "picture";
 /** What proves the bindings of each kind of press: the versioned prompt texts list no `pointerClick` or `doubleClick`. */
@@ -461,6 +484,11 @@ export function computeTargets(input: TargetInput): TargetsDocument {
     const tooltips = tooltipTargets(item, input.manifest, input.provedTooltips ?? new Set());
     for (const target of tooltips.targets) groups.set(target.id, target);
     if (tooltips.covered > 0) coveredByRegistry.tooltips = (coveredByRegistry.tooltips ?? 0) + tooltips.covered;
+  }
+  const dialogs = dialogProofTexts(input.inventory, input.manifest);
+  for (const target of groups.values()) {
+    const opening = dialogs.get(target.class);
+    if (opening !== undefined) target.proof = target.proof === undefined ? opening : `${target.proof} ${opening}`;
   }
   return {
     schemaVersion: 3, baselineThread: input.baselineThread, sourceSha256: input.inventory.sourceSha256,

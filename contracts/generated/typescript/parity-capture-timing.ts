@@ -7,6 +7,7 @@ export const OperationSchema = z.enum([
     "capture",
     "click",
     "close",
+    "closeDialog",
     "contextMenu",
     "doubleClick",
     "hover",

@@ -3,6 +3,7 @@ import type {
   ActionProof, CoverageManifest, ExerciseProof, ManifestControl, ManifestInteraction, ManifestTooltip, PromptProof, PromptStatus, TabProof, TupleStatus,
 } from "./coverage-manifest-document.js";
 import type { ActionObservation, CaptureObservation, RunObservation } from "./run-observations.js";
+import { withMenuDialogs } from "./dialog-reach.js";
 import { eventsAfterTheKey, keysOf } from "./key-proofs.js";
 import { isTold, menuPathProofs, menuTexts, resolveMenuPath, type ResolvedPath } from "./menu-paths.js";
 import { pointerAction } from "./pointer-proofs.js";
@@ -36,7 +37,7 @@ const passiveActions: readonly string[] = ["wait:", "waitFor:"];
 
 /** Whether an action changes the app other than by selecting a tab: it may change the visible page by itself. */
 function changesTheApp(action: string): boolean {
-  return actingTarget(action) !== null || action.startsWith("answerMessageBox:") || action === "saveReload";
+  return actingTarget(action) !== null || action.startsWith("answerMessageBox:") || action === "saveReload" || action === "closeDialog";
 }
 
 /** A case as planned: its captures in action order. */
@@ -369,7 +370,7 @@ function promptStatuses(prompts: readonly InventoryPrompt[], evidence: readonly 
  */
 export function buildCoverageManifest(input: ManifestInput): CoverageManifest {
   const { inventory, scope } = input;
-  const reach = checkScope(scope, inventory, input.scopePath);
+  const reach = withMenuDialogs(checkScope(scope, inventory, input.scopePath), inventory, scope);
   const index = new ClassIndex(inventory.classes);
   const cases = runsByCase(input.plan, input.runs);
   const byClass = new Map(inventory.classes.map((item) => [item.name, item]));

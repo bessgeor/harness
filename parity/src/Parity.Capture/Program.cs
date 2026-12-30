@@ -51,6 +51,8 @@ internal static class Program
         services.AddSingleton<IKeyWindows, Win32KeyWindows>();
         services.AddSingleton<IKeyboard, Win32Keyboard>();
         services.AddSingleton<KeyActions>();
+        services.AddSingleton<IDialogWindows, Win32DialogWindows>();
+        services.AddSingleton<DialogCloser>();
         services.AddSingleton<IPointerRest, PointerRest>();
         services.AddSingleton<TextCursor>();
         services.AddSingleton<KeyboardCues>();
