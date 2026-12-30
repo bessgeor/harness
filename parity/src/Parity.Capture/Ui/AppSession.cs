@@ -36,6 +36,7 @@ internal sealed class AppSession(
     HoverActions hovers,
     PointerActions presses,
     KeyActions keys,
+    DialogCloser closer,
     DialogSafeCaller caller) : IAppSession
 {
     private static readonly TimeSpan WindowTimeout = TimeSpan.FromSeconds(60);
@@ -210,6 +211,8 @@ internal sealed class AppSession(
         WaitForStableBounds();
         keys.PressKey(context, control, key);
     }
+
+    public void CloseDialog() => closer.Close(LeftActing(), LiveWindow());
 
     /// <summary>
     /// Saves from the character form, closes the app, which must exit by itself, and opens the saved file in a new

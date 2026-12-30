@@ -116,6 +116,12 @@ internal static class NativeMethods
     public const uint GwChild = 5;
     public const int WmNull = 0x0000;
     public const uint SmtoNormal = 0x0000;
+    public const int WmClose = 0x0010;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool PostMessage(IntPtr handle, int message, IntPtr wParam, IntPtr lParam);
+
     public const ushort VkTab = 0x09;
     public const ushort VkEscape = 0x1B;
     public const ushort VkControl = 0x11;

@@ -1,6 +1,7 @@
 import { adapter, originalApp } from "../adapter.js";
 import { SetupError } from "../host/setup-error.js";
 import { bodyFacts, type BodyFacts, type Call, type CodeFile, type CodeMethod, type Token } from "./code-parser.js";
+import { writeTargets, type WriteTarget } from "./source-inventory-document.js";
 
 /** Those of the app itself, which only one with an original names. */
 const outsideWindows = adapter.outsideWindows ?? [];
@@ -21,6 +22,21 @@ const mdiSources: ReadonlySet<string> = new Set(["MdiChildren", "ActiveMdiChild"
 export const ownReceivers: ReadonlySet<string> = new Set(["this", "base"]);
 /** The designer's layout method: it creates the form's controls and components, and showing none of them is an effect. */
 const layoutMethod = "InitializeComponent";
+
+/** A body that names one of these and calls one of `registryWrites` writes the registry; reading a value is no write. */
+const registryTypes: readonly string[] = ["Registry", "RegistryKey"];
+const registryWrites: ReadonlySet<string> = new Set(["SetValue", "DeleteValue", "DeleteSubKey", "DeleteSubKeyTree"]);
+/** The member accesses by which a body writes, copies, moves or deletes a file or folder. */
+const fileWrites: readonly string[] = [
+  ...["Create", "CreateNew", "OpenOrCreate", "Append", "Truncate"].map((mode) => `FileMode.${mode}`),
+  ...[
+    "AppendAllLines", "AppendAllText", "AppendText", "Copy", "Create", "CreateText", "Delete", "Move", "OpenWrite",
+    "Replace", "SetAttributes", "WriteAllBytes", "WriteAllLines", "WriteAllText",
+  ].map((member) => `File.${member}`),
+  ...["CreateDirectory", "Delete", "Move"].map((member) => `Directory.${member}`),
+];
+/** A type whose instances write a file. */
+const fileWriter = "StreamWriter";
 
 /** A language string a message box text reads, by its key, with the method and line that name it. */
 export type LanguagePart = { readonly kind: "language"; readonly key: string; readonly method: string; readonly file: string; readonly line: number };
@@ -429,6 +445,25 @@ export class CodeIndex {
       }
     }
     return false;
+  }
+
+  /**
+   * What a handler writes, sorted; empty when it writes neither files nor the registry. It follows only the calls whose
+   * method name one class defines (and the subscribers of a raised event): a call by a name that several classes define
+   * runs one of those classes' methods at most, and following each of them would mark nearly every binding as a writer,
+   * as some class's method of a common name writes.
+   */
+  writes(className: string, handler: string): readonly WriteTarget[] {
+    const found = new Set<WriteTarget>();
+    for (const method of this.walk(this.methodsOf(className, handler), "unambiguous").methods) {
+      const facts = this.facts.get(method)!;
+      const fields = this.fields.get(method.className);
+      const namesRegistry = [...facts.identifiers].some((name) => registryTypes.includes(name) || registryTypes.includes(fields?.get(name) ?? ""))
+        || [...facts.locals.values()].some((local) => [...local.types].some((type) => registryTypes.includes(type)));
+      if (namesRegistry && facts.calls.some((call) => !call.constructs && registryWrites.has(call.name))) found.add("registry");
+      if (facts.creates.has(fileWriter) || fileWrites.some((member) => facts.memberAccesses.has(member))) found.add("files");
+    }
+    return writeTargets.filter((target) => found.has(target));
   }
 
   /**

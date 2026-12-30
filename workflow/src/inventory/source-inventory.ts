@@ -6,7 +6,7 @@ import { CodeIndex, ownReceivers, partId, type LanguagePart, type ReachedPrompt 
 import { parseCodeFile, type CodeFile } from "./code-parser.js";
 import { parseDesigner, type DesignerClass } from "./designer-parser.js";
 import { languageFile, readLanguageStrings } from "./language-strings.js";
-import type { InventoryClass, InventoryControl, InventoryPrompt, SourceInventory } from "./source-inventory-document.js";
+import { writeTargets, type InventoryClass, type InventoryControl, type InventoryPrompt, type SourceInventory, type WriteTarget } from "./source-inventory-document.js";
 import { tooltipsIn } from "./tooltips.js";
 
 const designerSuffix = ".Designer.cs";
@@ -176,6 +176,7 @@ export function buildSourceInventory(root: string, sourcePaths: readonly string[
   // A menu item's tag only adds to what is known of it, so a source without a language file gives none.
   const tagged: EnglishText = (key) => existsSync(join(root, languageFile())) ? english(key) : undefined;
   const classes = designers.map((item) => complete(item, index, formClasses, userControls, english, tagged, read)).sort((left, right) => ordinal(left.name, right.name));
+  const writes = writesOf(designers, index);
   const hashed = [...texts].filter(([, text]) => text !== null).map(([path, text]) => `${path}\t${sha256Text(text!)}`);
   return {
     schemaVersion: 5,
@@ -187,5 +188,19 @@ export function buildSourceInventory(root: string, sourcePaths: readonly string[
       controls: classes.reduce((sum, item) => sum + item.controls.length, 0),
       interactions: classes.reduce((sum, item) => sum + item.interactions.length, 0),
     },
+    writes,
   };
+}
+
+/** What each binding writes, by binding ID; bindings of one ID, several handlers of one event, write what any of them does. */
+function writesOf(designers: readonly DesignerClass[], index: CodeIndex): Record<string, WriteTarget[]> {
+  const found = new Map<string, Set<WriteTarget>>();
+  for (const item of designers) {
+    for (const interaction of item.interactions) {
+      const written = index.writes(item.name, interaction.handler);
+      if (written.length > 0) found.set(interaction.id, new Set([...(found.get(interaction.id) ?? []), ...written]));
+    }
+  }
+  return Object.fromEntries([...found].sort(([left], [right]) => ordinal(left, right))
+    .map(([id, written]) => [id, writeTargets.filter((target) => written.has(target))]));
 }

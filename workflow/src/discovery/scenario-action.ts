@@ -23,5 +23,6 @@ export const ScenarioActionSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("doubleClick"), control: z.string().min(1), item: z.string().min(1) }),
   // The item is the key.
   z.strictObject({ type: z.literal("pressKey"), control: z.string().min(1), item: z.enum(pressedKeys) }),
+  z.strictObject({ type: z.literal("closeDialog") }),
 ]);
 export type ScenarioAction = z.infer<typeof ScenarioActionSchema>;

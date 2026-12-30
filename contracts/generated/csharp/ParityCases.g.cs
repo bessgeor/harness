@@ -111,11 +111,15 @@ namespace Parity.Contracts.ParityCases
     /// capture shows every menu it opened, which are closed again before the window is captured.
     /// invokeMenu invokes the last item of its path, which opens no drop-down; on a menu strip
     /// its path has at least two parts. answerMessageBox uses button; saveReload takes no field.
-    /// hover uses control: it rests the pointer on the control (for a tree view, on its selected
-    /// node) until its tooltip shows, so that the next capture shows the tooltip; it fails when
-    /// the mouse does not reach the control, as one scrolled out of its panel or covered, and
-    /// when no tooltip shows; a tree view's tooltip is the note of its selected node, and one
-    /// that only repeats the node's name, as a tree shows for a name it cuts off, fails too. The
+    /// closeDialog takes no field: it closes the active dialog without pressing a button, as
+    /// Alt+F4 does, so a modal dialog gives Cancel. It fails when the active window is the main
+    /// window or a message box, which answerMessageBox answers, or when the dialog stays active;
+    /// a message box that the dialog shows over itself while closing counts as done. hover uses
+    /// control: it rests the pointer on the control (for a tree view, on its selected node)
+    /// until its tooltip shows, so that the next capture shows the tooltip; it fails when the
+    /// mouse does not reach the control, as one scrolled out of its panel or covered, and when
+    /// no tooltip shows; a tree view's tooltip is the note of its selected node, and one that
+    /// only repeats the node's name, as a tree shows for a name it cuts off, fails too. The
     /// capture that shows a tooltip counts for that tooltip only, as the tooltip hides part of
     /// the window. pointerClick and doubleClick press the primary mouse button, which no other
     /// action does, and then take the pointer back. pointerClick uses control and, for a tree
@@ -210,7 +214,7 @@ namespace Parity.Contracts.ParityCases
     /// </summary>
     public enum MessageBoxButton { Abort, Cancel, Ignore, No, Ok, Retry, Yes };
 
-    public enum CaseActionType { AnswerMessageBox, Capture, Click, ContextMenu, DoubleClick, Hover, Include, InvokeMenu, OpenMenu, PointerClick, PressKey, SaveReload, SelectItem, SelectTab, SetValue, Wait, WaitFor };
+    public enum CaseActionType { AnswerMessageBox, Capture, Click, CloseDialog, ContextMenu, DoubleClick, Hover, Include, InvokeMenu, OpenMenu, PointerClick, PressKey, SaveReload, SelectItem, SelectTab, SetValue, Wait, WaitFor };
 
     public partial class ParityCases
     {
@@ -338,6 +342,8 @@ namespace Parity.Contracts.ParityCases
                     return CaseActionType.Capture;
                 case "click":
                     return CaseActionType.Click;
+                case "closeDialog":
+                    return CaseActionType.CloseDialog;
                 case "contextMenu":
                     return CaseActionType.ContextMenu;
                 case "doubleClick":
@@ -382,6 +388,9 @@ namespace Parity.Contracts.ParityCases
                     return;
                 case CaseActionType.Click:
                     JsonSerializer.Serialize(writer, "click", options);
+                    return;
+                case CaseActionType.CloseDialog:
+                    JsonSerializer.Serialize(writer, "closeDialog", options);
                     return;
                 case CaseActionType.ContextMenu:
                     JsonSerializer.Serialize(writer, "contextMenu", options);

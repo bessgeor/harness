@@ -65,6 +65,9 @@
         { "type": "capture", "name": "special-menu" },
         { "type": "invokeMenu", "control": "menuStrip", "item": "Special > Re-apply Improvements" },
         { "type": "answerMessageBox", "button": "No" },
+        { "type": "invokeMenu", "control": "menuStrip", "item": "Tools > Settings" },
+        { "type": "capture", "name": "settings-dialog" },
+        { "type": "closeDialog" },
         { "type": "saveReload" },
         { "type": "capture", "name": "reloaded" }
       ]

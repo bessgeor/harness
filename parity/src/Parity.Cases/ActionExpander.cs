@@ -101,6 +101,9 @@ public sealed class ActionExpander
             case CaseActionType.SaveReload:
                 Allow(action, location);
                 return new SaveReloadAction();
+            case CaseActionType.CloseDialog:
+                Allow(action, location);
+                return new CloseDialogAction();
             case CaseActionType.Hover:
                 Allow(action, location, control: true);
                 return new HoverAction(action.Control!);
@@ -228,6 +231,7 @@ public sealed class ActionExpander
         CaseActionType.PointerClick => "pointerClick",
         CaseActionType.DoubleClick => "doubleClick",
         CaseActionType.PressKey => "pressKey",
+        CaseActionType.CloseDialog => "closeDialog",
         _ => type.ToString(),
     };
 }

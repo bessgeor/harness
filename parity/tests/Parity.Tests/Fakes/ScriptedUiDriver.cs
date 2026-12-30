@@ -146,6 +146,8 @@ internal sealed class ScriptedUiDriver : IUiDriver
             }
         }
 
+        public void CloseDialog() => owner.Calls.Add("closeDialog");
+
         private void Act(string call, string control)
         {
             owner.Calls.Add(call);

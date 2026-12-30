@@ -70,6 +70,12 @@ internal interface IAppSession : IDisposable
     /// </summary>
     void PressKey(string control, string key);
 
+    /// <summary>
+    /// Closes the active dialog without pressing a button, as Alt+F4 does; fails when the active window is the main window or a
+    /// message box, or when the dialog stays active.
+    /// </summary>
+    void CloseDialog();
+
     Bitmap Capture();
 
     /// <summary>Moves the focus as a capture does, without taking one; the app can open a window when a control loses it.</summary>

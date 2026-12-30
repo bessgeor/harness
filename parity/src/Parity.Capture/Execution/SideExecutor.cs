@@ -165,6 +165,9 @@ internal sealed class SideExecutor(IUiDriver driver)
             case PressKeyAction pressed:
                 session.PressKey(pressed.Control, pressed.Key);
                 break;
+            case CloseDialogAction:
+                session.CloseDialog();
+                break;
             case CaptureAction capture:
                 string path = capturePath(capture.CaptureName);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);

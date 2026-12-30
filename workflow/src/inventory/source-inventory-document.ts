@@ -2,6 +2,10 @@ import { z } from "zod";
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 
+/** What code can change outside the app's own memory and windows, in the order a list names them. */
+export const writeTargets = ["files", "registry"] as const;
+export type WriteTarget = (typeof writeTargets)[number];
+
 export const InventoryControlSchema = z.strictObject({
   name: z.string().min(1),
   /** The field's declared type as the designer writes it, for example `System.Windows.Forms.Button`. */
@@ -117,5 +121,10 @@ export const SourceInventorySchema = z.strictObject({
   languageSha256: sha256.nullable(),
   classes: z.array(InventoryClassSchema),
   totals: z.strictObject({ classes: z.number().int(), controls: z.number().int(), interactions: z.number().int() }),
+  /**
+   * What the bindings write (see `CodeIndex.writes`), by binding ID; a binding that writes nothing has no entry. An older
+   * inventory has no such field, which means that what its bindings write is not known, never that they write nothing.
+   */
+  writes: z.record(z.string().min(1), z.array(z.enum(writeTargets)).min(1)).optional(),
 });
 export type SourceInventory = z.infer<typeof SourceInventorySchema>;

@@ -184,12 +184,12 @@ export type ReachAnalysis = {
   readonly unsafe: ReadonlyMap<string, string>;
 };
 
-function ordinal(left: string, right: string): number {
+export function ordinal(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
 /** Bindings that an event deferral does not already defer. */
-function liveBindings(item: InventoryClass, deferredEvents: Readonly<Record<string, string>>): InventoryInteraction[] {
+export function liveBindings(item: InventoryClass, deferredEvents: Readonly<Record<string, string>>): InventoryInteraction[] {
   return item.interactions.filter((interaction) => deferredEvents[interaction.event] === undefined);
 }
 

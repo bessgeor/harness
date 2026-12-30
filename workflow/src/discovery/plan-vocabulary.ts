@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { SetupError } from "../host/setup-error.js";
 import type { CoverageManifest } from "../inventory/coverage-manifest-document.js";
+import { writeReason } from "../inventory/dialog-reach.js";
 import { formClasses, menuItems, rootMenu, toldItems, type MenuNode } from "../inventory/menu-paths.js";
 import { hoveredTooltip, menusOf, toldMenus } from "../inventory/reach.js";
 import type { InventoryClass, InventoryControl, SourceInventory } from "../inventory/source-inventory-document.js";
@@ -109,6 +110,11 @@ const VocabularyClassSchema = z.strictObject({
   hosted: z.array(VocabularyHostedSchema),
   /** Present for a form a case opens whose window's menu strip offers a drop-down. */
   menuBar: VocabularyMenuBarSchema.optional(),
+  /**
+   * The bindings that closing its window raises and that have an effect or write, each with that reason: `closeDialog` must
+   * not close it. Absent when there is none.
+   */
+  closeUnsafe: z.string().min(1).optional(),
 });
 export type VocabularyClass = z.infer<typeof VocabularyClassSchema>;
 
@@ -208,6 +214,19 @@ function hostedClasses(item: InventoryClass, byName: ReadonlyMap<string, Invento
   return queue.slice(1).filter((entry) => inScope(entry.name)).sort((left, right) => ordinal(left.name, right.name));
 }
 
+/** The events a window raises while it closes. */
+const closingEvents: ReadonlySet<string> = new Set(["Closing", "Closed", "FormClosing", "FormClosed"]);
+
+/** What closing a class's window raises that a plan must not, or undefined: no binding of a form itself is in the vocabulary. */
+function closingReason(item: InventoryClass, writes: NonNullable<SourceInventory["writes"]>): string | undefined {
+  const found = item.interactions.flatMap((interaction) => {
+    if (interaction.target !== null || !closingEvents.has(interaction.event)) return [];
+    const reason = interaction.effects.length > 0 ? interaction.effects.join(", ") : writeReason(writes, interaction.id);
+    return reason === null ? [] : [`${interaction.id} (unsafe: ${reason})`];
+  });
+  return found.length === 0 ? undefined : found.join(", ");
+}
+
 /** The plan vocabulary of the baseline's active and reachable classes, by class name. */
 export function buildPlanVocabulary(inventory: SourceInventory, manifest: CoverageManifest, strings: readonly LanguageString[]): VocabularyClass[] {
   const unsafe = new Map(manifest.interactions.flatMap((interaction) => (interaction.status === "deferred" && interaction.reason.startsWith("unsafe: ")
@@ -223,7 +242,11 @@ export function buildPlanVocabulary(inventory: SourceInventory, manifest: Covera
       const tabTexts = item.controls.some((control) => control.formsType === "TabPage") ? knownTabTexts(item.name, inventory, manifest, strings) : [];
       const hosted = hostedClasses(item, byName, inScope).map((entry) => ({ name: entry.name, ...classParts(entry, unsafe) }));
       const menuBar = menuBarOf(item, inventory, unsafe, inScope);
-      return [{ name: item.name, scope, tabTexts, ...classParts(item, unsafe), hosted, ...(menuBar === undefined ? {} : { menuBar }) }];
+      const closeUnsafe = closingReason(item, inventory.writes ?? {});
+      return [{
+        name: item.name, scope, tabTexts, ...classParts(item, unsafe), hosted, ...(menuBar === undefined ? {} : { menuBar }),
+        ...(closeUnsafe === undefined ? {} : { closeUnsafe }),
+      }];
     })
     .sort((left, right) => ordinal(left.name, right.name));
 }

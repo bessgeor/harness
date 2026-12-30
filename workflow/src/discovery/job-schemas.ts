@@ -5,7 +5,7 @@ export const scenarioPromptVersion = "scenario-v6";
 
 export const feasibilities = ["feasible", "uncertain", "infeasible"] as const;
 /** The case-file actions a plan may use; `planActions` in the plan validator gives each its fields, its rule and its case-file action. */
-export const planActionTypes = ["selectTab", "waitFor", "wait", "capture", "setValue", "click", "selectItem", "contextMenu", "answerMessageBox", "saveReload", "hover", "openMenu", "invokeMenu", "pointerClick", "doubleClick", "pressKey"] as const;
+export const planActionTypes = ["selectTab", "waitFor", "wait", "capture", "setValue", "click", "selectItem", "contextMenu", "answerMessageBox", "saveReload", "hover", "openMenu", "invokeMenu", "pointerClick", "doubleClick", "pressKey", "closeDialog"] as const;
 /** What the answer schema says about `hover`, which the versioned prompt texts do not list. */
 const hoverDescription = "hover takes control: it rests the mouse pointer on a control that vocabulary.json marks with tooltip (a tree view: on its "
   + "selected node, which must have a note, as the note is the tooltip, so select a node with a note first) until the tooltip shows, and "
@@ -37,6 +37,10 @@ const keyDescription = "pressKey does press a key, whatever else is said about w
   + "and after it. Delete (KeyDown) and Space (BeforeCheck, AfterCheck of a tree with check boxes) take a TreeView with a selected node, so "
   + "select a node first, for Delete one below the root nodes. Up and Down take the search TextBox with a KeyDown binding, beside a list or "
   + "tree with rows; Up also proves its KeyUp. Escape takes a TextBox whose KeyDown closes its window. It fails when the key has no effect.";
+/** What the answer schema says about `closeDialog`, which the versioned prompt texts do not list either. */
+const closeDescription = "closeDialog takes no field: it closes the dialog the scenario is in without pressing a button, as Alt+F4 does. "
+  + "Use it to leave a dialog whose buttons are unsafe or missing, or to go on in the form. It proves nothing itself, so capture the "
+  + "dialog before it. It does not answer a message box, which answerMessageBox does, and it never closes the case's form.";
 /** The case-file actions a plan may not use, each with its reason. */
 export const planExclusions = { include: "a plan writes its actions out instead of naming a sequence of the case file" } as const satisfies Record<string, string>;
 /** The roles of the message box buttons `answerMessageBox` presses. */
@@ -63,7 +67,7 @@ export const RankOutputSchema = z.strictObject({ rankings: z.array(RankingSchema
 
 /** A case-file action as a plan states it; the plan validator decides which fields each type takes. */
 export const PlanActionSchema = z.strictObject({
-  type: z.enum(answerActionTypes).describe(`${hoverDescription} ${menuDescription} ${pathDescription} ${pressDescription} ${keyDescription}`),
+  type: z.enum(answerActionTypes).describe(`${hoverDescription} ${menuDescription} ${pathDescription} ${pressDescription} ${keyDescription} ${closeDescription}`),
   name: z.string().nullable(),
   label: z.string().nullable(),
   milliseconds: z.number().nullable(),

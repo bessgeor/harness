@@ -24,6 +24,7 @@ internal sealed class AppUiDriver(
     HoverActions hovers,
     PointerActions presses,
     KeyActions keys,
+    DialogCloser closer,
     Func<DialogSafeCaller> newCaller) : IUiDriver
 {
     public IAppSession Launch(string executablePath, string characterPath, UiTiming timing)
@@ -54,6 +55,7 @@ internal sealed class AppUiDriver(
             hovers,
             presses,
             keys,
+            closer,
             newCaller());
         try
         {

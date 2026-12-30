@@ -288,6 +288,19 @@ function resolvePath(action: PlanAction, where: string, state: PlanState): { cla
 }
 
 /**
+ * The states a plan may be in once the dialog it acts in closed: in the window below, with the message box that the code of
+ * the action (`prompts`) or of the dialog's opener may show, or in one of the forms that either may open next.
+ */
+function closedStates(state: PlanState, prompts: boolean, opened: readonly VocabularyClass[]): PlanState[] {
+  const below = state.stack.slice(0, -1);
+  const { openerPrompts, openerOpens } = top(state);
+  const closed: PlanState = { stack: below, messageBox: prompts || openerPrompts };
+  const following = [...new Set([...openerOpens, ...opened])];
+  if (following.length === 0) return [closed];
+  return [closed, { ...closed, stack: [...below, { classes: following, openerPrompts: closed.messageBox, openerOpens: following }] }];
+}
+
+/**
  * The rule of `setValue`, `click`, `selectItem`, `contextMenu`, `openMenu`, `invokeMenu`, `pointerClick`, `doubleClick` and
  * `pressKey`: a control of the window that takes the action, no unsafe binding raised, and the windows it may leave. The
  * inventory knows what a binding's code can do, not what it does in a case: a binding that opens a form may also not open it,
@@ -321,11 +334,7 @@ const acting: Rule = (action, where, state, vocabulary) => {
     if (below.length === 0) return { reasons: [`${where}: ${action.control} closes ${names(top(stays))}, the case's form`], forbidden: true };
     // The code that opened the dialog goes on once it closes, and may show a message box or open another form then, as the
     // code of the click itself may.
-    const { openerPrompts, openerOpens } = top(state);
-    const closed: PlanState = { stack: below, messageBox: prompts || openerPrompts };
-    const following = [...new Set([...openerOpens, ...opened])];
-    const next = following.length === 0 ? [] : [{ ...closed, stack: [...below, { classes: following, openerPrompts: closed.messageBox, openerOpens: following }] }];
-    return { next: [closed, ...next, ...(prompts ? [stays] : [])] };
+    return { next: [...closedStates(state, prompts, opened), ...(prompts ? [stays] : [])] };
   }
   if (opened.length === 0) return { next: [stays] };
   return { next: [{ stack: [...stays.stack, { classes: opened, openerPrompts: prompts, openerOpens: opened }], messageBox: prompts }, stays] };
@@ -350,6 +359,17 @@ const hovering: Rule = (action, where, state) => {
   if (unsafe.length > 0) return { reasons: unsafe.map((binding) => `${where}: it raises the unsafe binding ${binding.id} (${binding.unsafe})`), forbidden: true };
   const classes = [...new Set(found.map((entry) => entry.item))];
   return { next: [{ ...state, stack: [...state.stack.slice(0, -1), { ...window, classes }] }] };
+};
+
+/**
+ * The rule of `closeDialog`: a dialog over the case's form, whose closing runs no unsafe code. In the case's form it is no
+ * more than a reason, as the plan may also be in a dialog, one that an action before it may have opened.
+ */
+const closingDialog: Rule = (_action, where, state) => {
+  if (state.stack.length < 2) return { reasons: [`${where}: the plan acts in the case's form, which closeDialog does not close`] };
+  const unsafe = top(state).classes.flatMap((item) => (item.closeUnsafe === undefined ? [] : [item.closeUnsafe]));
+  if (unsafe.length > 0) return { reasons: unsafe.map((binding) => `${where}: closing the dialog raises the unsafe binding ${binding}`), forbidden: true };
+  return { next: closedStates(state, false, []) };
 };
 
 /** Every plan action, with its fields, its rule and its case-file action. */
@@ -413,6 +433,7 @@ export const planActions: Readonly<Record<PlanActionType, PlanActionEntry>> = {
   doubleClick: { fields: ["control", "item"], rule: acting, caseAction: (action) => ({ type: "doubleClick", control: action.control!, item: action.item! }) },
   // A valid plan's item is one of the keys (see `keyReason`).
   pressKey: { fields: ["control", "item"], rule: acting, caseAction: (action) => ({ type: "pressKey", control: action.control!, item: action.item as PressedKey }) },
+  closeDialog: { fields: [], rule: closingDialog, caseAction: () => ({ type: "closeDialog" }) },
 };
 
 /**
