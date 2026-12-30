@@ -5,4 +5,4 @@
 - [x] 3. Make sure that nothing reads the old titles (evidence: `verification.md`)
 - [x] 4. Describe both forms in AGENTS.md
 - [x] 5. Write `verification.md`
-- [ ] 6. Archive the change
+- [x] 6. Archive the change
