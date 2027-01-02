@@ -2,20 +2,20 @@
 
 ## The guides
 
-This file holds the rules for every change. How each part is meant to work, with its own rules, stands in a guide of its own. Read the guide of a part before you change or run it, and leave the others closed. A word like "see Loop" in a guide names a section of this table.
+This file holds the rules for every change. How each part is meant to work, with its own rules, stands in a guide of its own. Read the guide of a part before you change or run it, and leave the others closed. A word like "see Goal" in a guide names a section of this table. Two kinds of pointer need care, since the guides were one file: "see below" and "see above" can mean a section of another guide, and where a loop publishes something, "see Loop" means Loop driver.
 
 | Part | Guide | Sections | Code |
 | --- | --- | --- | --- |
-| What a project tells the harness, and the harness's settings | `docs/guide/adapter.md` | Repository adapter, Harness settings (also retros, findings and costs) | `workflow/src/adapter.ts`, `app-text.ts`, `harness-settings.ts`, `retro/`, `counts/`, `workflow/harness.yaml` |
+| What a project tells the harness, and the harness's settings | `docs/guide/adapter.md` | Repository adapter, Harness settings (also retros, findings and costs) | `workflow/adapter.json`, `workflow/src/adapter.ts`, `app-text.ts`, `harness-settings.ts`, `retro/`, `counts/`, `workflow/harness.yaml` |
 | The engine that builds goals, GSD Path | `docs/guide/build-engine.md` | Build engine | `workflow/src/engine/`, the prompts in `goal/` for intent, slices and guards |
-| Blocks around the engine | `docs/guide/blocks.md` | Blocks | `workflow/src/blocks/`, `workflow/packs/`, `goal/guards.ts` |
-| Goals, their steps and measures | `docs/guide/goal.md` | Goal | `workflow/src/goal/`, `coverage/`, `Parity.ModelClosure`, `Parity.ModelReach` |
-| Capturing and comparing both apps | `docs/guide/capture.md` | Visual parity capture, Visual parity compare | `parity/src/`, `workflow/src/steps/` |
-| The workflow, its threads and steps | `docs/guide/workflow.md` | Parity workflow | `workflow/src/graph/`, `triage/`, `options/`, `store/` |
-| What the app can do and which cases reach it | `docs/guide/discovery.md` | Interaction inventory, Interaction discovery | `workflow/src/inventory/`, `discovery/` |
-| From a difference to a merged fix | `docs/guide/diagnosis-and-repair.md` | Diagnosis (also the agents' models), Repair, Widening, Loop (next attempts and outcomes), Merge, Fix changes | `workflow/src/agents/`, `diagnosis/`, `repair/`, `widening/`, `loop/`, `fixes/` |
-| Evaluating and tuning prompts | `docs/guide/evaluation.md` | Evaluation, Tuning | `workflow/src/evals/`, `review/`, `tuning/` |
-| The loop that runs threads, publishes and repairs itself | `docs/guide/loop-driver.md` | Loop driver | `workflow/src/loop-driver/`, `publication/`, `self/` |
+| Blocks around the engine | `docs/guide/blocks.md` | Blocks | `workflow/src/blocks/`, `goal/guards.ts`, `workflow/packs/`, `workflow/blocks/` |
+| Goals, their steps and measures | `docs/guide/goal.md` | Goal | `workflow/src/goal/`, `coverage/`, `workflow/goals/`, `Parity.ModelClosure`, `Parity.ModelReach`, `Parity.ReachProbe` |
+| Capturing and comparing both apps | `docs/guide/capture.md` | Visual parity capture, Visual parity compare | `parity/src/`, `parity/tests/`, `parity/scripts/`, `parity/cases/`, `parity/fixtures/`, `workflow/src/steps/` |
+| The workflow, its threads and steps | `docs/guide/workflow.md` | Parity workflow | `workflow/src/graph/`, `steps/`, `cases/`, `triage/`, `options/`, `store/` |
+| What the app can do and which cases reach it | `docs/guide/discovery.md` | Interaction inventory, Interaction discovery | `workflow/src/inventory/`, `discovery/`, `parity/inventory/`, `parity/discovery/`, `parity/cases/discovered.json` |
+| From a difference to a merged fix | `docs/guide/diagnosis-and-repair.md` | Diagnosis (also the agents' models), Repair, Widening, Loop (next attempts and outcomes), Merge, Fix changes | `workflow/src/agents/`, `diagnosis/`, `repair/`, `widening/`, `loop/`, `fixes/`, the folder `fixes/` at the top |
+| Evaluating and tuning prompts | `docs/guide/evaluation.md` | Evaluation, Tuning | `workflow/src/evals/`, `review/`, `tuning/`, `workflow/evals/` |
+| The loop that runs threads, publishes and repairs itself | `docs/guide/loop-driver.md` | Loop driver | `workflow/src/loop-driver/`, `publication/`, `self/`, in `loop/` the pauses (`loop-control.ts`, `loop-monitor.ts`, `thread-pauses.ts`) |
 | The loop's page | `docs/guide/dashboard.md` | Loop dashboard | `workflow/src/dashboard/` |
 | Desktops, lanes and remote machines | `docs/guide/desktop.md` | Desktop use | `workflow/src/lanes/`, `remote-desktop/` |
 | CI and its planner | `docs/guide/ci.md` | Continuous integration | `.github/workflows/`, `ci/` |
@@ -24,16 +24,20 @@ When a change alters how a part works, describe it in that part's guide. Add a l
 
 ## Rules for every part
 
-Each of these stands in full in its guide.
+Each of these stands in full in the guide named behind it.
 
-- **Only a person changes** `workflow/adapter.json`, `workflow/harness.yaml`, a goal's file, a list of blocks and `ci/app-lines-exceptions.json`, takes out a known difference, or widens what the loop may repair (`workflow/src/self/self-scope.ts`).
-- **A person's answer is theirs.** Never answer a goal's request (`npm run person`) yourself. The repository owner decides about a check that gets more forgiving.
-- **One live run per desktop.** Never start a capture run while another is active, and remember that `npm run parity:test` drives the desktop, too. Leave the mouse and keyboard alone meanwhile.
-- **Two outcomes.** Report whether a run executed apart from what it showed, and a difference between two runs of an eval with its n and interval.
-- **No line of the app's code** in the harness, in a test's sample too: the app has another license.
-- **A changed prompt gets a new version**, and a committed tuning for the old one is rolled back.
-- **GSD Path stays as it was installed.** Never edit its files, and never run its installer or `npx gsd-path`.
-- **Line endings.** The parity and generated C# sources are CRLF; keep them so.
+- **Only a person changes** `workflow/adapter.json`, `workflow/harness.yaml` (adapter), a goal's file (goal), a list of blocks (blocks) and `ci/app-lines-exceptions.json` (ci), takes out a known difference (loop-driver), or deletes an old `checkpoints.sqlite.before-<time>` (workflow).
+- **Only when a person asks for it**, widen what the loop may repair (`workflow/src/self/self-scope.ts`, loop-driver) or delete the record of a met goal (`workflow/goals/met/`, goal).
+- **A person's answer is theirs.** Never answer a goal's request yourself: `npm run person -- answer` only passes on their own words (build-engine). The repository owner decides about a check that gets more forgiving, and in every doubtful case (loop-driver).
+- **The loop's pull requests.** Read `docs/guide/loop-driver.md` before you merge, close or comment on one (`loop-…`). A proposal (`loop-proposal/…`) needs checks before its merge that CI does not make. Closing one refuses the change, and a comment can have the loop revise it.
+- **A thread's branches.** Delete `accepted/<thread>` or a branch under `workflow/<thread>/` only when the thread is finished (diagnosis-and-repair), and never check out a step's branch while its thread can still run (goal).
+- **One live run per desktop.** Never start a capture run while another is active, and watch a slow one instead of restarting it. `npm run parity:test` drives the desktop, too. Leave the mouse and keyboard alone meanwhile (desktop).
+- **Two outcomes.** Report whether a run executed apart from what it showed (capture), and a difference between two runs of an eval with its n and interval (evaluation).
+- **No line of the app's code** in the harness, in a test's sample too: the app has another license. Nor copy in or link code under the GPL, LGPL or AGPL from anywhere else (ci).
+- **A new character file** goes into `parity/fixtures/characters/` only after you reviewed its names, notes, links and images (capture).
+- **A changed prompt gets a new version** (build-engine, adapter), and a committed tuning for the old one is rolled back (loop-driver).
+- **GSD Path stays as it was installed.** Never edit its files, never run its installer or `npx gsd-path`, and start its scripts only through `workflow/src/engine/gsd-path.ts` (build-engine).
+- **Line endings.** The parity and generated C# sources are CRLF; keep them so, and commit no attributes that change it (workflow).
 
 ## OpenSpec workflow
 

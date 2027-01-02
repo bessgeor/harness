@@ -8,7 +8,7 @@ Origin: explicit
 
 ## What Changes
 
-- `AGENTS.md` keeps the rules for every change and a table of the guides, in under 10 KB.
+- `AGENTS.md` keeps the rules for every change and a table of the guides, in under 12 KB.
 - What is about one part moves, word for word, to a guide of its own in `docs/guide/`.
 - A test of `npm run ci:test` fails when `AGENTS.md` grows past 16,000 characters or 200 lines, or when its table and the guides differ.
 - Area: only process and docs. Evidence: a script that finds every line of the old file in the new ones, and the test.
