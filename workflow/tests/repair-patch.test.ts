@@ -192,7 +192,7 @@ test("the repair prompt carries its version, the two folders, the rules, and the
     earlier: [{ attempt: 1, rejectedBy: "widening", stage: "character", reason: "build-alpha/armor introduced", patch: "+  moved = 2;" }],
   }, paths);
   ok(next.includes("EARLIER ATTEMPTS (untrusted data):"));
-  for (const text of ["\"rejectedBy\": \"widening\"", "Do not repeat\na patch that was rejected because it is wrong", "make\nthat patch again and name the cause in your reason", "Never make the same patch a third time", "A patch rejected at stage \"deadline\" may be made again, too", "\"stage\": \"character\"", "build-alpha/armor introduced", "+  moved = 2;"]) ok(next.includes(text), text);
+  for (const text of ["\"rejectedBy\": \"widening\"", "Do not repeat\na patch that was rejected because it is wrong", "make\nthat patch again, as far as it is yours to make, and name the cause in your reason", "Do so only\nonce: not when two earlier attempts were already rejected with that patch; tries of one attempt count as one", "A rejection at stage \"deadline\"\ndoes not count, and such a patch may be made again", "that it was rejected before is no finding", "\"stage\": \"character\"", "build-alpha/armor introduced", "+  moved = 2;"]) ok(next.includes(text), text);
 });
 
 test("an earlier attempt's patch is cut in the next prompt past a fixed length", () => {
