@@ -229,7 +229,7 @@ jobs:
       - name: No line of the app's code in the harness
         run: node harness/ci/app-lines.mjs project
 
-  proposal: # a change the parity loop proposes to the code that judges it; see "Loop driver" in AGENTS.md
+  proposal: # a change the parity loop proposes to the code that judges it; see docs/guide/loop-driver.md
     needs: plan
     if: startsWith(github.head_ref, 'loop-proposal/')
     runs-on: windows-2025

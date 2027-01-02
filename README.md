@@ -34,7 +34,7 @@ What a run writes goes to `out/` in the project's folder.
 
 ## Working on it
 
-`HARNESS_PROJECT` can also name `workflow/tests/sample-project`, by its full path. The harness's tests then run without any app: `npm run workflow:typecheck`, `npm run workflow:test`, `npm run contracts:test`, `npm run ci:test` and `npm run openspec:validate`. [AGENTS.md](AGENTS.md) describes every part, and `openspec/` holds the specs and the log of changes. Each change says whether a person asked for it (`explicit`) or the harness decided it (`evolution`).
+`HARNESS_PROJECT` can also name `workflow/tests/sample-project`, by its full path. The harness's tests then run without any app: `npm run workflow:typecheck`, `npm run workflow:test`, `npm run contracts:test`, `npm run ci:test` and `npm run openspec:validate`. [AGENTS.md](AGENTS.md) holds the rules for a change and names the guide of each part in `docs/guide/`, and `openspec/` holds the specs and the log of changes. Each change says whether a person asked for it (`explicit`) or the harness decided it (`evolution`).
 
 ## License
 
