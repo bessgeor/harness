@@ -4,4 +4,4 @@
 - [x] 1.2 Test the limit and the table. Evidence: `npm run ci:test` passes, and fails for a guide that is missing in the table.
 - [x] 1.3 Correct what points to `AGENTS.md` for a part. Evidence: no mention of a moved section is left outside the archive.
 - [x] 1.4 Write `verification.md`. Evidence: `npm run openspec:validate` passes.
-- [ ] 1.5 Archive the change. Evidence: the specs hold the new text.
+- [x] 1.5 Archive the change. Evidence: the specs hold the new text.
