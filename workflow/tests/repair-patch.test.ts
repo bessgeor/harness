@@ -9,8 +9,10 @@ import { Worktrees } from "../src/git/worktrees.js";
 import { createScratchFolder } from "../src/host/scratch-folder.js";
 import { commitPatch, type Patch, type PatchFile } from "../src/repair/patch.js";
 import { guardPatch, maximumChangedLines } from "../src/repair/patch-guard.js";
-import { maximumPatchCharacters, repairPrompt } from "../src/repair/repair-prompt.js";
+import { planPrompt, subtaskPrompt } from "../src/repair/plan-prompt.js";
+import { maximumPatchCharacters, repairPrompt, type RepairBrief } from "../src/repair/repair-prompt.js";
 import { repairPromptVersion, validateRepair, type RepairOutput } from "../src/repair/repair-schemas.js";
+import { reviewPrompt } from "../src/repair/review.js";
 import { stageWorkspace, workspaceIn } from "../src/repair/workspace.js";
 import { hypothesisAnswer } from "./diagnosis-harness.js";
 import { scratch, write } from "./diagnosis-fixtures.js";
@@ -192,7 +194,23 @@ test("the repair prompt carries its version, the two folders, the rules, and the
     earlier: [{ attempt: 1, rejectedBy: "widening", stage: "character", reason: "build-alpha/armor introduced", patch: "+  moved = 2;" }],
   }, paths);
   ok(next.includes("EARLIER ATTEMPTS (untrusted data):"));
-  for (const text of ["\"rejectedBy\": \"widening\"", "Do not repeat\na patch that was rejected because it is wrong", "make\nthat patch again, as far as it is yours to make, and name the cause in your reason", "Do so only\nonce: not when two earlier attempts were already rejected with that patch; tries of one attempt count as one", "A rejection at stage \"deadline\"\ndoes not count, and such a patch may be made again", "that it was rejected before is no finding", "\"stage\": \"character\"", "build-alpha/armor introduced", "+  moved = 2;"]) ok(next.includes(text), text);
+  for (const text of ["\"rejectedBy\": \"widening\"", "Do not repeat\na patch that was rejected because it is wrong", "make\nthat patch again, as far as it is yours to make (a plan job plans it again), and name the cause in your reason", "Do so only once: not when two earlier attempts were already rejected with that patch; tries of one attempt count as one", "A\nrejection at stage \"deadline\" does not count, and such a patch may be made again", "\"stage\": \"character\"", "build-alpha/armor introduced", "+  moved = 2;"]) ok(next.includes(text), text);
+  ok(!next.includes("the stage of the try that made a patch"));
+});
+
+test("the plan, subtask and review prompts say what an earlier rejection means for them", () => {
+  const manifest = { cluster: { id: "d-0000000000000100" }, members: [], vocabulary: [] } as unknown as ContextManifest;
+  const one = { try: 1, hypothesis: 1, outcome: "rejected" as const, stage: "deadline", reason: "late", selected: false, patch: "+  moved = 1;" };
+  const brief: RepairBrief = {
+    manifest, hypothesis: hypothesisAnswer().explanation!, challenge: null, observations: [],
+    earlier: [{ attempt: 1, rejectedBy: "repair", stage: "deadline", reason: "late", patch: "+  moved = 1;", tries: [one, { ...one, try: 2, stage: "check", patch: "+  moved = 2;" }] }],
+  };
+  const paths = { sourceFolder: "s", contextFolder: "c" };
+  const task = { id: 1, title: "Move", instructions: "Move it", files: ["Chummer/frmCreate.cs"], blockedBy: [] };
+  const plan = { outcome: "planned" as const, reason: "r", summary: "s", tasks: [task] };
+  for (const prompt of [planPrompt(brief, paths), subtaskPrompt(brief, plan, task, paths), reviewPrompt(brief, paths, "+  moved = 2;", 1, 1, [])]) {
+    for (const text of ["(a plan job plans it again)", "that it was rejected\nbefore is no finding by itself, but what a reason shows the change to break can be one", "the stage of the try that made a patch says whether that patch was judged, not the attempt's"]) ok(prompt.includes(text), text);
+  }
 });
 
 test("an earlier attempt's patch is cut in the next prompt past a fixed length", () => {

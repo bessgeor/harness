@@ -69,12 +69,14 @@ function earlierAttempts(attempts: readonly EarlierBrief[]): string[] {
     "build or narrow check; \"widening\" rejected a patch that passed the narrow check when more captures of the suite were taken with it.",
     "Your source copy holds none of their changes. Each reason says what was rejected, and after a comparison which captures did it. Do not repeat",
     "a patch that was rejected because it is wrong. When you conclude that a rejected patch is right and that its rejection has another cause, make",
-    "that patch again, as far as it is yours to make, and name the cause in your reason: it is built and compared anew like any other. Do so only",
-    "once: not when two earlier attempts were already rejected with that patch; tries of one attempt count as one. A rejection at stage \"deadline\"",
-    "does not count, and such a patch may be made again: the time ran out before it was built and compared, which says nothing about whether it is",
-    "right. If you review a change that makes an earlier patch again, judge the change itself: that it was rejected before is no finding.",
+    "that patch again, as far as it is yours to make (a plan job plans it again), and name the cause in your reason: it is built and compared anew",
+    "like any other. Do so only once: not when two earlier attempts were already rejected with that patch; tries of one attempt count as one. A",
+    "rejection at stage \"deadline\" does not count, and such a patch may be made again: the time ran out before it was built and compared, which",
+    "says nothing about whether it is right. If you review a change that makes an earlier patch again, judge the change itself: that it was rejected",
+    "before is no finding by itself, but what a reason shows the change to break can be one.",
     ...(earlier.some((item) => "tries" in item)
-      ? ["An attempt with \"tries\" made several patches side by side, each from one confirmed hypothesis; each try lists its own outcome, stage, reason and patch."]
+      ? ["An attempt with \"tries\" made several patches side by side, each from one confirmed hypothesis; each try lists its own outcome, stage, reason and patch.",
+        "When \"repair\" rejected such an attempt, the stage of the try that made a patch says whether that patch was judged, not the attempt's."]
       : []),
     JSON.stringify(earlier, null, 2),
   ];
